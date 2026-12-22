@@ -2,7 +2,7 @@
 
 3v3 street football in the browser. Cages, tricks, walls that are always in play, and Dave the butler in goal at both ends, so every goal is officially Dave's fault.
 
-*In active development.* An original game. Not affiliated with, or based on assets from, any other football game.
+An original game. Not affiliated with, or based on assets from, any other football game.
 
 ## Ways to play
 
