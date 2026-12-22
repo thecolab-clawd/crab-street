@@ -57,6 +57,7 @@ class ClientSocket implements SocketLike {
 export class Player {
   readonly api: OnlineClient; sock!: ClientSocket; heard: SimEvent[] = []; frames = 0; dead = false; stopped = false; jumps: number[] = []; private r: () => number; private lastBall = [0, 0]; bytesDown = 0; bytesUp = 0;
   brain: ((s: MatchState, me: number) => PlayerInput) | null;
+  /** Called after every drawn frame, with exactly what is on this person's screen. */ watch: ((s: NetSession, v: MatchState, heard: SimEvent[]) => void) | null = null; /** Play by what is on the screen, as people do, not by the last snapshot. */ eyes = false;
   constructor(readonly w: World, readonly name: string, seed: number, net = w.net, private fps = 60, readonly mem = new Map<string, string>()) {
     this.r = rng(seed * 7919 + w.seed); this.brain = script(rng(seed * 31 + w.seed));
     const env: NetEnv = { open: () => { this.count(); return this.sock = new ClientSocket(w, net, this.r, () => this.dead); }, now: w.now, after: (ms, f) => w.after(ms, f), store: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); }, removeItem: k => { mem.delete(k); } }, page: 'https://example.test/' };
@@ -68,8 +69,8 @@ export class Player {
   private frame() {
     if (this.stopped) return; const s = this.session;
     if (s) {
-      s.measure = true; s.update(1 / this.fps, () => { const v = s.confirmed, k = v.controls.find(c => c.slot === s.localSlots[0]); return this.brain && k ? this.brain(v, k.body) : { mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 }; });
-      const v = s.view(); this.jumps.push(Math.hypot(v.ball.x - this.lastBall[0], v.ball.z - this.lastBall[1])); this.lastBall = [v.ball.x, v.ball.z]; this.heard.push(...s.drain()); this.frames++;
+      s.measure = true; s.update(1 / this.fps, () => { const v = this.eyes ? s.view() : s.confirmed, k = v.controls.find(c => c.slot === s.localSlots[0]); return this.brain && k ? this.brain(v, k.body) : { mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 }; });
+      const v = s.view(); this.jumps.push(Math.hypot(v.ball.x - this.lastBall[0], v.ball.z - this.lastBall[1])); this.lastBall = [v.ball.x, v.ball.z]; const ev = s.drain(); this.heard.push(...ev); this.frames++; this.watch?.(s, v, ev);
     }
     this.w.after(1000 / this.fps * (.9 + this.r() * .2), () => this.frame()); // real frames are not metronomes
   }

@@ -53,13 +53,22 @@ test('names, codes and messages from strangers', () => {
   assert.deepEqual(readOptions(null, defaultOptions(true)), defaultOptions(true)); assert.ok(readOptions({ mode: 'panna', target: 0, seconds: 0 }, defaultOptions(false)).target > 0, 'a match can always end');
 });
 test('forty rooms come and go and leave nothing', () => {
-  const w = new World({ rtt: 20, jitter: 0, stallEvery: 0, stallMs: 0 }, 9), gc = (globalThis as any).gc as (() => void) | undefined; let early = 0;
+  const w = new World({ rtt: 20, jitter: 0, stallEvery: 0, stallMs: 0 }, 9, { MAX_PER_ADDRESS: '200' }), gc = (globalThis as any).gc as (() => void) | undefined; let early = 0;
   for (let i = 0; i < 40; i++) {
     const ps = room(w, 2, { mode: 'timed', target: 0, seconds: 600 }); w.run(1500); if (i % 2) ps[0].api.leave(); else { ps[0].dead = true; ps[0].sock.gone(1006); } ps[1].dead = true; ps[1].sock.gone(1006); for (const p of ps) p.stopped = true; w.run(200); w.players.length = 0;
     if (i === 9 && gc) { w.run(80_000); gc(); early = process.memoryUsage().heapUsed; }
   }
   w.run(90_000); assert.deepEqual([w.rooms.size, w.rooms.tokens, w.gate.size], [0, 0, 0]); w.run(60_000); assert.equal(w.gate.tracked, 0); assert.deepEqual(w.logs, []);
   if (gc) { gc(); assert.ok(process.memoryUsage().heapUsed < early * 1.25, 'heap is flat'); } w.close();
+});
+test('one address cannot fill the server with rooms, not even by hanging up on them', () => {
+  const w = new World({ rtt: 10, jitter: 0, stallEvery: 0, stallMs: 0 }, 2, { MAX_ROOMS: '60' }); let made = 0;
+  for (let i = 0; i < 30; i++) { const p = new Player(w, 'S' + i, i + 1); p.api.createRoom(p.me(), options); w.run(300); if (p.api.state?.code) made++; p.dead = p.stopped = true; p.sock.gone(1006); w.run(2200); }
+  assert.ok(made >= 6 && w.rooms.size <= 6, `${made} made, ${w.rooms.size} standing`); const q = new Player(w, 'Q', 99); q.api.quickMatch(q.me()); w.run(300); assert.equal(q.api.state!.error, 'full'); w.run(80_000); q.api.quickMatch(q.me()); w.run(300); assert.equal(phase(q), 'lobby', 'and it wears off'); w.close();
+});
+test('coming and going to annoy a room runs out', () => {
+  const w = new World({ rtt: 4, jitter: 0, stallEvery: 0, stallMs: 0 }, 2), [a] = lobby(w, 1), x = new Player(w, 'X', 5); let came = 0; a.api.on(e => { if (e.t === 'joined') came++; }); const code = a.api.state!.code;
+  for (let i = 0; i < 200; i++) { x.api.joinRoom(code, x.me()); w.run(100); x.api.leave(); w.run(50); } assert.ok(came >= 20 && came < 75, String(came)); w.close(); // 40 from the allowance, then one a second
 });
 const duel = { ...options, format: 'duel' as const, mode: 'timed' as const, target: 0, seconds: 300 };
 test('duel: two seats, a whole team each, its own queue', () => {
@@ -74,4 +83,9 @@ test('duel: opponent gone, claim the win or play on', () => {
   b.dead = false; assert.ok(w.run(8000, () => phase(b) === 'playing' && a.api.state!.claim === -1), 'back in time'); w.run(500); assert.ok(m.state.controls.some(k => k.slot === 1)); b.dead = true; b.sock.gone(1006); w.run(21_000); assert.equal(a.api.state!.claim, 0); assert.equal(m.over, false, 'playing on is the default');
   a.api.claimWin(); w.run(1000); assert.equal(m.over, true); assert.equal(a.api.state!.forfeit, 0); assert.equal(a.heard.filter(e => e.k === 'over').length, 1); w.run(6000); assert.equal(phase(a), 'results'); assert.equal(a.session!.status, 'ended'); a.api.leave(); w.run(500); b.dead = false; b.api.leave(); w.run(500);
   go(); b.api.leave(); w.run(500); assert.equal(a.api.state!.claim, 0, 'walking out leaves nothing to wait for'); w.close();
+});
+test('duel: a rematch takes both, and the one left behind waits in the room', () => {
+  const w = new World(NET, 3), [a, b] = ['A', 'B'].map((n, i) => new Player(w, n, i + 1)), over = () => w.run(12 * 60_000, () => phase(a) === 'results' && phase(b) === 'results'); a.api.createRoom(a.me(), { ...duel, seconds: 1 }); w.run(400); b.api.joinRoom(a.api.state!.code, b.me()); w.run(400); a.api.start(); assert.ok(over()); const first = a.session;
+  a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'one vote is not enough'); b.api.rematch(); w.run(4500); assert.equal(phase(b), 'playing'); assert.notEqual(a.session, first); assert.ok(over());
+  b.dead = true; b.sock.gone(1006); w.run(300); a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'his seat is still held'); b.dead = false; assert.ok(w.run(8000, () => phase(b) === 'results')); b.api.leave(); w.run(500); assert.equal(phase(a), 'lobby'); assert.equal(a.api.state!.code.length, 4); w.close();
 });

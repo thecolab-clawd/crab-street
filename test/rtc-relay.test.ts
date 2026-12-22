@@ -9,7 +9,7 @@ const J = JSON.stringify, state = (ok: number[], cam = false, mic = false) => J(
 let clock = 1000; const say = (room: M[], from: M, s: string) => handleSignal(room, from, s, clock += 400);
 
 test('nothing is relayed until both have said yes, and it stops when either takes it back', () => {
-  configureSignal({}); const a = new M(1), b = new M(2), room = [a, b];
+  configureSignal({ RTC_STUN: 'none' }); const a = new M(1), b = new M(2), room = [a, b];
   say(room, a, offer(2)); say(room, a, ice(2)); assert.deepEqual([a.take(), b.take()], [[], []]);
   say(room, a, state([2], true, true)); assert.deepEqual(b.take(), [{ t: 'rtc', k: 'state', from: 1, ok: true, cam: false, mic: false }], 'b learns only that a would like to'); assert.deepEqual(a.take(), []);
   say(room, a, offer(2)); say(room, a, ice(2)); say(room, b, offer(1)); assert.deepEqual([a.take(), b.take()], [[], []], 'one yes is not enough');
@@ -47,10 +47,11 @@ test('floods are cut off, but taking consent back always gets through', () => {
   b.peer!.buffered = 1e6; handleSignal(room, a, state([2]), t + 90_000); assert.deepEqual(b.got, [], 'a clogged socket is left to the game');
 });
 test('STUN and TURN come from the environment, and rubbish in it is ignored', () => {
-  assert.deepEqual(readIceEnv({}), { fixed: [], turn: [], secret: '', relay: false });
+  assert.deepEqual(readIceEnv({}).fixed, [{ urls: ['stun:stun.l.google.com:19302'] }], 'one public STUN server unless told otherwise'); for (const v of ['', 'none']) assert.deepEqual(readIceEnv({ RTC_STUN: v }), { fixed: [], turn: [], secret: '', relay: false });
+  assert.deepEqual(readIceEnv({ RTC_RELAY_ONLY: '1' }).fixed, [], 'relay only: nobody outside is asked anything');
   configureSignal({ RTC_STUN: 'stun:stun.example.org:3478, javascript:alert(1), http://x', RTC_TURN: 'turn:turn.example.org:3478?transport=udp,turns:turn.example.org:5349?transport=tcp', RTC_TURN_SECRET: 'hush', RTC_RELAY_ONLY: '1' });
   const s = iceSetup(0); assert.equal(s.relay, true); assert.deepEqual(s.servers[0], { urls: ['stun:stun.example.org:3478'] }); assert.match(s.servers[1].username!, /^21600:[\da-f]{12}$/); assert.equal(s.servers[1].urls.length, 2); assert.ok(!J(s).includes('hush')); assert.deepEqual(readSignalIn(JSON.parse(J(s))), s);
-  configureSignal({ RTC_TURN: 'turn:t.example:1', RTC_TURN_USER: 'u', RTC_TURN_PASS: 'p' }); assert.deepEqual(iceSetup().servers, [{ urls: ['turn:t.example:1'], username: 'u', credential: 'p' }]);
+  configureSignal({ RTC_STUN: 'none', RTC_TURN: 'turn:t.example:1', RTC_TURN_USER: 'u', RTC_TURN_PASS: 'p' }); assert.deepEqual(iceSetup().servers, [{ urls: ['turn:t.example:1'], username: 'u', credential: 'p' }]);
   assert.deepEqual(readServers([{ urls: 'turn:t.example:1' }]), [], 'TURN without a password would make the browser throw'); configureSignal({});
 });
 test('clients check what the server hands them too', () => {

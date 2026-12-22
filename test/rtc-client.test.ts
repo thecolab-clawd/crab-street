@@ -7,10 +7,10 @@ import { readSignal } from '../shared/net/signal.ts';
 
 const room = (ids: number[], open = false, key = 'GRKT:1', up = true): FacecamRoom => ({ key, me: 1, open, up, people: ids.map(id => ({ id, slot: id - 1, name: 'P' + id, color: '#fff', team: 0 as const })) });
 const yes = { ok: true, cam: true, mic: true };
-test('private room: one yes covers the room and later arrivals, until somebody is blocked', () => {
+test('private room: one yes covers who is there, never who turns up later', () => {
   const c = new Consent(); assert.equal(c.setRoom(room([1, 2])), true); assert.deepEqual(c.ok, []); c.accept(2); assert.deepEqual(c.ok, [], 'no yes before the notice');
   c.agree(); assert.deepEqual(c.ok, [2]); assert.equal(c.mutual(2), false); c.heard(2, yes); assert.equal(c.mutual(2), true);
-  assert.equal(c.setRoom(room([1, 2, 3])), false); assert.deepEqual(c.ok, [2, 3]);
+  assert.equal(c.setRoom(room([1, 2, 3])), false); assert.deepEqual(c.ok, [2], 'a guessed code is not a yes'); c.heard(3, yes); assert.equal(c.asking(3), true); assert.equal(c.mutual(3), false); c.accept(3); assert.deepEqual(c.ok, [2, 3]);
   c.block(3); assert.deepEqual(c.ok, [2]); c.heard(3, yes); assert.equal(c.asking(3), false); c.accept(3); assert.deepEqual(c.ok, [2]);
   c.setRoom(room([1, 2])); c.setRoom(room([1, 2, 4])); assert.deepEqual(c.ok, [2], 'whoever was blocked may be back as number 4'); c.heard(4, yes); assert.equal(c.asking(4), true); c.accept(4); assert.equal(c.mutual(4), true);
 });

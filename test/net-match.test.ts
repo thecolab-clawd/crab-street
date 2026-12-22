@@ -3,7 +3,7 @@ import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { cloneState, createBrain, createMatch, emptyInput, makeConfig, step, think } from '../shared/net/sim.ts';
 import { flatten, newFlat, quantise, quantiseInput, unflatten } from '../shared/net/snapshot.ts';
 import { decodeInputs, decodeSnapshot, encodeInputs, encodeSnapshot } from '../shared/net/protocol.ts';
-import { Writer } from '../shared/net/bytes.ts'; import { Match } from '../server/match.ts'; import { NetSession } from '../client/net/session.ts';
+import { Writer } from '../shared/net/bytes.ts'; import { copyState } from '../shared/net/copy.ts'; import { Match } from '../server/match.ts'; import { NetSession } from '../client/net/session.ts';
 import { BTN, Phase, type ControllerDef, type PlayerInput, type SimEvent } from '../shared/types.ts'; import { PLAYERS } from '../shared/constants.ts';
 import { quantile, rng, room, script, World, type Net } from './net-harness.ts';
 
@@ -31,6 +31,10 @@ test('quantise covers every field the codec sends as a float', () => {
   for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 'actA', 'charge', 'bufC', 'stamina'] as const) assert.equal(back.players[2][k], messy.players[2][k], k);
   for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'sx', 'sy', 'sz', 'tx', 'ty', 'tz'] as const) assert.equal(back.ball[k], messy.ball[k], k);
   for (const k of ['x', 'z', 'vx', 'vz'] as const) assert.equal(back.hazards[0][k], messy.hazards[0][k], k); assert.equal(back.pickups[0].x, messy.pickups[0].x); assert.deepEqual(back.heat, messy.heat);
+});
+test('the hand-written copy forgets no field', () => {
+  const s = createMatch(makeConfig({ seed: 1, controllers: [def(0, 0, 'team')] })); s.hazards.push({ kind: 0, x: 0, z: 0, vx: 0, vz: 0, t: 0, by: 0 }, { kind: 1, x: 0, z: 0, vx: 0, vz: 0, t: 0, by: 0 }); let n = 1000; const f = flatten(s, newFlat()), a = unflatten({ ...f, tick: 77, v: f.v.map(() => n++) }, cloneState(s));
+  for (const into of [createMatch(makeConfig({ seed: 2 })), unflatten({ ...f, counts: f.counts.map(c => c + 3) }, cloneState(s))]) assert.deepStrictEqual(copyState(a, into), a); assert.notEqual(copyState(a, cloneState(s)).players[0], a.players[0]);
 });
 test('input packets: exact, compact, and nothing malformed gets through', () => {
   const r = rng(4), w = new Writer(), list = Array.from({ length: 12 }, (_, i) => (i % 3 ? null : quantiseInput({ mx: r() * 2 - 1, mz: r() * 2 - 1, ax: 0, az: -1, buttons: (r() * 4096) | 0 }))); for (let i = 1; i < list.length; i++) list[i] ??= list[i - 1];
@@ -97,7 +101,7 @@ test('late button presses survive a stall, and no button sticks', () => {
 });
 test('any ControllerDef: a client running a whole team predicts its own switching', () => {
   let t = 0; const c = makeConfig({ seed: 77, mode: 'timed', seconds: 120, target: 0, controllers: [def(0, 0, 'team'), def(1, 3, 'team')] }), m = new Match(c, () => t);
-  const wire: Uint8Array[] = [], s = new NetSession(structuredClone(c), 1, { send: b => { const p = decodeInputs(b)!; m.input(1, p.newest, p.list); }, buffered: 0, ping: 0, now: () => t, leave() {} });
+  const wire: Uint8Array[] = [], s = new NetSession(structuredClone(c), 1, { send: b => { const p = decodeInputs(b)!; m.input(1, p.newest, p.list); }, buffered: 0, ping: 0, now: () => t });
   m.attach(1, { send: d => { if (typeof d !== 'string') wire.push(d); }, buffered: 0 }); s.measure = true; const r = rng(3), play = script(r), bodies = new Set<number>();
   for (let i = 0; i < 3600; i++) { t += 1000 / 60; m.step(); for (const b of wire.splice(0)) s.frame(b); s.update(1 / 60, () => { const v = s.confirmed, k = v.controls.find(q => q.slot === 1)!, x = play(v, k.body); if (r() < .01) x.buttons |= BTN.SWITCH; return x; }); s.view(); bodies.add(m.state.controls.find(q => q.slot === 1)!.body); }
   assert.ok(bodies.size === 3 && [...bodies].every(b => b >= 3 && b < 6), 'moved between all three'); assert.deepEqual(s.confirmed.controls, m.state.controls); assert.ok(quantile(s.stats.fixMe, .95) < .05);
