@@ -37,7 +37,7 @@ void main(){ vec3 v=cameraPosition-w; float D=length(v); v/=D; vec2 p=w.xz; floa
  vec3 sky=skyBase(R); vec3 c=mix(mix(uDeep,uShal,clamp(hgt*1.6+.35+s.x*.5,0.,1.)),sky,clamp(F*1.05,0.,1.));
  float sp=max(0.,dot(R,kSd)); c+=kS*(pow(sp,900.)*.9+pow(sp,90.)*.035)*smoothstep(-.02,.08,kSd.y+.05);
  for(int i=0;i<${n};i++){ vec3 L=uLP[i]-w; float d=length(L); c+=uLC[i]*pow(max(0.,dot(R,L/d)),120.)*5./(1.+d*.06); }
- float fo=texture2D(uNoise,p*.09+t*.006).g*texture2D(uNoise,p*.31-t*.01).g; c+=(sky*.5+.12)*smoothstep(.36,.52,fo+hgt*.28)*.4*e;
+ float fo=texture2D(uNoise,p*.09+t*.006).g*texture2D(uNoise,p*.31-t*.01).g; c+=(sky*.5+.12)*smoothstep(.36,.52,fo+hgt*.28)*.4*e*e*e;
  gl_FragColor=vec4(csFog(c,D*.55),1.); ${OUT_GLSL} }` });
   const M = new THREE.Mesh(g, m); M.position.y = y; M.frustumCulled = false; return M;
 }
@@ -49,8 +49,8 @@ export function createCity(list: Tower[], warm = '#ffc27a', cool = '#a9d4ff', po
   list.forEach((b, k) => { c.set(b.c); const g = new THREE.BoxGeometry(b.w, b.h, b.d).translate(b.x, b.y0 + b.h / 2, b.z), o = P.length / 3; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < 24; i++) { const f = i >> 2, side = f < 2 ? b.d : b.w; T.push(g.attributes.uv.getX(i) * side, g.attributes.uv.getY(i) * b.h, k * 1.37, f === 2 || f === 3 ? -1 : b.lit); C.push(c.r, c.g, c.b); } for (const i of g.index!.array) I.push(i + o); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
   const m = new THREE.ShaderMaterial({ uniforms: { uFog: U.uFog, uW: { value: new THREE.Color(warm).multiplyScalar(power) }, uC: { value: new THREE.Color(cool).multiplyScalar(power) }, uTime: U.uTime }, vertexShader: 'attribute vec4 aT; attribute vec3 aC; varying vec4 t; varying vec3 c,w,n; void main(){ t=aT; c=aC; n=normal; w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: `varying vec4 t; varying vec3 c,w,n; uniform vec3 uW,uC; uniform float uTime; ${FOG_GLSL} float h(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-void main(){ vec3 k=c*(.75+.25*n.z+.12*n.x); if(t.w>=0.){ vec2 s=vec2(1.5+fract(t.z)*1.3,3.1),u=t.xy/s,i=floor(u),f=fract(u); vec2 a=fwidth(u); float md=clamp(max(a.x,a.y)*1.6-.25,0.,1.); vec2 q=smoothstep(vec2(.14,.24)-a,vec2(.14,.24)+a,f)*smoothstep(vec2(.86,.84)+a,vec2(.86,.84)-a,f); float r=h(vec3(i,t.z)),fl=h(vec3(i.y,t.z,3.)),on=step(1.-t.w*(fl>.72?2.1:.75),r); vec3 L=mix(uW,uC,step(.68,h(vec3(i.yx,t.z+4.))))*(.35+.65*h(vec3(i,t.z+9.))); vec3 win=mix(vec3(.012,.02,.035),L,on); k=mix(mix(k,win,q.x*q.y),k*.55+(uW*.7+uC*.3)*t.w*.26,md); }
- gl_FragColor=vec4(csFog(k,distance(cameraPosition,w)*.5),1.); ${OUT_GLSL} }` });
+void main(){ vec3 k=c*(.75+.25*n.z+.12*n.x); if(t.w>=0.){ vec2 s=vec2(1.25+fract(t.z)*.9,2.7),u=t.xy/s,i=floor(u),f=fract(u); vec2 a=fwidth(u); float md=clamp(max(a.x,a.y)*1.6-.25,0.,1.); vec2 q=smoothstep(vec2(.14,.24)-a,vec2(.14,.24)+a,f)*smoothstep(vec2(.86,.84)+a,vec2(.86,.84)-a,f); float r=h(vec3(i,t.z)),fl=h(vec3(i.y,t.z,3.)),on=step(1.-t.w*(fl>.72?2.1:.75),r); vec3 L=mix(uW,uC,step(.8,h(vec3(i.yx,t.z+4.))))*(.12+.8*pow(h(vec3(i,t.z+9.)),1.7)); vec3 win=mix(vec3(.012,.02,.035),L,on); k=mix(mix(k,win,q.x*q.y),k*.55+(uW*.7+uC*.3)*t.w*.26,md); }
+ gl_FragColor=vec4(csFog(k,distance(cameraPosition,w)*1.25),1.); ${OUT_GLSL} }` });
   const M = new THREE.Mesh(g, m); M.frustumCulled = false; return M;
 }
 

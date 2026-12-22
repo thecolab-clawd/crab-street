@@ -9,12 +9,19 @@ fs.writeFileSync(`${out}/index.html`, '<!doctype html><style>body{margin:0;backg
 fs.copyFileSync('public/fonts/league-gothic-latin-400-normal.woff2', `${out}/a.woff2`); fs.copyFileSync('public/fonts/covered-by-your-grace-latin-400-normal.woff2', `${out}/b.woff2`);
 const srv = http.createServer((q, r) => { const f = path.join(out, path.basename(q.url.split('?')[0]) || 'index.html'); fs.existsSync(f) ? r.writeHead(200, { 'content-type': f.endsWith('js') ? 'text/javascript' : f.endsWith('html') ? 'text/html' : 'font/woff2' }).end(fs.readFileSync(f)) : r.writeHead(204).end(); });
 await new Promise(r => srv.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${srv.address().port}/`;
-const b = await launch(), pg = await b.newPage({ viewport: { width: W, height: H } }); pg.setDefaultTimeout(400000);
-const seen = new Set(); pg.on('console', m => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !seen.has(t) && !/GPU stall|swiftshader/i.test(t)) { seen.add(t); console.log('[page]', t.slice(0, 1800)); } }); pg.on('pageerror', e => console.log('[err]', e.stack?.slice(0, 900)));
-try {
-  await pg.goto(`${url}?q=${quality}`); await pg.waitForFunction('window.ready');
-  for (const c of courts.split(',')) for (const t of times.split(',')) {
-    const t0 = Date.now(); await pg.evaluate(([c, t]) => window.load(c, t), [c, t]); const lt = Date.now() - t0;
-    for (const cam of cams.split(',')) { const t1 = Date.now(), i = await pg.evaluate(k => window.shot(k), cam); const f = `shots/stage/${prefix}_${c}_${t}_${cam}.png`; const d = await pg.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); console.log(f, `${quality} calls ${i.calls} tris ${i.triangles} load ${lt}ms draw ${Date.now() - t1}ms`); }
-  }
-} finally { await b.close(); srv.close(); }
+// The box is shared and small; a browser that gets killed is simply started again on the shots still missing.
+const seen = new Set(), todo = courts.split(',').flatMap(c => times.split(',').map(t => ({ c, t, cams: cams.split(',') })));
+for (let tries = 0; todo.length && tries < 5; tries++) {
+  let b; try {
+    b = await launch(); const pg = await b.newPage({ viewport: { width: W, height: H } }); pg.setDefaultTimeout(600000);
+    pg.on('console', m => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !seen.has(t) && !/GPU stall|swiftshader/i.test(t)) { seen.add(t); console.log('[page]', t.slice(0, 1800)); } }); pg.on('pageerror', e => console.log('[err]', e.stack?.slice(0, 900)));
+    await pg.goto(`${url}?q=${quality}`); await pg.waitForFunction('window.ready');
+    while (todo.length) {
+      const j = todo[0], t0 = Date.now(); await pg.evaluate(([c, t]) => window.load(c, t), [j.c, j.t]); const lt = Date.now() - t0;
+      while (j.cams.length) { const cam = j.cams[0], t1 = Date.now(), i = await pg.evaluate(k => window.shot(k), cam), f = `shots/stage/${prefix}_${j.c}_${j.t}_${cam}.png`, d = await pg.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); console.log(f, `${quality} calls ${i.calls} tris ${i.triangles} load ${lt}ms draw ${Date.now() - t1}ms`); j.cams.shift(); }
+      todo.shift();
+    }
+  } catch (e) { console.log('[retry]', String(e.message).split('\n')[0]); if (/is not a function|Error:/.test(e.message)) tries += 2; }
+  await b?.close().catch(() => {});
+}
+srv.close(); process.exit(0);
