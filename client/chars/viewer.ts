@@ -24,7 +24,7 @@ const rim = new THREE.DirectionalLight('#bcd4ff', 2.6); rim.position.set(-3, 3.5
 const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: '#6b6f74', roughness: 0.9 })); { const g = new THREE.GridHelper(60, 120, '#4a4f55', '#565b61'); g.position.y = 0.002; scene.add(g); g.visible = false; (window as any).grid = g; } floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
 
-export interface Shot { look?: Partial<Appearance>; id?: string; kit?: Kit | null; yaw?: number; play?: string; t?: number; lod?: 0 | 1 | 2; cam: [number, number, number, number, number, number]; fov?: number; quality?: 'low' | 'high'; label?: string; face?: Face | null; blink?: number }
+export interface Shot { look?: Partial<Appearance>; id?: string; kit?: Kit | null; yaw?: number; play?: string; t?: number; lod?: 0 | 1 | 2; cam: [number, number, number, number, number, number]; fov?: number; quality?: 'low' | 'high'; label?: string; face?: Face | null; blink?: number; eyes?: number /* camera this far from the person's own eyes, instead of cam */ }
 const lookOf = (s: Shot) => (s.id === 'dave' ? DAVE_LOOK : s.id ? { ...ROSTER.find(r => r.id === s.id)!.look, ...s.look } : { ...defaultLook(), ...s.look });
 const label = (c: CanvasRenderingContext2D, t: string, x: number, y: number) => { c.font = 'bold 15px sans-serif'; c.fillStyle = '#000a'; c.fillRect(x, y, c.measureText(t).width + 12, 21); c.fillStyle = '#fff'; c.fillText(t, x + 6, y + 15); };
 const span = (x: number, z: number, r: number) => { const c = key.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 20; c.updateProjectionMatrix(); key.target.position.set(x, 1, z); key.position.set(x + 2.6, 5, z + 4); rim.target.position.set(x, 1, z); rim.position.set(x - 3, 3.6, z - 4.5); };
@@ -39,7 +39,7 @@ const api = {
     shots.forEach((s, i) => {
       last.forEach(l => l.dispose()); const ch = new Character(lookOf(s), s.kit ?? null, s.quality ?? 'high'); last = [ch]; scene.add(ch.root); ch.setLod(s.lod ?? 0); ch.root.rotation.y = s.yaw ?? 0;
       const T = s.t ?? 1; for (let t = 0; t < T; t += 1 / 60) ch.play(s.play ?? 'idle', 1 / 60, t); span(0, 0, 1.6); if (s.face || s.blink !== undefined) ch.hold(s.face ?? null, s.blink ?? 0);
-      cam.fov = s.fov ?? 28; cam.position.set(s.cam[0], s.cam[1], s.cam[2]); cam.lookAt(s.cam[3], s.cam[4], s.cam[5]); cam.updateProjectionMatrix(); renderer.render(scene, cam);
+      cam.fov = s.fov ?? 28; cam.position.set(s.cam[0], s.cam[1], s.cam[2]); cam.lookAt(s.cam[3], s.cam[4], s.cam[5]); if (s.eyes) { ch.root.updateMatrixWorld(true); const e = new THREE.Vector3().setFromMatrixPosition(ch.rig.bones[B.head].matrixWorld); cam.position.set(e.x, e.y + 0.02, e.z + s.eyes); cam.lookAt(e.x, e.y + 0.01, e.z); } cam.updateProjectionMatrix(); renderer.render(scene, cam);
       c.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h); label(c, s.label ?? s.id ?? '', (i % cols) * w + 4, Math.floor(i / cols) * h + 4); info.push({ ...ch.info, calls: renderer.info.render.calls });
     });
     (window as any).out = out; return info;
