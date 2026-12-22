@@ -16,6 +16,7 @@ function balance(id: TrackId) {
   for (const n of Object.keys(strips)) { s.ev = ev.filter(e => e.strip === n); if (!s.ev.length) { console.log(id, n, 'UNUSED'); lv[n] = -60; continue; } s.strips = { [n]: { ...strips[n], rev: 0, del: 0 } }; const autos = s.autos; s.autos = autos.filter(a => a.param !== 'rev' && a.param !== 'del'); s.levels = { [n]: -30, _master: 0 }; const [L, R] = mix(renderAll(s, kit, lpBars, 0, false)); lv[n] = +(-30 + strips[n].lvl - lufs(L, R, SR)).toFixed(2); s.autos = autos; }
   s.ev = ev; s.strips = strips; s.m.master = song(id).m.master; let g = 2; for (let k = 0; k < 3; k++) { s.levels = { ...lv, _master: g }; const [L, R] = mix(renderAll(s, kit)); g += -16 - lufs(L, R, SR); } lv._master = +g.toFixed(2); return lv;
 }
+if (/render\.mjs$/.test(process.argv[1])) {
 if (flag('balance')) { const all = { ...LEVELS }; for (const id of list) { all[id] = balance(id); } fs.writeFileSync('.tmp/audio/levels-' + (ids.join('-') || 'all') + '.json', JSON.stringify(Object.fromEntries(list.map(i => [i, all[i]])))); }
 else for (const id of list) {
   const s = song(id), h = checkHarmony(s); console.log(`\n== ${id} ${s.m.bpm}bpm ${s.m.bars} bars ${f1(s.m.bars * 240 / s.m.bpm)}s, loop ${f1((s.m.bars - s.m.loopBar) * 240 / s.m.bpm)}s; pitched notes ${h.notes}, chromatic ${h.outOfScale}, issues ${h.issues.length}`); for (const i of h.issues.slice(0, 25)) console.log('   ' + i); if (flag('harmony')) continue;
@@ -28,4 +29,5 @@ else for (const id of list) {
   console.log(`loop join: step ${f1(j1)} / ${f1(j2)} (same barline unlooped ${f1(nat)}); second pass differs by ${far.map(f1).join(' ')} dB`);
   console.log('sections: ' + s.sections.map(q => { const a = q.bar * bar, b = a + q.bars * bar; return `${q.name} ${f1(lufs(L.subarray(a, b), R.subarray(a, b), SR))}LU ${f1(onsets(L, SR, a, b))}/s`; }).join(' | '));
   if (flag('wav')) fs.writeFileSync(path.join(OUT, id + '.wav'), wav([L, R], SR)); if (flag('spec')) fs.writeFileSync(path.join(OUT, id + '.png'), png(spectro(L, SR, 1400, 420, s.sections.map(q => q.bar * bar / SR)), 1400, 420));
+}
 }

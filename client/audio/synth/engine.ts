@@ -37,7 +37,7 @@ export class Engine {
     });
     for (const c of this.chans) this.byName.set(c.name, c);
     this.fx.forEach((f, i) => { const on = (k: 'rev' | 'del') => this.chans.some(c => (c.s.stem === 2 ? 1 : 0) === i && (c.s[k] || c.auto.some(a => a.param === k))); if (on('rev')) { f.rev = new Reverb(sr, ...m.rev); if (m.spring) f.sp = [new Spring(sr, 0.62, 0.043), new Spring(sr, 0.58, 0.051)]; } if (on('del')) f.echo = new Echo(Math.round(m.echo[0] * st), m.echo[1], m.echo[2]); });
-    this.master = new Master(sr, 5, { gain: db(song.levels._master ?? 0), thresh: m.master?.thresh ?? 0.16, ratio: m.master?.ratio ?? 1.8, ceil: 0.84 });
+    this.master = new Master(sr, 5, { gain: db(song.levels._master ?? 0), thresh: m.master?.thresh ?? 0.16, ratio: m.master?.ratio ?? 1.8, ceil: 0.7 });
     this.eqs = Array.from({ length: 5 }, () => [new Biquad('hp', 28, 0, 0.75, sr), new Biquad('pk', 125, 2.5, 0.8, sr), new Biquad('pk', 700, -2, 0.6, sr), new Biquad('lp', 14500, 0, 0.6, sr), ...(m.master?.eq ?? []).map(([t, f, g, q]) => new Biquad(t, f, g, q, sr))]); this.warm = this.master.latency;
   }
   /** Whole cycles per loop, so modulation is continuous where the track wraps. */

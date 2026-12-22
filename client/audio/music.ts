@@ -12,7 +12,7 @@ export class Music {
   /** What is sounding, and what is being rendered to replace it. The old track keeps playing until the new one is ready. */
   private cur: Track | null = null; private next: Track | null = null; private I = 0.4; private boostUntil = 0; private applied = -1; stats = { bytes: 0, ms: 0, complete: false, late: 0 };
   constructor(private g: Graph, private send: (m: ToCore) => void) {
-    const c = g.ctx; this.trim = c.createGain(); this.trim.gain.value = 0.62; this.trim.connect(g.music); this.stems = [0, 1, 2].map(i => { const n = c.createGain(); if (i === 0) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.4; n.connect(f).connect(this.trim); return { g: n, f }; } n.connect(this.trim); return { g: n }; }); this.flat = c.createGain(); this.flat.gain.value = 0.85; this.flat.connect(g.music);
+    const c = g.ctx; this.trim = c.createGain(); this.trim.gain.value = 0.6; /* matches sit 3 dB under the menus so the ball can be heard */ this.trim.connect(g.music); this.stems = [0, 1, 2].map(i => { const n = c.createGain(); if (i === 0) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.4; n.connect(f).connect(this.trim); return { g: n, f }; } n.connect(this.trim); return { g: n }; }); this.flat = c.createGain(); this.flat.gain.value = 0.85; this.flat.connect(g.music);
   }
   get id() { return (this.next ?? this.cur)?.id ?? null; }
   /** `flat` = whole mix in one pair of channels, for menus: less memory, nothing to adapt. */
@@ -54,7 +54,7 @@ export class Music {
   goal(): number {
     const at = this.grid(1, 0.05), k = this.cur, i = k?.info, d = this.deck; this.boostUntil = at + 9; if (!d || !k || !i || k.flat || !k.hook) return at;
     this.retire(d, at, 0.012); const n = new Deck(this.g, this.stems.map(s => s.g), i.hookBar, at, 0.003); n.prev = i.hookBar - 1; this.deck = n;
-    if (k.sting) { const s = this.g.ctx.createBufferSource(), v = this.g.ctx.createGain(); s.buffer = k.sting; v.gain.value = 0.7; s.connect(v).connect(this.g.direct); s.start(at); for (const q of [0, 1, 2]) { const p = n.out[q].gain; p.cancelScheduledValues(at); p.setValueAtTime(0, at); p.linearRampToValueAtTime(q === 0 ? 0.55 : 0.3, at + 0.003); p.setTargetAtTime(1, at + Math.max(1.2, k.sting.duration * 0.45), 0.25); } } // the fanfare gets the room, then the band piles back in
+    if (k.sting) { const s = this.g.ctx.createBufferSource(), v = this.g.ctx.createGain(); s.buffer = k.sting; v.gain.value = 1.05; s.connect(v).connect(this.g.direct); s.start(at); for (const q of [0, 1, 2]) { const p = n.out[q].gain; p.cancelScheduledValues(at); p.setValueAtTime(0, at); p.linearRampToValueAtTime(q === 0 ? 0.55 : 0.3, at + 0.003); p.setTargetAtTime(1, at + Math.max(1.2, k.sting.duration * 0.45), 0.25); } } // the fanfare gets the room, then the band piles back in
     this.applied = -1; this.shape(1); this.tick(); return at;
   }
   get heldBytes() { const seen = new Set<AudioBuffer>(), add = (b: (AudioBuffer | null)[]) => { for (const x of b) if (x) seen.add(x); }; for (const k of [this.cur, this.next]) if (k) { k.bufs.forEach(add); if (k.hook) add(k.hook); add([k.sting]); } this.deck?.live.forEach(l => add(l.src.map(s => s.buffer))); let n = 0; for (const x of seen) n += x.length * x.numberOfChannels * 4; return n; }

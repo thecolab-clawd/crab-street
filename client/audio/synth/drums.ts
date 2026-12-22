@@ -38,8 +38,8 @@ export const cowbell = (f = 562, d = 0.07): Maker => (sr, r) => new Shot(sr, d *
 export const snap = (): Maker => (sr, r) => new Shot(sr, 0.25, r).noise({ f: 2300, q: 2.2, d: 0.012, amp: 1 }).noise({ t: 0.006, f: 3100, q: 1.5, d: 0.02, amp: 0.6 }).tone({ f: 1500, f1: 900, slide: 0.006, d: 0.008, amp: 0.4 }).room(0.45, 0.18, 6500).done(0.75, 0.03);
 
 /** Loom parts for The Mill: shuttle, heddle, beater, steam. */
-export const clack = (f = 640, wood = 0.6): Maker => (sr, r) => new Shot(sr, 0.22, r).modal([[f, 0.7, 0.022], [f * 2.71, 0.4, 0.012], [f * 4.9, 0.3, 0.007], [3120, 0.35 * (1 - wood), 0.05], [4710, 0.25 * (1 - wood), 0.035]], { spread: 0.02 }).noise({ f: 2600, q: 0.8, d: 0.006, amp: 0.7 }).noise({ type: 'lp', f: 420, d: 0.02, amp: wood }).room(0.35, 0.14, 4500).drive(1.4).done(0.8, 0.02);
-export const chain = (): Maker => (sr, r) => new Shot(sr, 0.2, r).grains({ dur: 0.09, rate: 130, f: 4300, fr: 0.3, q: 14, d: 0.008, amp: 1, fall: 0.05 }).done(0.6);
+export const clack = (f = 640, wood = 0.6): Maker => (sr, r) => new Shot(sr, 0.22, r).modal([[f, 0.7, 0.022], [f * 2.71, 0.4, 0.012], [f * 4.9, 0.3, 0.007], [3120 * r.range(0.85, 1.2), 0.2 * (1 - wood), 0.018], [4710 * r.range(0.85, 1.2), 0.14 * (1 - wood), 0.013]], { spread: 0.02 }).noise({ f: 2600, q: 0.8, d: 0.006, amp: 0.7 }).noise({ type: 'lp', f: 420, d: 0.02, amp: wood }).room(0.35, 0.14, 4500).drive(1.4).done(0.8, 0.02);
+export const chain = (): Maker => (sr, r) => new Shot(sr, 0.2, r).grains({ dur: 0.09, rate: 130, f: 4600, fr: 0.45, q: 6, d: 0.005, amp: 1, fall: 0.05 }).done(0.6);
 export const steam = (d = 0.09): Maker => (sr, r) => new Shot(sr, d * 5, r).noise({ type: 'bp', f: 5200, f1: 3400, slide: d, q: 0.7, a: 0.006, d, amp: 1 }).done(0.55, 0.03);
 export const anvil = (f = 830): Maker => (sr, r) => new Shot(sr, 0.7, r).modal([[f, 0.4, 0.12], [f * 1.48, 0.4, 0.1], [f * 2.12, 0.35, 0.08], [f * 3.37, 0.3, 0.06], [f * 4.71, 0.2, 0.04]], { spread: 0.004 }).noise({ f: 3500, d: 0.005, amp: 0.6 }).room(0.4, 0.3, 5000).done(0.7, 0.05);
 
