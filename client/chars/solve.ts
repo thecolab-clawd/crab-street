@@ -41,6 +41,8 @@ export class Skeleton {
   settle = 1;
   /** Thickness under the ball of the foot, measured from the shoe being worn: jandals are not slippers. */
   sole = 0.034;
+  /** From the ball of the foot back to the end of that shoe: what a foot rocks up on when the toes lift. */
+  set heel(v: number) { for (const l of this.leg) l.heel = v; }
   get hipHeight() { return this.hips.y; }
 
   solve(p: Pose, look: THREE.Vector3 | null) {
