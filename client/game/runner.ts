@@ -41,7 +41,7 @@ export class Runner {
     this.ball = createBall(c.ball, this.stage); this.stage.scene.add(this.ball.root); const P = this.stage.preset;
     this.fx = new Fx({ scene: this.stage.scene, density: P.particles, shadows: q !== 'low', ghosts: q !== 'low', light: P.lights >= 2, flash: (a, b) => this.stage.flash(a, b) }, c);
     this.rec = new Recorder(s.players.length); this.feel = new TimeFeel(session.online); this.cams.reset(); this.exc.reset(); this.push = 0; this.paused = false;
-    this.show = new Show(c, session.online, this.rec, { overlay: this.overlay, court: () => this.court()!, clear: () => { this.fx?.clear(); }, hint: () => `${this.d.input.glyph('pass', this.devices.get(session.localSlots[0] ?? -1))} skip`, mode: m => this.d.audio.setMode(m), done: () => { if (this.session) this.d.onOver(this.session.view()); }, shake: a => this.cams.shake(a) }, cloneState);
+    this.show = new Show(c, session.online, this.rec, { overlay: this.overlay, court: () => this.court()!, clear: () => { this.fx?.clear(); }, hint: () => `${this.d.input.glyph('pass', this.devices.get(session.localSlots[0] ?? -1))} skip`, mode: m => this.d.audio.setMode(m), done: () => { if (this.session) this.d.onOver(this.session.view()); }, cheer: t => this.fx?.cheer(t) }, cloneState);
     if (c.mode === 'training') this.show.mode = 'play'; progress(1);
   }
   private inputFor = (slot: number) => {
@@ -65,7 +65,8 @@ export class Runner {
     for (const e of show.events()) { fx.onEvent(e, s); this.court()?.onEvent(e); if (e.k === 'shot' || e.k === 'super' || e.k === 'net' || e.k === 'post' || e.k === 'goal') d.audio.onEvent(e.k === 'goal' ? { ...e, k: 'net' } : e, s, c); }
     if (this.freeCam) { this.freeCam(cam, s); cam.updateMatrixWorld(); } else this.cams.apply(cam, film.pose ?? game, dt, set);
     // 3. Draw state into every view.
-    const far = cam.position; for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 ? 0 : m < 26 ? 1 : 2); v.update(p, s.ball, vdt, this.time);
+    const far = cam.position, fine = { low: 0, medium: 1, high: 3, ultra: 8 }[this.stage.quality], near = this.views.map((_, i) => Math.hypot(far.x - s.players[i].x, far.z - s.players[i].z)), cut = [...near].sort((a, b) => a - b)[Math.max(0, fine - 1)]; // full detail only for the few bodies closest to the lens
+    for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 && fine && near[i] <= cut ? 0 : m < 26 ? 1 : 2); const act = show.act(i); if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time);
       v.root.visible = Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; } // nobody walks through the lens on film
     this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic }); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);

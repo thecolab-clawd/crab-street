@@ -12,7 +12,7 @@ export class App implements AppApi {
   ui: UiHandle | null = null; engine: Engine | null = null; manual = false; readonly script = new Map<number, (s: MatchState, tick: number) => PlayerInput | null>();
   private boot: Promise<Engine> | null = null; private shot: StageShot | null = null; private wantCourt: [Parameters<AppApi['showCourt']>[0], MatchConfig['time']] = [null, 'default']; private token = 0; private last: { config: MatchConfig; devices: SlotDevice[] } | null = null; private lastT = 0; private bg = 0; private onlineFor: MatchSession | null = null; private dead = false; private over: MatchState | null = null;
   readonly audio = audio; readonly cam: FacecamGlue; readonly facecam: AppApi['facecam'];
-  constructor(readonly input: InputManager, private getSettings: () => Settings, readonly online: OnlineClient) { this.cam = wireFacecam(online, { toast: (m, c) => this.ui?.toast(m, c), targetFps: () => this.getSettings().fpsCap || 60 }); this.facecam = this.cam.api; }
+  constructor(readonly input: InputManager, private getSettings: () => Settings, readonly online: OnlineClient) { this.cam = wireFacecam(online, { toast: (m, c) => this.ui?.toast(m, c), targetFps: () => this.getSettings().fpsCap || 60 }); this.facecam = this.cam.api; online.inputDelay = !!getSettings().inputDelay; }
   /** Fetch and start the 3D. Menus work without it, so nobody waits for this unless they press Play very quickly. */
   load(): Promise<Engine> {
     return (this.boot ??= (async () => {
@@ -52,7 +52,7 @@ export class App implements AppApi {
   showCharacters(shot: StageShot | null) { this.shot = shot; const e = this.engine; if (e && (!e.playing || !shot || e.runner.show?.mode === 'over')) e.menu.show(shot); }
   showCourt(id: Parameters<AppApi['showCourt']>[0], time: MatchConfig['time'] = 'default') { this.wantCourt = [id, time]; this.engine?.showCourt(id, time); }
   previewCelebration(key: string, name: string) { this.engine?.menu.celebrate(key, name); }
-  settingsChanged(s: Settings) { audio.applySettings(s); this.engine?.applySettings(s); }
+  settingsChanged(s: Settings) { this.online.inputDelay = !!s.inputDelay; audio.applySettings(s); this.engine?.applySettings(s); }
   /* ---------------------------------------------- frame loop */
   run() {
     const loop = (now: number) => { requestAnimationFrame(loop); if (this.manual || this.dead) return; const cap = this.getSettings().fpsCap; if (cap && now - this.lastT < 1000 / cap - 2) return; const dt = Math.min(.1, Math.max(0, (now - this.lastT) / 1000)); this.lastT = now; this.tick(dt, now); }; requestAnimationFrame(loop);

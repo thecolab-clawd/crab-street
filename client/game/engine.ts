@@ -10,7 +10,7 @@ export class Engine {
   constructor(readonly canvas: HTMLCanvasElement, deps: RunnerDeps) {
     // Menus need the page to show through the canvas; the stage asks for an opaque one. Same context, one extra flag.
     const get = canvas.getContext.bind(canvas) as (t: string, a?: object) => RenderingContext | null; canvas.getContext = ((t: string, a?: object) => get(t, { ...a, alpha: true, premultipliedAlpha: true })) as typeof canvas.getContext;
-    this.stage = createStage(canvas, deps.settings()); this.menu = new MenuScene(this.stage, () => (this.playing ? null : this.menuCourt())); this.runner = new Runner(this.stage, () => this.court, deps);
+    this.stage = createStage(canvas, { ...deps.settings() }); this.menu = new MenuScene(this.stage, () => (this.playing ? null : this.menuCourt())); this.runner = new Runner(this.stage, () => this.court, deps);
   }
   private menuCourt() { return this.wantMenu && this.wantMenu === this.courtKey ? this.court : null; }
   load(progress: (f: number) => void) { return (this.chars ??= loadCharacters(progress)); }
@@ -35,5 +35,5 @@ export class Engine {
   }
   /** Effects leave odd alpha behind; in a match the page must never show through. */
   private solid() { const gl = this.stage.renderer.getContext(); this.stage.renderer.setRenderTarget(null); gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); this.stage.renderer.state.buffers.color.reset(); }
-  applySettings(s: Settings) { this.stage.applySettings(s); }
+  applySettings(s: Settings) { this.stage.applySettings({ ...s }); } // a copy: the stage compares old with new, and the profile edits one object in place
 }

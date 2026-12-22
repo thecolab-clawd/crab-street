@@ -17,10 +17,6 @@ export const flyby = (court: CourtView, a = 0, b = 1): Shot => (t, d, _s, o) => 
 export function blocked(s: MatchState, x: number, z: number, tx: number, tz: number, skip: number): number {
   let n = 0; const dx = tx - x, dz = tz - z, L = dx * dx + dz * dz || 1; s.players.forEach((p, i) => { if (i === skip) return; const k = ((p.x - x) * dx + (p.z - z) * dz) / L; if (k < -.1 || k > .97) return; const d = Math.hypot(x + dx * k - p.x, z + dz * k - p.z); n += Math.max(0, .85 - d) * (1.4 - k); }); return n;
 }
-/** Pick the angle around a body with the clearest line and the least wall in the way. */
-export function bestAngle(s: MatchState, body: number, r: number, tries: readonly number[]): number {
-  const p = s.players[body]; let best = tries[0], score = 1e9; tries.forEach((a, i) => { const x = p.x + Math.cos(p.face + a) * r, z = p.z + Math.sin(p.face + a) * r, out = Math.max(0, Math.abs(x) - PITCH.halfL + .4) + Math.max(0, Math.abs(z) - PITCH.halfW + .4), q = blocked(s, x, z, p.x, p.z, body) + out * .5 + i * .05; if (q < score) { score = q; best = a; } }); return best;
-}
 /** Low dolly along one side's line-up, wherever the sim has stood them. */
 export const lineup = (team: 0 | 1): Shot => (t, d, s, o) => {
   let x = 0, z = 0, zMin = 1e9, zMax = -1e9; for (let i = team * TEAM_SIZE; i < (team + 1) * TEAM_SIZE; i++) { const p = s.players[i]; x += p.x / TEAM_SIZE; z += p.z / TEAM_SIZE; zMin = Math.min(zMin, p.z); zMax = Math.max(zMax, p.z); }
@@ -56,6 +52,6 @@ export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: 
 }
 /** Behind the results: winners, one at a time, never still. */
 export const winners = (team: number, n: number): Shot => (t, d, s, o) => {
-  const i = team * TEAM_SIZE + (n % TEAM_SIZE), p = s.players[i], a = p.face + bestAngle(s, i, 3.6, [.35, -.35, .8, -.8, 1.3, -1.3]) + (n % 2 ? 1 : -1) * lerp(.2, -.15, t / d); V(o.p, p.x + Math.cos(a) * 3.6, 1.35, p.z + Math.sin(a) * 3.6); inside(o); V(o.t, p.x, 1.02 + p.y * .5, p.z); o.fov = 42; o.roll = 0;
+  const i = team * TEAM_SIZE + (n % TEAM_SIZE), p = s.players[i], a = p.face + (n % 2 ? 1 : -1) * lerp(.5, .15, t / d); V(o.p, p.x + Math.cos(a) * 3.6, 1.35, p.z + Math.sin(a) * 3.6); inside(o); V(o.t, p.x, 1.02 + p.y * .5, p.z); o.fov = 42; o.roll = 0;
 };
-export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = .9 + t / d * .7; V(o.p, x + Math.cos(a) * 7.5, 2.4, z + Math.sin(a) * 7.5); inside(o); V(o.t, x, .95, z); o.fov = 44; o.roll = 0; };
+export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = lerp(-.45, .35, t / d); V(o.p, x + Math.cos(a) * 5.4, lerp(1.9, 1.3, t / d), z + Math.sin(a) * 5.4); inside(o); V(o.t, x, .95, z); o.fov = 44; o.roll = 0; };

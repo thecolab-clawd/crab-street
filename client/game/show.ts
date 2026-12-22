@@ -5,7 +5,7 @@ import { TEAM_SIZE, TICK, attackDir, teamOf } from '../../shared/constants.ts';
 import { SUPERS } from '../../shared/content/powerups.ts';
 import { type Pose, copyPose, pose } from './cameras.ts';
 import { Recorder, readClip, type Clip } from './recorder.ts';
-import { bestAngle, celebrate, flyby, group, lineup, netHold, replayAngles, winners, type Shot } from './shots.ts';
+import { celebrate, flyby, group, lineup, netHold, replayAngles, winners, type Shot } from './shots.ts';
 import type { Overlay, Plate } from './overlay.ts';
 import { clamp, lerp, smoother } from './util.ts';
 
@@ -14,7 +14,7 @@ interface Seg { shot: Shot; from: number; to: number; dur: number; slowAt: numbe
 export interface ShowHooks {
   overlay: Overlay; court(): CourtView; clear(): void;   // clear(): the picture jumps in time, drop trails and particles
   hint(): string; mode(m: 'play' | 'replay'): void; done(): void; // done(): show the results now
-  shake(a: number): void;
+  cheer(team: number): void; // confetti over a posed scene
 }
 const INTRO = { fly: 2.5, line: 1.7 }, INTRO_NET = { fly: 1.2, line: 1.05 };
 export class Show {
@@ -33,7 +33,7 @@ export class Show {
   /** Ask the runner to run the sim quickly through dead time once the film is over. */
   hurry(s: MatchState) { return !this.online && this.mode === 'play' && (s.phase === Phase.Intro || (s.phase === Phase.Goal && this.played)); }
   onEvent(e: SimEvent, s: MatchState) {
-    if (e.k === 'goal') { this.goalInfo = { team: e.id === 1 ? 1 : 0, scorer: e.p >= 0 ? e.p : s.ball.last, assist: e.q, at: this.rec.clock }; this.mode = 'goal'; this.t = 0; this.played = false; this.angled = false; }
+    if (e.k === 'goal') { this.goalInfo = { team: e.id === 1 ? 1 : 0, scorer: e.p >= 0 ? e.p : s.ball.last, assist: e.q, at: this.rec.clock }; this.mode = 'goal'; this.t = 0; this.played = false; this.lineState = null; }
     if (e.k === 'kickoff' && this.mode !== 'play' && this.mode !== 'over') this.toPlay(false);
   }
   skip() {
@@ -41,15 +41,18 @@ export class Show {
     if (this.mode === 'intro') { this.t = 1e3; return; } if (this.mode === 'over') { if (this.wall > 1.2) this.finish(); return; }
     if (this.mode === 'replay' || (this.mode === 'goal' && this.t > .8 && !this.online)) this.h.overlay.wipe('', this.cfg.teams[this.goalInfo?.team ?? 0].kit, () => this.toPlay(true), .45);
   }
-  private toPlay(done: boolean) { this.h.overlay.replay(false, ''); this.h.overlay.names([]); if (this.replayState) { this.h.clear(); this.h.mode('play'); } this.replayState = null; this.mode = 'play'; this.blend = 1; this.played = done; }
+  private toPlay(done: boolean) { this.h.overlay.replay(false, ''); this.h.overlay.names([]); if (this.replayState) { this.h.clear(); this.h.mode('play'); } this.replayState = null; if (this.lineState) { this.lineState = null; this.h.clear(); } this.mode = 'play'; this.blend = 1; this.played = done; }
   /** Which state to draw this frame. */
-  state(live: MatchState): MatchState { return this.replayState ?? (this.mode === 'intro' && this.lineState ? this.lineState : live); }
+  state(live: MatchState): MatchState { return this.replayState ?? this.lineState ?? live; }
+  /** A named performance for this body, or null to animate it from state. Only ever set while a posed scene is on screen. */
+  act(i: number): string | null { return this.lineState && !this.replayState ? this.acts[i] ?? null : null; }
+  private acts: (string | null)[] = [];
   /** Events that belong to a replay in progress. */
   events(): SimEvent[] { const e = this.pending; this.pending = []; return e; }
   /** Returns the pose to use instead of the gameplay camera, or null. `scale` in the result slows the drawn world. */
   update(dt: number, live: MatchState, game: Pose): { pose: Pose | null; dt: number } {
     this.t += dt; const o = this.h.overlay; o.bar(this.mode === 'replay' ? this.t * 4 : this.mode === 'intro' ? clamp((this.total - this.t) * 3) : this.replayState ? 1 : 0);
-    if (live.phase === Phase.Over && this.mode !== 'over' && this.mode !== 'replay' && !(this.mode === 'goal' && this.t < 2)) { this.mode = 'over'; this.t = 0; this.reel = -1; this.finished = false; this.nextReel(live); }
+    if (live.phase === Phase.Over && this.mode !== 'over' && this.mode !== 'replay' && !(this.mode === 'goal' && this.t < 2)) { this.mode = 'over'; this.t = 0; this.lineState = null; this.reel = -1; this.finished = false; this.nextReel(live); }
     switch (this.mode) {
       case 'intro': return { pose: this.doIntro(dt, live, game), dt };
       case 'goal': return { pose: this.doGoal(dt, live, game), dt };
@@ -69,7 +72,18 @@ export class Show {
   private pose(live: MatchState, team: 0 | 1, _u: number) {
     const s = this.lineState = this.clone(live, this.lineState ?? undefined), d = attackDir(team);
     s.players.forEach((p, i) => { p.vx = p.vz = 0; if (teamOf(i) === team && i < TEAM_SIZE * 2) { const k = i % TEAM_SIZE; p.x = -d * (3 + (k === 1 ? -.35 : 0)); p.z = (k - 1) * 1.28 * d; p.face = d > 0 ? 0 : Math.PI; p.y = 0; } else { p.x = -d * 13; p.z = ((i % 3) - 1) * 5; } });
-    s.ball.x = -d * 2.1; s.ball.z = .75; s.ball.owner = -1;
+    s.ball.x = -d * 2.1; s.ball.z = .75; s.ball.owner = -1; this.acts = s.players.map((_, i) => (teamOf(i) === team && i < TEAM_SIZE * 2 ? ['menu', 'taunt', 'wave'][(i + this.cfg.seed) % 3] : null));
+  }
+  /** The scorer performs, the crowd of bodies round them steps back. The sim is not asked; by the time it matters again there has been a cut. */
+  private party(live: MatchState, who: number) {
+    const s = this.lineState = this.clone(live), h = s.players[who], team = teamOf(who); h.x = clamp(h.x, -12, 12); h.z = clamp(h.z, -5.6, 5.6); h.vx = h.vz = h.y = 0; const angle = this.angle = [.5, -.5, 1, -1].find(a => Math.abs(h.x + Math.cos(h.face + a) * 5.2) < 14.5 && Math.abs(h.z + Math.sin(h.face + a) * 5.2) < 8) ?? .5; let mates = 0, foes = 0;
+    s.players.forEach((p, i) => { if (i === who) return; p.vx = p.vz = 0; if (i >= TEAM_SIZE * 2 && Math.hypot(p.x - h.x, p.z - h.z) > 3) return; const mate = teamOf(i) === team, a = h.face + angle + Math.PI + (mate ? (mates++ % 2 ? .75 : -.75) : (foes++ % 3 - 1) * .55), r = mate ? 1.75 : 4.2; if (!mate && Math.hypot(p.x - h.x, p.z - h.z) > 5) return; p.x = clamp(h.x + Math.cos(a) * r, -14, 14); p.z = clamp(h.z + Math.sin(a) * r, -7.8, 7.8); p.face = Math.atan2(h.z - p.z, h.x - p.x); });
+    this.acts = s.players.map((_, i) => (i === who ? this.cfg.lineup[i].celebration : teamOf(i) === team && i < TEAM_SIZE * 2 ? 'fistpump' : 'dejected'));
+  }
+  /** Full time: winners on the centre spot, everyone else having a think in the background. */
+  private podium(live: MatchState, win: number) {
+    const s = this.lineState = this.clone(live); s.hazards.length = 0; s.players.forEach((p, i) => { p.vx = p.vz = p.y = 0; const t = teamOf(i), k = i % TEAM_SIZE; if (i >= TEAM_SIZE * 2) return; if (t === win) { p.x = [0, -1.3, -1.3][k]; p.z = [0, 1.9, -1.9][k]; p.face = 0; } else { p.x = -7 - k * 1.3; p.z = (k - 1) * 3.4; p.face = Math.PI + (k - 1) * .5; } });
+    Object.assign(s.ball, { x: 1.1, y: .13, z: .9, vx: 0, vy: 0, vz: 0, owner: -1, superT: 0 }); this.acts = s.players.map((_, i) => (teamOf(i) !== win ? 'dejected' : i < TEAM_SIZE * 2 ? this.cfg.lineup[i].celebration : 'wave'));
   }
   /** Name plates during the walk-on. Projected by the runner, which knows the lens. */
   plates(project: (x: number, y: number, z: number, out: { x: number; y: number }) => boolean): Plate[] {
@@ -82,8 +96,9 @@ export class Show {
     const g = this.goalInfo!, t = this.t, celT = this.online ? 1.5 : 2.4; if (t < .55) return null; // stay on the pitch for the hit itself
     if (t < .95) { netHold(g.team)(t - .55, .4, live, this.p); return this.p; }
     const training = this.cfg.mode === 'training'; if (training) return null;
-    if (!this.angled) { this.angled = true; this.angle = bestAngle(live, g.scorer, 4.2, [.6, -.6, .2, 1.1, -1.1, 1.7, -1.7]); }
-    celebrate(g.scorer, this.angle)(t - .95, celT, live, this.p);
+    const own = teamOf(g.scorer) !== g.team, star = own ? g.team * TEAM_SIZE : g.scorer; // nobody celebrates an own goal except the other lot
+    if (!this.lineState) { this.party(live, star); this.h.clear(); this.h.cheer(g.team); }
+    celebrate(star, this.angle)(t - .95, celT, this.lineState!, this.p);
     if (t > .95 + celT - .3 && !this.h.overlay.wiping && !this.played) { this.played = true; const kit = this.cfg.teams[g.team].kit; if (!this.prepare(g, live)) { this.toPlay(true); return null; } this.h.overlay.wipe('', kit, () => this.beginReplay(this.clip!, this.online ? this.budget(live) : 0)); }
     return this.p;
   }
@@ -98,7 +113,7 @@ export class Show {
     this.clip = c; if (!this.best || c.score >= this.best.score) this.best = c; return true;
   }
   private beginReplay(c: Clip, budget: number, reel = false) {
-    this.h.clear(); this.h.mode('replay'); this.replayState = this.clone(c.base); if (!reel) { this.mode = 'replay'; this.t = 0; this.h.overlay.replay(true, this.online ? '' : this.h.hint()); } this.clip = c;
+    this.h.clear(); this.h.mode('replay'); if (!reel) this.lineState = null; this.replayState = this.clone(c.base); if (!reel) { this.mode = 'replay'; this.t = 0; this.h.overlay.replay(true, this.online ? '' : this.h.hint()); } this.clip = c;
     const A = replayAngles(c, t => readClip(c, t, this.replayState!)), flight = c.goal - c.strike, end = Math.min(c.goal + .55, c.times[c.frames - 1]), a = Math.max(0, c.strike - 1.15), mid = c.strike + Math.min(.32, flight * .6);
     const segs: Seg[] = [{ shot: A[0].shot, from: a, to: mid, dur: 2.5, slowAt: c.strike, slowK: .3, name: 'strike' }];
     if (flight > .42) segs.push({ shot: A[2].shot, from: Math.max(0, c.strike - .12), to: Math.min(end, c.goal + .12), dur: 1.9, slowAt: c.goal, slowK: .5, name: 'rail' });
@@ -125,10 +140,10 @@ export class Show {
     this.reel++; this.t = 0; const had = !!this.replayState; this.replayState = null; if (had) { this.h.clear(); this.h.mode('play'); } if (this.reel === 1 && this.best && this.best !== this.clip) this.beginReplay(this.best, 0, true); void live;
   }
   private doOver(dt: number, live: MatchState): { pose: Pose; dt: number } {
-    const win = live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; 
+    const win = live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; if (!this.lineState) { this.podium(live, win); this.h.clear(); this.h.cheer(win); } 
     if (this.replayState) { const r = this.film(dt); if (r.end) { this.finish(); this.nextReel(live); } return { pose: this.p, dt: r.dt }; }
-    const k = this.reel % 4, dur = k === 0 ? 3.6 : 3.2; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, live, this.p); if (this.t >= dur) { this.nextReel(live); if (!this.replayState) this.finish(); } return { pose: this.p, dt };
+    const k = this.reel % 4, dur = k === 0 ? 3.6 : 3.2; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, this.lineState!, this.p); if (this.t >= dur) { this.nextReel(live); if (!this.replayState) this.finish(); } return { pose: this.p, dt };
   }
   private finish() { if (!this.doneSent) { this.doneSent = true; this.h.done(); } }
-  private wall = 0; private doneSent = false; private angled = false; private angle = .6;
+  private wall = 0; private doneSent = false; private angle = .6;
 }

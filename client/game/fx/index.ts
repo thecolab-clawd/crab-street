@@ -78,6 +78,8 @@ export class Fx {
     for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 20 + 26 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
     this.e({ n: 30, x: gx, y, z, vx: dir * 3, spread: 6, up: 3, life: .7, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
   }
+  /** Paper keeps falling through a camera cut. */
+  cheer(team: number) { this.cele = 3; this.celeTeam = team; for (let i = 0; i < 14; i++) this.parts.emit({ n: 5, x: attackDir(team) * (3 + this.rand() * 11), y: 1.5 + this.rand() * 4.5, z: (this.rand() - .5) * 14, spread: 1, life: 4, size: .12, color: this.kits[team][i % 3], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
   /** Winners only, behind the results. */
   confetti(team: number, dt: number) { if (this.rand() < dt * 14) { const c = this.kits[team][(this.rand() * 3) | 0]; this.e({ n: 8, x: (this.rand() - .5) * 22, y: 6.5, z: (this.rand() - .5) * 12, spread: 1, life: 5, size: .13, color: c, spr: Spr.Paper, spin: 8, grav: 2.4, drag: 1.4 }); } }
   setRain(on: boolean) { this.wet = on || this.config.court === 'krd'; }
