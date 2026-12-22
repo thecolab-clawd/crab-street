@@ -33,7 +33,7 @@ export function createShell(o: ShellOpts, mats: UberSet, p: Preset) {
   const out = (a: Pt, c: Pt, w = 1) => { const nx = a.nx + c.nx, nz = a.nz + c.nz, l = Math.hypot(nx, nz), x = nx / l, z = nz / l; b.out = [x, z, ((a.x + c.x) / 2) * x + ((a.z + c.z) / 2) * z + T, w]; };
   const strip = (S: Surf, q: [number, number, number][], n: [number, number, number][], uv: number[]) => b.raw(S, q.flat(), n.flat(), uv, [0, 1, 2, 0, 2, 3], b.m);
   for (let i = 0; i < O.length - 1; i++) {
-    const a = O[i], c = O[i + 1]; out(a, c, .07); if (mouth(a, c)) continue;
+    const a = O[i], c = O[i + 1]; out(a, c, .04); if (mouth(a, c)) continue;
     const A: [number, number, number] = [-a.nx, 0, -a.nz], C: [number, number, number] = [-c.nx, 0, -c.nz], ax = a.x + a.nx * T, az = a.z + a.nz * T, cx = c.x + c.nx * T, cz = c.z + c.nz * T;
     let s0 = a.s, s1 = c.s; const r = Math.min(ROWS - 1, Math.floor((s0 + s1) / 2 / row)); s0 = (s0 / row - r); s1 = (s1 / row - r); const v1 = o.mural.v1 - r * o.mural.rowH, v0 = v1 - o.mural.rowH;
     strip({ ...o.back, l: 'atlas', c: '#ffffff', r: .72 }, [[a.x, 0, a.z], [c.x, 0, c.z], [c.x, WH - .06, c.z], [a.x, WH - .06, a.z]], [A, C, C, A], [s0, v0 + .002, s1, v0 + .002, s1, v1 - .002, s0, v1 - .002]);
@@ -53,7 +53,7 @@ export function createShell(o: ShellOpts, mats: UberSet, p: Preset) {
   }
   // Goals: chunky round frame, back stanchions, ground bar. aOut.w gives the shake; no ghosting.
   for (const e of [-1, 1]) {
-    b.out = [e * 1e-4, 0, 99, .55]; const x = e * (HL + PR), x2 = e * (HL + GD), r = PR, R = p.detail ? 14 : 8, bk = GH * .82;
+    b.out = [e * 1e-4, 0, 99, .1]; const x = e * (HL + PR), x2 = e * (HL + GD), r = PR, R = p.detail ? 14 : 8, bk = GH * .82;
     for (const z of [-GW - r, GW + r]) { b.cyl(o.goal, r, r, GH + r, x, 0, z, R); b.ball(o.goal, r, x, GH + r, z, R); b.bar(o.goal, r * .55, [x, GH + r, z], [x2, bk, z], 8); b.bar(o.goal, r * .55, [x2, 0, z], [x2, bk, z], 8); b.bar(o.goal, r * .5, [x, .03, z], [x2, .03, z], 8); b.cyl(o.cap, r * 1.9, r * 1.5, .05, x, 0, z, 12); }
     b.bar(o.goal, r, [x, GH + r, -GW - r], [x, GH + r, GW + r], R); b.bar(o.goal, r * .5, [x2, .03, -GW - r], [x2, .03, GW + r], 8); b.bar(o.goal, r * .5, [x2, bk, -GW - r], [x2, bk, GW + r], 8);
     // Side cheeks close the gap between wall and goal so it reads as built in, not cut out.

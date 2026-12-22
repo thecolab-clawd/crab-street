@@ -23,11 +23,18 @@ const CAMS: Record<string, () => void> = {
   low: () => look([-7, 1.1, 5.2], [3, 1.5, -5], 52), low2: () => look([6, .9, -4], [-9, 2.2, 5], 55), low3: () => look([-3, 1.3, -6.5], [1, 1.8, 6], 55), goal: () => look([-19.6, 3.2, 1.2], [0, .6, 0], 46), goal2: () => look([17.4, 1.5, -2.6], [4, .8, 1.4], 48), net: () => look([11.5, 1.2, 2.8], [15.6, 1, -.2], 50), hero: () => look([1.2, .5, 3.4], [1, 1.2, -4], 42), wide: () => look([-20, 11, 22], [2, 1, -4], 48), back: () => look([12, 14, -30], [0, 0, 0], 50),
 };
 W.load = async (id: any, t: any) => { if (court) { st.setCourt(null); court.dispose(); } court = await createCourt(id, t, st); st.setCourt(court, court.look); ball?.dispose(); ball = createBall(Q.get('ball') || 'classic', st); st.scene.add(ball.root); };
+/** Exercises the parts screenshots miss: preset switches, resize, replay focus, flash, context loss and restore. */
+W.torture = async () => {
+  const base = { resScale: 1, fpsCap: 0, motionBlur: true } as any, log: string[] = [], mean = () => { const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d')!; x.drawImage(cv, 0, 0, 32, 18); const d = x.getImageData(0, 0, 32, 18).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return Math.round(s / (32 * 18 * 3)); };
+  const step = (n: string) => { CAMS.game(); time += .03; court!.update(.03, time, .4, state); st.render(.03); log.push(`${n}: ${st.quality} mean ${mean()} calls ${st.info().calls}`); };
+  step('start'); for (const quality of ['low', 'medium', 'ultra', 'high']) { st.applySettings({ ...base, quality }); step('switch'); } st.setFocus(9); step('focus'); st.setFocus(0); cv.style.width = '50vw'; await new Promise(r => setTimeout(r, 300)); step('half width'); cv.style.width = ''; await new Promise(r => setTimeout(r, 300)); st.flash('#ffffff', .5); step('flash');
+  const e = st.renderer.getContext().getExtension('WEBGL_lose_context')!; e.loseContext(); await new Promise(r => setTimeout(r, 400)); st.render(.016); log.push('lost ok'); e.restoreContext(); await new Promise(r => setTimeout(r, 1500)); step('restored'); step('restored+1'); return log;
+};
 W.balls = () => { ball?.root.removeFromParent(); men.visible = false; BALLS.forEach((d, i) => { const b = createBall(d.id, st); b.root.position.set((i % 6 - 2.5) * .34, .13 + 0, (i / 6 | 0) * .36); b.root.children[0].rotation.set(.5, .6, .2); st.scene.add(b.root); }); };
 W.shot = (k: string) => {
   if (Q.get('bare')) { men.visible = false; court!.root.traverse(o => { if (o.name === 'crowd' || (o as any).isInstancedMesh && (o as any).geometry.type === 'CapsuleGeometry') o.visible = false; }); if (ball) ball.root.visible = false; }
-  if (k.startsWith('fly')) court!.flyby(+k.slice(3) / 100, st.camera); else if (k === 'balls') { W.balls(); look([0, .75, 1.55], [0, .1, .16], 36); } else if (k === 'ballsfar') look([0, 8, 14], [0, .5, -1], 12); else CAMS[k]();
+  if (k.startsWith('fly')) court!.flyby(+k.slice(3) / 100, st.camera); else if (k === 'balls') { W.balls(); look([0, .75, 1.55], [0, .1, .16], 36); } else if (k === 'ballsfar') look([0, 8, 14], [0, .5, -1], 12); else if (k === 'focus') { look([1.2, .5, 3.4], [1, 1.2, -4], 42); st.setFocus(3); } else CAMS[k]();
   if (k === 'net') { Object.assign(state.ball, { x: 15.95, y: .9, z: .5 }); court!.onEvent({ k: 'goal', x: 15.9, y: .9, z: .5, v: 1 } as SimEvent); }
-  for (let i = 0; i < 2; i++) { time += .07; court!.update(.07, time, .4, state); ball!.update(state.ball, .07); st.render(.07); } if (k === 'net') Object.assign(state.ball, { x: 1.6, y: .13, z: 1.1 }); return st.info();
+  for (let i = 0; i < 2; i++) { time += .07; court!.update(.07, time, .4, state); ball!.update(state.ball, .07); st.render(.07); } if (k === 'net') Object.assign(state.ball, { x: 1.6, y: .13, z: 1.1 }); if (k === 'focus') st.setFocus(0); return st.info();
 };
 W.ready = true;

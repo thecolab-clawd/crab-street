@@ -18,6 +18,7 @@ for (let tries = 0; todo.length && tries < 5; tries++) {
     await pg.goto(`${url}?q=${quality.replace('-bare', '&bare=1')}`); await pg.waitForFunction('window.ready');
     while (todo.length) {
       const j = todo[0], t0 = Date.now(); await pg.evaluate(([c, t]) => window.load(c, t), [j.c, j.t]); const lt = Date.now() - t0;
+      if (j.cams[0] === 'torture') { console.log((await pg.evaluate(() => window.torture())).join('\n')); j.cams.shift(); }
       while (j.cams.length) { const cam = j.cams[0], t1 = Date.now(), i = await pg.evaluate(k => window.shot(k), cam), f = `shots/stage/${prefix}_${j.c}_${j.t}_${cam}.png`, d = await pg.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); console.log(f, `${quality} calls ${i.calls} tris ${i.triangles} load ${lt}ms draw ${Date.now() - t1}ms`); j.cams.shift(); }
       todo.shift();
     }

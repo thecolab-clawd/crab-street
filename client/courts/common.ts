@@ -6,6 +6,7 @@ import { U, addHit, smooth } from '../render/util.ts';
 import { createBlobs } from '../render/floor.ts';
 import type { CourtHints, Stage } from '../render/stage.ts';
 
+/** yaw 0 looks along +z, PI/2 along +x (three's rotation.y), so the far stand is yaw 0. */
 export interface Spot { x: number; y: number; z: number; yaw: number; sit?: boolean }
 export interface Built {
   root: THREE.Group; look: CourtView['look']; hints: CourtHints; spots: Spot[];
@@ -37,6 +38,6 @@ export function toView(b: Built, stage: Stage): CourtView {
       b.event?.(e);
     },
     flyby(t, cam) { t = Math.min(1, Math.max(0, t)); eye.getPoint(t, cam.position); aim.getPoint(t, v); cam.up.set(0, 1, 0); cam.lookAt(v); const f = t * (b.path.length - 1), i = Math.min(b.path.length - 2, f | 0), fov = b.path[i][2] + (b.path[i + 1][2] - b.path[i][2]) * smooth(0, 1, f - i); if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); } },
-    dispose() { off(); b.dispose(); blobs.mesh.geometry.dispose(); (blobs.mesh.material as THREE.Material).dispose(); },
+    dispose() { off(); b.dispose(); b.root.traverse(o => { const m = (o as THREE.Mesh).material, L = o as THREE.DirectionalLight; if (m) (Array.isArray(m) ? m : [m]).forEach(q => q.dispose()); if (L.isDirectionalLight) L.dispose(); }); blobs.mesh.geometry.dispose(); (blobs.mesh.material as THREE.Material).dispose(); },
   };
 }

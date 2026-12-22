@@ -126,7 +126,7 @@ attribute vec3 aCol, aGlow; attribute vec4 aMat; attribute vec2 aFx; varying vec
 ${shell ? HIT_GLSL + '\nattribute vec4 aOut; varying float vGhost;' : 'uniform float uTime;'}`)
       .replace('#include <begin_vertex>', `vec3 transformed=position; vCol=aCol; vGlow=aGlow; vMat=aMat; vUv0=uv; vFx=uFx[int(aFx.x+.5)];
 if(aFx.y>0.){ vec3 q=(modelMatrix*vec4(position,1.)).xyz; float a=sin(uTime*2.1+q.x*1.7+q.z*1.3)+.5*sin(uTime*3.7+q.x*3.1+q.y*2.); transformed+=vec3(.25,.12,1.)*a*aFx.y; }
-${shell ? `if(aOut.w>0.){ float k=hitWave(position)*aOut.w; transformed.xz+=aOut.xy*k; } vGhost=smoothstep(.0,1.2,dot(cameraPosition.xz,aOut.xy)-aOut.z)*step(.01,dot(aOut.xy,aOut.xy));` : ''}
+${shell ? `if(aOut.w>0.){ float k=hitWave(position)*min(aOut.w,.3)*(aOut.w>.5?smoothstep(1.1,3.6,position.y):1.); transformed.xz+=aOut.xy*k; } vGhost=smoothstep(.0,1.2,dot(cameraPosition.xz,aOut.xy)-aOut.z)*step(.01,dot(aOut.xy,aOut.xy));` : ''}
 
 #ifdef USE_INSTANCING
 vWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
