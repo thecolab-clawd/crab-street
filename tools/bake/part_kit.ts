@@ -4,7 +4,7 @@
 import { part } from './parts.ts';
 import { MAT } from '../../client/chars/rig.ts';
 import { abs, clamp, cos, hypot, lerp, max, min, PI, sin, sstep, type P3 } from './sdf.ts';
-import { ELBOW, armA, armU, bustField, borrow, field, legC, legField, legsOnly, legwear, shirt, skintight, type Ease, type Garment, type LegCut, type ShirtCut } from './tailor.ts';
+import { ELBOW, armA, armU, bustField, borrow, field, legC, legField, armhole, legwear, shirt, skintight, type Ease, type Garment, type LegCut, type ShirtCut } from './tailor.ts';
 import { bit, button, cord, solids } from './garment.ts';
 import { sweep, type Fn } from './sheet.ts';
 import type { MeshPiece } from './mesh.ts';
@@ -21,7 +21,7 @@ const top = (name: string, c: ShirtCut, s: Ease, o: Style) => {
     mat: (x, y, z) => (neck && N(x, y, z) < 0 ? o.neckMat ?? MAT.topRib : cuff && C(x, y, z) < 0 ? o.cuffMat ?? MAT.topRib : hem && H(x, y, z) < 0 ? o.hemMat ?? MAT.top : c.sleeve && e.seam(x, y, z) > 0 && abs(x) > 0.1 ? o.arm?.(x, y, z) ?? MAT.sleeve : o.body?.(x, y, z) ?? MAT.top),
     // A trim is folded double, so it stands a hair prouder than the cloth it finishes.
     raise: (x, y, z) => (o.raise?.(x, y, z) ?? 0) + proud * max(neck ? sstep(0.001, -0.001, N(x, y, z)) : 0, cuff ? sstep(0.001, -0.001, C(x, y, z)) : 0),
-    th: o.th ?? 0.0022, inner: MAT.inner, inside: (x, y) => (abs(x) > 0.3 ? 0.045 : y > 1.38 ? 0.03 : 0.05), tint: (x, y, z) => [o.seam === false ? 1 : min(1, sm(x, y, z) / 0.031), 0], tris: o.tris ?? (long ? 9400 : 8000), lod: [0.34, 0.12], err: 0.0035,
+    th: o.th ?? 0.0022, inner: MAT.inner, inside: (x, y) => (abs(x) > 0.3 ? 0.045 : y > 1.38 ? 0.03 : 0.05), tint: (x, y, z) => [o.seam === false ? 1 : min(1, sm(x, y, z) / 0.031), 0], tris: o.tris ?? (long ? 8000 : 6400), lod: [0.34, 0.12], err: 0.0045, lock: (x, y, z, ed) => ed < 0.0005 && e.neck(x, y, z) < 0.012,
   }), ...(o.more?.(g) ?? [])], { ray: long ? field : bustField, hides: HIDE, meta: { hem: c.hem } });
 };
 
@@ -52,11 +52,10 @@ top('crophoodie', { ...ROOMY, off: 0.014, hem: 1.075, neck: { w: 0.08, f: 1.452,
   top('track', { ...BOX, off: 0.011, hem: 0.925, neck: { w: 0.08, f: 1.5, b: 1.552, stand: true }, sleeve: { ...LONG(0.006) } }, HEAVY, { neck: 0.012, cuff: 0.03, hem: 0.03, hemMat: MAT.topRib, lines: [...z.lines, stripe, rail], body: (x, y, q) => z.at(x, y, q) || (stripe(x, y, q) < 0 && rail(x, y, q) > 0 ? MAT.top2 : MAT.top), arm: (x, y, q) => (armA(x, y) < 0.24 && stripe(x, y, q) < 0 && rail(x, y, q) > 0 ? MAT.top2 : MAT.sleeve) }); }
 { // Baffles: soft tubes round the body with a stitched line between.
   const z = zip(9), quilt: Fn = (x, y, q) => { const p = ((y - 0.93 + 0.02 * abs(x)) / 0.072) % 1; return (0.006 + 0.014 * sin(PI * clamp(p < 0 ? p + 1 : p)) ** 0.7) * sstep(0.006, 0.03, abs(x) + (q < 0 ? 1 : 0)); };
-  let g: Garment | null = null; void g; const edge = (x: number, y: number) => armA(x, y) + 0.006 - 0.45 * max(0, armU(x, y) - 0.01) - 4 * max(0, armU(x, y) - 0.095);
-  top('puffer', { ...ROOMY, off: 0.016, hem: 0.925, neck: { w: 0.08, f: 1.505, b: 1.548, stand: true }, sleeve: LONG(0.002) }, { ...HEAVY, bend: 0.3 }, { neck: 0.03, neckMat: MAT.top, cuff: 0.03, cuffMat: MAT.sleeve, hem: 0.014, hemMat: MAT.topRib, seam: false, lines: z.lines, body: (x, y, q) => z.at(x, y, q) || MAT.top, raise: (x, y, q) => quilt(x, y, q) * sstep(0.002, -0.02, edge(x, y)) * sstep(1.52, 1.47, y), tris: 12500 }); }
+  top('puffer', { ...ROOMY, off: 0.016, hem: 0.925, neck: { w: 0.08, f: 1.505, b: 1.548, stand: true }, sleeve: LONG(0.002) }, { ...HEAVY, bend: 0.3 }, { neck: 0.03, neckMat: MAT.top, cuff: 0.03, cuffMat: MAT.sleeve, hem: 0.014, hemMat: MAT.topRib, seam: false, lines: z.lines, body: (x, y, q) => z.at(x, y, q) || MAT.top, raise: (x, y, q) => quilt(x, y, q) * sstep(0.002, -0.02, armhole(x, y)) * sstep(1.52, 1.47, y), tris: 12500 }); }
 { // Work vest over a warm shirt: two hoops and two braces of silver tape.
-  const edge = (x: number, y: number) => armA(x, y) + 0.006 - 0.45 * max(0, armU(x, y) - 0.01) - 4 * max(0, armU(x, y) - 0.095), lo: Fn = (_x, y) => abs(y - 1.02) - 0.024, hi: Fn = (_x, y) => abs(y - 1.14) - 0.024, br: Fn = (x, y) => (y < 1.16 ? 0.05 : abs(abs(x) - 0.112) - 0.021), z = zip(1.42);
-  top('hivis', { ...ROOMY, off: 0.013, hem: 0.92, neck: { w: 0.082, f: 1.43, b: 1.512 }, sleeve: LONG(0.004) }, HEAVY, { neck: 0.01, cuff: 0.03, cuffMat: MAT.sleeve, hem: 0.01, hemMat: MAT.topRib, lines: [lo, hi, br, ...z.lines], raise: (x, y) => 0.005 * sstep(0.004, -0.004, edge(x, y)), body: (x, y, q) => z.at(x, y, q) || (min(lo(x, y, q), hi(x, y, q), br(x, y, q)) < 0 ? MAT.reflect : MAT.top) }); }
+  const lo: Fn = (_x, y) => abs(y - 1.02) - 0.024, hi: Fn = (_x, y) => abs(y - 1.14) - 0.024, br: Fn = (x, y) => (y < 1.16 ? 0.05 : abs(abs(x) - 0.112) - 0.021), z = zip(1.42);
+  top('hivis', { ...ROOMY, off: 0.013, hem: 0.92, neck: { w: 0.082, f: 1.43, b: 1.512 }, sleeve: LONG(0.004) }, HEAVY, { neck: 0.01, cuff: 0.03, cuffMat: MAT.sleeve, hem: 0.01, hemMat: MAT.topRib, lines: [lo, hi, br, ...z.lines], raise: (x, y) => 0.005 * sstep(0.004, -0.004, armhole(x, y)), body: (x, y, q) => z.at(x, y, q) || (min(lo(x, y, q), hi(x, y, q), br(x, y, q)) < 0 ? MAT.reflect : MAT.top) }); }
 { // Checked wool: half placket, buttons, a short stand collar, long tails.
   const pl: Fn = (x, y, z) => (z < 0.02 ? 0.05 : max(abs(x) - 0.016, 1.24 - y));
   top('swanny', { ...ROOMY, off: 0.014, hem: 0.845, dip: 0.03, curve: 0.05, neck: { w: 0.08, f: 1.488, b: 1.54, stand: true }, sleeve: LONG(0.012) }, { ...HEAVY, bend: 0.28 }, { neck: 0.03, neckMat: MAT.top, cuff: 0.035, cuffMat: MAT.sleeve, lines: [pl], raise: (x, y, z) => 0.0024 * sstep(0.001, -0.003, pl(x, y, z)), more: g => [button(g, [1.27, 1.325, 1.38, 1.43].map(y => [0, y, 0.15]), 0.0062, 0.0034, MAT.black)] }); }
@@ -69,10 +68,10 @@ const legs = (name: string, c: LegCut, s: Ease, o: Leg) => {
   const g = legwear(c, s), { waist, end } = g.e, bw = o.band ?? 0.032, hw = o.hem ?? 0, st: Fn = (x, y, z) => (abs(x) < 0.1 || !o.stripe ? 0.05 : abs(z - legC(y)[1]) - o.stripe), W: Fn = (x, y, z) => waist(x, y, z) - bw, E: Fn = (x, y, z) => end(x, y, z) - hw, sm = o.seam ?? side;
   part('bottom-' + name, () => [bit(g, {
     lines: [W, ...(hw ? [E] : []), ...(o.stripe ? [st] : []), ...(o.lines ?? [])], mat: (x, y, z) => (W(x, y, z) < 0 ? MAT.bottomRib : hw && E(x, y, z) < 0 ? o.hemMat ?? MAT.bottomTrim : st(x, y, z) < 0 ? MAT.bottomTrim : o.mat?.(x, y, z) ?? MAT.bottom), raise: o.raise,
-    th: 0.0024, inner: MAT.inner, inside: (_x, y) => (y < 0.85 ? 0.07 : 0.004), tint: (x, y, z) => [min(1, abs(sm(x, y, z)) / 0.031), sstep(0.76, 0.85, y)], tris: o.tris ?? 6400, lod: [0.32, 0.12], err: 0.0035,
-  }), ...(o.more?.() ?? [])], { ray: legField, hides: { reach: 0.1, edge: 0.045, skip: [MAT.inner] }, meta: { end: c.end } });
+    th: 0.0024, rough: (_x, y) => y - 0.95, inner: MAT.bottomRib, inside: (_x, y) => (y < 0.85 ? 0.07 : 0.004), tint: (x, y, z) => [min(1, abs(sm(x, y, z)) / 0.031), sstep(0.76, 0.85, y)], tris: o.tris ?? 4600, lod: [0.32, 0.12], err: 0.0045,
+  }), ...(o.more?.() ?? [])], { ray: legField, hides: { reach: 0.1, edge: 0.045, skip: [MAT.inner, MAT.bottomRib] }, meta: { end: c.end } });
 };
-const FULL = [0.07, 0.058, 0.2, 0.061, 0.4, 0.075, 0.55, 0.082, 0.7, 0.1, 0.92, 0.095], SWAY = { round: 1.045, along: 1.02, bend: 0.12 };
+const FULL = [0.07, 0.058, 0.2, 0.061, 0.4, 0.075, 0.55, 0.082, 0.7, 0.1, 0.92, 0.095], SWAY = { round: 1.04, along: 1.015, bend: 0.2 };
 legs('shorts', { off: 0.011, r: [0.58, 0.116, 0.7, 0.111, 0.8, 0.105, 0.92, 0.095], end: 0.626, waist: 0.985 }, SWAY, { stripe: 0.014 });
 legs('stubbies', { off: 0.009, r: [0.7, 0.108, 0.8, 0.104, 0.92, 0.095], end: 0.742, waist: 0.985 }, { round: 1.015, along: 1.0, bend: 0.2 }, { band: 0.04, tris: 5000 });
 legs('longshorts', { off: 0.013, r: [0.45, 0.112, 0.6, 0.118, 0.75, 0.113, 0.92, 0.096], end: 0.5, waist: 0.985 }, SWAY, { hem: 0.022, tris: 7600 });
@@ -89,8 +88,7 @@ legs('jeans', { off: 0.009, r: [0.07, 0.06, 0.2, 0.061, 0.4, 0.071, 0.55, 0.077,
 const HOOPS = [0.36, 0.378, 0.394, 0.412], hoop = (y: number) => (y > HOOPS[0] && y < HOOPS[1]) || (y > HOOPS[2] && y < HOOPS[3]);
 const sock = (name: string, top: number, welt: number, o: { hoops?: boolean; raise?: Fn; off?: number } = {}) => {
   const e: Fn = (_x, y, z) => top - 0.1 * (z - 0.01) - y, w: Fn = (x, y, z) => e(x, y, z) - welt, g = skintight([-0.3, 0.02, -0.1], [0.3, top + 0.05, 0.16], (_x, y) => (o.off ?? 0.0038) + 0.0012 * sstep(0.14, 0.24, y), [e, (_x, y, z) => y - 0.055 + 0.1 * max(0, z - 0.06)], 0.008, 'trunk');
-  part('sock-' + name, () => [bit(g, { lines: [w, ...(o.hoops ? HOOPS.map((h): Fn => (_x, y) => y - h) : [])], mat: (x, y, z) => (w(x, y, z) < 0 || (o.hoops && hoop(y)) ? MAT.sock2 : MAT.sock), raise: (x, y, z) => (o.raise?.(x, y, z) ?? 0) + 0.0008 * sstep(0.001, -0.001, w(x, y, z)), th: 0.0026, inside: 0.02, tint: () => [1, 0], tris: 3600, lod: [0.34, 0.13] })], { ray: legField, hides: { reach: 0.03, edge: 0.012 } });
+  part('sock-' + name, () => [bit(g, { lines: [w, ...(o.hoops ? HOOPS.map((h): Fn => (_x, y) => y - h) : [])], mat: (x, y, z) => (w(x, y, z) < 0 || (o.hoops && hoop(y)) ? MAT.sock2 : MAT.sock), raise: (x, y, z) => (o.raise?.(x, y, z) ?? 0) + 0.0008 * sstep(0.001, -0.001, w(x, y, z)), th: 0.0026, inside: 0.012, rough: (_x, y) => 0.12 - y, tint: () => [1, 0], tris: 2400, lod: [0.34, 0.13] })], { ray: legField, hides: { reach: 0.03, edge: 0.012 } });
 };
 sock('knee', 0.466, 0.026); sock('hooped', 0.466, 0.024, { hoops: true }); sock('crew', 0.25, 0.026); sock('ankle', 0.135, 0.016);
 sock('slouch', 0.27, 0.02, { off: 0.006, raise: (_x, y, z) => 0.0055 * sstep(0.1, 0.14, y) * sstep(0.27, 0.24, y) * sin((y + 0.12 * z) * 175) });
-void legsOnly;

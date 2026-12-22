@@ -74,7 +74,7 @@ export function carry(p: Part, m: Person, out: Float32Array, o: number, snug: nu
     if (press) { const w = press(p.pos[v * 3 + 1], p.pos[v * 3 + 2]), q = H.at[v * K] * 3, d = (x - m.pos[q]) * m.nor[q] + (y - m.pos[q + 1]) * m.nor[q + 1] + (z - m.pos[q + 2]) * m.nor[q + 2], over = (d - 0.0015 - 0.05 * Math.min(0.05, d)) * w; if (over > 0) { x -= m.nor[q] * over; y -= m.nor[q + 1] * over; z -= m.nor[q + 2] * over; } }
     out[(o + v) * 3] = x; out[(o + v) * 3 + 1] = y; out[(o + v) * 3 + 2] = z; if (fx) fx[(o + v) * 2] = slots().of[H.at[v * K]];
   }
-  if (/^(top|bottom|sock)-/.test(p.name)) { const d = new Float32Array(p.n * 3); for (let i = 0; i < d.length; i++) d[i] = out[o * 3 + i] - p.pos[i]; ironed(p, d, 8); for (let i = 0; i < d.length; i++) out[o * 3 + i] = p.pos[i] + d[i]; }
+  if (/^(top|bottom|sock)-/.test(p.name)) { const d = new Float32Array(p.n * 3); for (let i = 0; i < d.length; i++) d[i] = out[o * 3 + i] - p.pos[i]; ironed(p, d, 14); for (let i = 0; i < d.length; i++) out[o * 3 + i] = p.pos[i] + d[i]; }
 }
 
 /* ------------------------------------------------ expressions: one small texture for everybody */

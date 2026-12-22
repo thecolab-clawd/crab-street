@@ -2,14 +2,13 @@
 import { box3, part } from './parts.ts';
 import { B, MAT } from '../../client/chars/rig.ts';
 import { abs, clamp, cos, lerp, max, min, PI, sin, smax, sstep, type Sdf } from './sdf.ts';
-import { bustField, flesh, shirt, skintight } from './tailor.ts';
-import { button, edging, panel, patch } from './garment.ts';
-import { armCuff, foreS } from './part_gear2.ts';
+import { ELBOW, field, flesh, shirt, skintight } from './tailor.ts';
+import { bit, button, panel, patch } from './garment.ts';
 import { grid, lined, mergeSolid, mirrorSheet, type Fn, type Sheet } from './sheet.ts';
 import type { MeshPiece } from './mesh.ts';
 
 const TRIM = { half: [0.88, 0.194, 0.98, 0.182, 1.1, 0.17, 1.25, 0.186, 1.36, 0.19], deep: [0.88, 0.128, 0.98, 0.12, 1.1, 0.112, 1.25, 0.122, 1.36, 0.122] };
-const coat = shirt({ ...TRIM, off: 0.013, hem: 0.985, neck: { w: 0.084, f: 1.43, b: 1.505 }, sleeve: { end: 0.23, r: [0, 0.084, 0.1, 0.075, 0.24, 0.068] } }, { along: 1.005, round: 1.015, bend: 0.15 });
+const coat = shirt({ ...TRIM, off: 0.013, hem: 0.985, neck: { w: 0.084, f: 1.43, b: 1.505 }, sleeve: { end: ELBOW + 0.264, r: [0, 0.083, 0.1, 0.073, ELBOW, 0.061, ELBOW + 0.12, 0.056, ELBOW + 0.264, 0.046] } }, { along: 1.005, round: 1.01, sleeveAlong: 1.015, bend: 0.3 });
 // Cut away in front: a hand's width at the waist, sweeping back to the tails.
 const openW = (y: number) => 0.045 + 0.036 * sstep(1.12, 1.38, y) + 0.085 * sstep(1.1, 0.975, y) ** 1.6, open: Fn = (x, y, z) => (z < 0.01 ? 0.05 : abs(x) - openW(y));
 const lapelW = (v: number) => lerp(0.012, 0.05, sstep(0, 0.78, v)) * lerp(1, 0.55, sstep(0.82, 1, v));
@@ -23,12 +22,11 @@ const tails: MeshPiece = { solid: () => { const s = facing(tail()); s.tag.fill(M
 const vee: Fn = (x, y) => abs(x) - max(0, (y - 1.2) * 0.34), front = skintight([-0.2, 0.93, -0.02], [0.2, 1.53, 0.26], (x, y) => 0.0085 + 0.006 * sstep(0.1, 0.0, abs(x)) * sstep(1.3, 1.05, y), [(_x, y) => y - 0.955, (_x, _y, z) => z - 0.012, (x, y) => 1.5 - y - 1.2 * max(0, abs(x) - 0.045), (x, y) => lerp(0.165, 0.088, sstep(1.22, 1.34, y)) - abs(x)], 0.009);
 const NECK_Z = (() => { let z = 0.25; for (let i = 0; i < 60; i++) z -= flesh(0, 1.462, z) * 0.8; return z + 0.02; })();
 const bow: Sdf = (x, y, z) => { const X = abs(x), Y = y - 1.462, Z = z - NECK_Z + 0.35 * X, h = lerp(0.006, 0.021, sstep(0.003, 0.046, X)); return min(smax(smax(abs(Y) - h, X - 0.048 - 0.003 * cos(Y * 90), 0.005), abs(Z) - 0.006 - 0.0026 * sin(X * 60), 0.004), Math.hypot(X, Y, Z) - 0.011) * 0.8; };
-const cuff = armCuff(-0.062, 0.262, (x, y, z) => 0.0075 - 0.003 * sstep(0.0, -0.05, foreS(x, y, z) * 0.2766)), end: Fn = (x, y, z) => 0.262 - foreS(x, y, z) * 0.2766;
+const cuff: Fn = (x, y, z) => coat.e.sleeve(x, y, z) - 0.014;
 part('top-tails', () => [
-  panel(coat, { keep: [open, (x, y, z) => coat.e.neck(x, y, z) - 0.001, (x, y, z) => coat.e.hem(x, y, z) - 0.001, (x, y, z) => coat.e.sleeve(x, y, z) - 0.002], mat: MAT.black, inner: MAT.black, th: 0.0032, inside: () => 0.03, tris: 3000, tint: () => [1, 0], lod: [0.36, 0.13] }),
+  bit(coat, { keep: [open], lines: [cuff], mat: (x, y, z) => (cuff(x, y, z) < 0 ? MAT.white : MAT.black), inner: MAT.black, th: 0.003, inside: 0.035, tris: 8600, err: 0.0045, tint: () => [1, 0], lod: [0.34, 0.12] }),
   ...lapels, tails,
   panel(front, { mat: (x, y, z) => (vee(x, y, z) < 0 ? MAT.white : MAT.top2), lines: [vee], th: 0.002, inside: () => 0, tris: 1500, tint: () => [1, 0] }),
   button(front, [1.15, 1.105, 1.06, 1.015].map(y => [0, y, 0.15]), 0.0058, 0.0035, MAT.metal),
-  panel(cuff, { keep: [(x, y, z) => end(x, y, z) - 0.012], mat: MAT.black, th: 0.0024, tint: (x, y, z) => [1, sstep(0.1, 0.02, foreS(x, y, z))], inside: () => 0, tris: 1300 }), edging(cuff, end, { w: 0.018, th: 0.0026, lift: 0.0002, mat: MAT.white, inner: MAT.white, tris: 360, rows: 1 }),
   { sdf: bow, ...box3(0.07, 1.42, 1.5, NECK_Z - 0.05, NECK_Z + 0.03), cell: 0.0024, tris: 500, lod: [0.4, 0.15], mat: MAT.black, bones: () => [[B.chest, 1]], ao: 0.8 },
-], { ray: bustField, hides: { reach: 0.12, edge: 0.014, skip: [MAT.inner] } });
+], { ray: field, hides: { reach: 0.12, edge: 0.014, skip: [MAT.inner] } });

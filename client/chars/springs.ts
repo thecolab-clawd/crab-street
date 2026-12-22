@@ -11,7 +11,7 @@ const DEFS: Def[] = [
   { bone: 'hairT', tip: [0, 0.12, 0], k: 420, damp: 13, g: 0, max: 0.28, part: /^hair-(locs|topknot)|^hat-pompom/ },
   { bone: 'strL', tip: [0, -0.14, 0.01], k: 45, damp: 5, g: 9, max: 0.9, part: /hoodie$|^neck-scarf/ }, { bone: 'strR', tip: [0, -0.14, 0.01], k: 45, damp: 5.4, g: 9, max: 0.9, part: /hoodie$/ },
   { bone: 'pend', tip: [0, -0.06, 0.03], k: 60, damp: 5, g: 9, max: 0.7, part: /^neck-(chain|cord|whistle)/ },
-  { bone: 'tailL', tip: [0, -0.4, -0.02], k: 40, damp: 5, g: 9, max: 0.9, part: /^dave$/ }, { bone: 'tailR', tip: [0, -0.4, -0.02], k: 40, damp: 5.5, g: 9, max: 0.9, part: /^dave$/ },
+  { bone: 'tailL', tip: [0, -0.4, -0.02], k: 40, damp: 5, g: 9, max: 0.9, part: /^(dave|top-tails)$/ }, { bone: 'tailR', tip: [0, -0.4, -0.02], k: 40, damp: 5.5, g: 9, max: 0.9, part: /^(dave|top-tails)$/ },
   { bone: 'hem', tip: [0, -0.16, 0], k: 260, damp: 13, g: 3, max: 0.2, part: /^top-/ },
 ];
 interface Node { i: number; d: Def; rest: THREE.Vector3; len: number; tip: THREE.Vector3; vel: THREE.Vector3; live: boolean }
