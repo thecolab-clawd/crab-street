@@ -21,10 +21,11 @@ export class Engine {
   }
   showCourt(id: CourtId | null, time: MatchConfig['time'] = 'default') { this.wantMenu = id ? `${id}:${time}` : ''; if (id && !this.playing && this.wantMenu !== this.courtKey) this.setCourt(id, time).then(() => { const k = this.wantMenu; if (k && k !== this.courtKey && !this.playing) this.showCourt(k.split(':')[0] as CourtId, k.split(':')[1] as MatchConfig['time']); }).catch(e => console.error(e)); }
   async startMatch(session: MatchSession, devices: ReadonlyMap<number, string>, progress: (v: number, label: string) => void) {
-    this.playing = true; this.menu.clear(); const c = session.config; progress(.05, 'Finding the ball'); await this.load(f => progress(.05 + f * .3, 'Lacing up')); await this.setCourt(c.court, c.time); progress(.6, 'Sweeping the court');
-    await this.runner.start(session, devices, f => progress(.6 + f * .3, 'Picking teams')); this.stage.resize();
+    const c = session.config; progress(.05, 'Finding the ball'); await this.load(f => progress(.05 + f * .3, 'Lacing up')); await this.setCourt(c.court, c.time); progress(.6, 'Sweeping the court');
+    await this.runner.start(session, devices, f => progress(.6 + f * .3, 'Picking teams')); if (this.runner.session !== session) return; // the menu keeps drawing until this point, so the loading card may show people
+    this.playing = true; this.menu.clear(); this.stage.resize(); this.runner.fx?.warm(this.runner.views);
     // Compile everything now: a hitch on the loading card is free, a hitch on the first tackle is not.
-    this.runner.frame(0); await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera).catch(() => {}); this.stage.render(0); progress(1, 'Go on then');
+    this.runner.frame(0); await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera).catch(() => {}); this.stage.render(0); this.runner.fx?.clear(); progress(1, 'Go on then');
   }
   local(config: MatchConfig) { return createLocalSession(config, config.controllers.map(c => c.slot)); }
   stopMatch() { this.runner.stop(); this.playing = false; }

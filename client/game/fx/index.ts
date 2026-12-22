@@ -120,6 +120,8 @@ export class Fx {
     else if (k === P_.moon) { for (const n of ['footL', 'footR'] as const) { v.anchor(n, a); this.e({ n: 1, x: a.x, y: Math.max(.05, a.y - .05), z: a.z, vy: -.5, life: .4, size: .18, size2: .03, color: c, gain: 1.8, add: 1, spr: p.y > .2 ? Spr.Star : Spr.Ring }); } }
     else if (k === P_.magnet) { const b = f.state.ball, d = Math.hypot(b.x - p.x, b.z - p.z); if (d < 4 && this.rand() < .6) { v.anchor(this.rand() < .5 ? 'footL' : 'footR', a); this.rib.bolt(8 + (i % 4), a.x, a.y, a.z, b.x, b.y, b.z, .09, c, this.rand, .1); } }
   }
+  /** Put one of everything rare on stage so its shader is compiled on the loading card. */
+  warm(views: CharacterView[]) { this.ghosts.warm(views); this.parts.emit({ n: 1, x: 0, y: -9, z: 0, life: .1, size: .01, color: W, spr: Spr.Glow }); }
   /** Before a camera cut to another moment in time: nothing from the old moment may linger. */
   clear() { this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; }
   dispose() { for (const x of [this.parts, this.rib, this.dec, this.markers, this.sup, this.picks, this.ghosts]) x.dispose(); this.peel.geometry.dispose(); (this.peel.material as THREE.Material).dispose(); this.light?.dispose(); this.root.removeFromParent(); }

@@ -25,7 +25,7 @@ export class App implements AppApi {
   async startMatch(config: MatchConfig, devices: SlotDevice[]) { this.last = { config, devices }; await this.begin(e => e.local(structuredClone(config)), devices); }
   private async begin(make: (e: Engine) => MatchSession, devices: SlotDevice[]) {
     const mine = ++this.token; try {
-      const e = await this.load(); if (mine !== this.token) return; if (e.playing) e.stopMatch(); const session = make(e); await e.startMatch(session, new Map(devices.map(d => [d.slot, d.deviceId])), (v, l) => this.ui?.progress(v, l)); if (mine !== this.token) { e.stopMatch(); return; }
+      const e = await this.load(); if (mine !== this.token) return; e.stopMatch(); const session = make(e); await e.startMatch(session, new Map(devices.map(d => [d.slot, d.deviceId])), (v, l) => this.ui?.progress(v, l)); if (mine !== this.token) { e.stopMatch(); return; }
       this.input.setActive(devices.map(d => d.deviceId)); this.input.flush(); audio.matchMusic(session.config.court);
     } catch (err) { console.error(err); this.engine?.stopMatch(); this.fail(err); throw err; }
   }
@@ -56,11 +56,13 @@ export class App implements AppApi {
   run() {
     const loop = (now: number) => { requestAnimationFrame(loop); if (this.manual || this.dead) return; const cap = this.getSettings().fpsCap; if (cap && now - this.lastT < 1000 / cap - 2) return; const dt = Math.min(.1, Math.max(0, (now - this.lastT) / 1000)); this.lastT = now; this.tick(dt, now); }; requestAnimationFrame(loop);
     // No frames arrive in a hidden tab. A local match waits; an online one keeps listening so it is current on return.
-    document.addEventListener('visibilitychange', () => { clearInterval(this.bg); const r = this.engine?.runner; if (!document.hidden) { this.lastT = performance.now(); return; } if (r?.session?.online) { let t = performance.now(); this.bg = window.setInterval(() => { const n = performance.now(); r.session?.update((n - t) / 1000, () => ({ mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 })); t = n; }, 200); } });
+    document.addEventListener('visibilitychange', () => { clearInterval(this.bg); const r = this.engine?.runner; if (!document.hidden) {
+        this.lastT = performance.now(); // coming back to a local match: land on the pause menu, not in the middle of a tackle
+        if (this.engine?.playing && r?.session && !r.session.online && r.show?.mode !== 'over' && !this.ui?.blocking) for (const t of ['keydown', 'keyup'] as const) dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); return; } if (r?.session?.online) { let t = performance.now(); this.bg = window.setInterval(() => { const n = performance.now(); r.session?.update((n - t) / 1000, () => ({ mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 })); t = n; }, 200); } });
   }
   tick(dt: number, now: number) {
     try {
-      this.input.update(now); const r = this.engine?.runner, filming = r?.session && r.show && r.show.mode !== 'play' && !(this.ui?.blocking); if (filming && this.input.menuEvents().some(e => e.k === 'ok' && !e.repeat)) r!.skip();
+      this.input.update(now); const r = this.engine?.runner, filming = this.engine?.playing && r?.show && r.show.mode !== 'play' && !(this.ui?.blocking); if (filming && this.input.menuEvents().some(e => e.k === 'ok' && !e.repeat)) r!.skip();
       this.ui?.update(dt); void this.watchOnline(); this.engine?.frame(dt); this.finish(); if (!this.engine?.playing) audio.update(dt, null, .1);
     } catch (e) { this.dead = !this.manual; console.error(e); if (this.manual) throw e; this.ui?.fatal('Something broke mid-match. The score did not count, luckily for someone.'); this.quit(); setTimeout(() => { this.dead = false; }, 100); }
   }

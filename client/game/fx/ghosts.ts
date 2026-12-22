@@ -9,6 +9,7 @@ export class Ghosts {
   readonly group = new THREE.Group(); private pool: Ghost[] = []; private bursts: { i: number; left: number; next: number }[] = [];
   constructor(private max: number) { this.group.name = 'fx-ghosts'; }
   burst(i: number, secs: number) { if (this.max && i >= 0) { this.bursts = this.bursts.filter(b => b.i !== i); this.bursts.push({ i, left: secs, next: 0 }); } }
+  warm(views: CharacterView[]) { if (this.max && views[0]) this.snap(views[0], new THREE.Color()); }
   private material() {
     return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 } },
       vertexShader: `varying vec3 vN; varying vec3 vV;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvN=normalize(transformedNormal); vV=normalize(-mvPosition.xyz); }`,
