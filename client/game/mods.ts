@@ -2,5 +2,5 @@
 export { createStage, createBall, type Stage } from '../render/index.ts';
 export { createCourt } from '../courts/index.ts';
 export { loadCharacters, createCharacter, PLAYS } from '../chars/index.ts';
-export { cloneState, emptyInput } from '../../shared/net/sim.ts';
-export { createLocalSession } from './dev/session.ts';
+export { cloneState, emptyInput } from '../../shared/sim/index.ts';
+export { createLocalSession } from '../../shared/sim/session.ts';

@@ -28,7 +28,7 @@ export class Ribbons {
         void main(){
           float s=vA.y, e=abs(vUv.y), a=vA.x, add=1.; vec3 c=vCol;
           if (s<.5) { a*=pow(1.-e,1.5); }
-          else if (s<1.5) { float core=smoothstep(.38,.12,e); a*=max(core,pow(1.-e,2.)*.6); c=mix(c*1.6,vec3(2.6),core*.75); }
+          else if (s<1.5) { float core=smoothstep(.26,.08,e); a*=max(core,pow(1.-e,1.6)*.85); c=mix(c*2.1,c+vec3(1.1),core*.7); }
           else if (s<2.5) { float w=n(vec2(vUv.x*3.-uTime*7.,vUv.y*2.5)); float foam=smoothstep(.55,.8,w+e*.35); a*=smoothstep(1.,.6,e+w*.3)*.85; c=mix(c*(.7+w*.6),vec3(1.3),foam); add=.25; }
           else if (s<3.5) { float tw=fract(vUv.x*5.+vUv.y*.55); a*=smoothstep(1.,.85,e); c*=(.55+.6*smoothstep(0.,.35,tw)*smoothstep(1.,.65,tw))*(1.-.35*e*e); add=0.; }
           else if (s<4.5) { float w=n(vec2(vUv.x*2.2-uTime*9.,vUv.y*2.+3.)); a*=smoothstep(.15,.75,(1.-e)*(.55+w)); c=mix(c,vec3(2.4,1.9,1.),smoothstep(.55,.0,e)*vA.x*w); }

@@ -5,7 +5,7 @@ import { Phase } from '../../../shared/types.ts';
 import { BALL_R, HEAT_MAX, OUTFIELD, PITCH, attackDir, isKeeper, teamOf } from '../../../shared/constants.ts';
 import { COURTS } from '../../../shared/content/courts.ts';
 import { POWERUPS, powerIndex } from '../../../shared/content/powerups.ts';
-import { clamp, rng, smooth } from '../util.ts';
+import { clamp, rng } from '../util.ts';
 import { Spr } from './atlas.ts';
 import { Particles, type Emit } from './particles.ts';
 import { Ribbons, Rib } from './ribbons.ts';
@@ -26,7 +26,7 @@ export class Fx {
   private kits: THREE.Color[][]; private wet: boolean; private dustC: THREE.Color; private chipC: THREE.Color; private wood: boolean; private rand = rng(17); private t = 0; private step = new Float32Array(16); private slow = 0; private v = new THREE.Vector3(); private trail = 0; private cele = 0; private celeTeam = 0; private shocks: { x: number; z: number; r: number; t: number; d: number; c: THREE.Color; y: number }[] = [];
   private reduced = false; private white = new THREE.Color('#ffffff'); private peel: THREE.Mesh;
   constructor(private o: FxOptions, private config: MatchConfig) {
-    this.parts = new Particles(Math.round(clamp(3600 * o.density, 1000, 5000))); this.rib = new Ribbons(14); this.sup = new SuperFx(this.rib, this.parts, clamp(o.density, .35, 1.3)); this.sup.flash = (c, a) => o.flash(c, a); this.picks = new Pickups(o.shadows); this.ghosts = new Ghosts(o.ghosts ? 5 : 0);
+    this.parts = new Particles(Math.round(clamp(3600 * o.density, 1000, 5000))); this.rib = new Ribbons(14); this.sup = new SuperFx(this.rib, this.parts, clamp(o.density, .7, 1.3)); this.sup.flash = (c, a) => o.flash(c, a); this.picks = new Pickups(o.shadows); this.ghosts = new Ghosts(o.ghosts ? 5 : 0);
     this.root.name = 'fx'; this.root.add(this.dec.mesh, this.parts.mesh, this.rib.mesh, this.sup.group, this.picks.group, this.markers.back, this.markers.mesh, this.ghosts.group);
     // One permanent light: adding or removing lights would recompile every material mid-match.
     if (o.light) { this.light = new THREE.PointLight('#ffffff', 0, 9, 1.6); this.root.add(this.light); }
@@ -49,7 +49,7 @@ export class Fx {
       case 'pass': this.scuff(x, 0, z, b.vx * .3, b.vz * .3, .5); break;
       case 'lob': this.scuff(x, 0, z, 0, 0, 1); break;
       case 'shot': this.scuff(x, 0, z, b.vx * .3, b.vz * .3, 1 + v); this.shock(x, z, .7 + v, .3, W, y + .02); this.e({ n: 1, x, y, z, life: .16, size: .3, size2: 1.1 + v, color: W, gain: 1.2, add: .9, spr: Spr.Shard, spin: 3 }); break;
-      case 'super': if (p) { this.sup.start(this.config.lineup[e.p]?.superId ?? 'comet', b); this.shock(x, z, 3, .5, this.sup.color.clone()); this.shock(x, z, 1.8, .35, W); this.scuff(x, 0, z, -b.vx * .2, -b.vz * .2, 3); this.o.flash(this.config && '#' + this.sup.color.getHexString(), .35); } break;
+      case 'super': if (p) { this.sup.start(this.config.lineup[e.p]?.superId ?? 'comet', b); this.shock(x, z, 3, .5, this.sup.color.clone()); this.shock(x, z, 1.8, .35, W); this.scuff(x, 0, z, -b.vx * .2, -b.vz * .2, 3); this.o.flash(this.config && '#' + this.sup.color.getHexString(), .1); } break;
       case 'bounce': if (v > .12) this.scuff(x, 0, z, b.vx * .2, b.vz * .2, .4 + v); break;
       case 'wall': case 'cage': this.e({ n: 4 + v * 10, x, y, z, spread: 1.5 + v * 2.5, life: .35, size: .09, size2: .02, color: HOT, gain: 2, add: 1, spr: Spr.Streak, stretch: .16, grav: 7 }); if (v > .4) this.e({ n: 1, x, y, z, life: .2, size: .3, size2: 1.3, color: W, add: .8, spr: Spr.Dots, alpha: .7 }); break;
       case 'post': this.e({ n: 26, x, y, z, spread: 5, life: .55, size: .12, size2: .02, color: HOT, gain: 2.6, add: 1, spr: Spr.Streak, stretch: .15, grav: 9 }); this.e({ n: 1, x, y, z, life: .3, size: .5, size2: 2.6, color: W, gain: 1.4, add: 1, spr: Spr.Shard }); this.o.flash('#ffffff', .12); break;
@@ -73,9 +73,9 @@ export class Fx {
   private goal(e: SimEvent, s: MatchState) {
     const team = (e.id === 1 ? 1 : 0), kit = this.kits[team], gx = attackDir(team) * PITCH.halfL, y = Math.max(.4, s.ball.y), z = clamp(s.ball.z, -PITCH.goalHalfW, PITCH.goalHalfW), dir = -attackDir(team);
     if (this.sup.active) this.sup.impact(gx, y, z);
-    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .15 : .5); this.cele = 3.2; this.celeTeam = team;
+    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .08 : .22); this.cele = 3.2; this.celeTeam = team;
     this.e({ n: 1, x: gx, y, z, life: .4, size: 1, size2: 7, color: kit[0], gain: 1.4, add: .85, spr: Spr.Dots }); this.shock(gx, z, 6, .8, kit[0]); this.shock(gx, z, 3.5, .5, W);
-    for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.e({ n: 34, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
+    for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 20 + 26 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
     this.e({ n: 30, x: gx, y, z, vx: dir * 3, spread: 6, up: 3, life: .7, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
   }
   /** Winners only, behind the results. */
@@ -124,4 +124,3 @@ export class Fx {
   clear() { this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; }
   dispose() { for (const x of [this.parts, this.rib, this.dec, this.markers, this.sup, this.picks, this.ghosts]) x.dispose(); this.peel.geometry.dispose(); (this.peel.material as THREE.Material).dispose(); this.light?.dispose(); this.root.removeFromParent(); }
 }
-export { smooth };

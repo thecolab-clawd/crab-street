@@ -5,9 +5,9 @@ import { TEAM_SIZE, TICK, attackDir, teamOf } from '../../shared/constants.ts';
 import { SUPERS } from '../../shared/content/powerups.ts';
 import { type Pose, copyPose, pose } from './cameras.ts';
 import { Recorder, readClip, type Clip } from './recorder.ts';
-import { celebrate, flyby, group, lineup, netHold, replayAngles, winners, type Shot } from './shots.ts';
+import { bestAngle, celebrate, flyby, group, lineup, netHold, replayAngles, winners, type Shot } from './shots.ts';
 import type { Overlay, Plate } from './overlay.ts';
-import { clamp, lerp, smooth, smoother } from './util.ts';
+import { clamp, lerp, smoother } from './util.ts';
 
 type Mode = 'play' | 'intro' | 'goal' | 'replay' | 'over';
 interface Seg { shot: Shot; from: number; to: number; dur: number; slowAt: number; slowK: number; name: string; }
@@ -33,7 +33,7 @@ export class Show {
   /** Ask the runner to run the sim quickly through dead time once the film is over. */
   hurry(s: MatchState) { return !this.online && this.mode === 'play' && (s.phase === Phase.Intro || (s.phase === Phase.Goal && this.played)); }
   onEvent(e: SimEvent, s: MatchState) {
-    if (e.k === 'goal') { this.goalInfo = { team: e.id === 1 ? 1 : 0, scorer: e.p >= 0 ? e.p : s.ball.last, assist: e.q, at: this.rec.clock }; this.mode = 'goal'; this.t = 0; this.played = false; }
+    if (e.k === 'goal') { this.goalInfo = { team: e.id === 1 ? 1 : 0, scorer: e.p >= 0 ? e.p : s.ball.last, assist: e.q, at: this.rec.clock }; this.mode = 'goal'; this.t = 0; this.played = false; this.angled = false; }
     if (e.k === 'kickoff' && this.mode !== 'play' && this.mode !== 'over') this.toPlay(false);
   }
   skip() {
@@ -82,7 +82,8 @@ export class Show {
     const g = this.goalInfo!, t = this.t, celT = this.online ? 1.5 : 2.4; if (t < .55) return null; // stay on the pitch for the hit itself
     if (t < .95) { netHold(g.team)(t - .55, .4, live, this.p); return this.p; }
     const training = this.cfg.mode === 'training'; if (training) return null;
-    celebrate(g.scorer, g.scorer % 2 ? 1 : -1)(t - .95, celT, live, this.p);
+    if (!this.angled) { this.angled = true; this.angle = bestAngle(live, g.scorer, 4.2, [.6, -.6, .2, 1.1, -1.1, 1.7, -1.7]); }
+    celebrate(g.scorer, this.angle)(t - .95, celT, live, this.p);
     if (t > .95 + celT - .3 && !this.h.overlay.wiping && !this.played) { this.played = true; const kit = this.cfg.teams[g.team].kit; if (!this.prepare(g, live)) { this.toPlay(true); return null; } this.h.overlay.wipe('', kit, () => this.beginReplay(this.clip!, this.online ? this.budget(live) : 0)); }
     return this.p;
   }
@@ -128,6 +129,5 @@ export class Show {
     if (this.replayState) { const r = this.film(dt); if (r.end) this.nextReel(live); return { pose: this.p, dt: r.dt }; }
     const k = this.reel % 5, dur = k === 0 ? 4.2 : 3.6; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, live, this.p); if (this.t >= dur) this.nextReel(live); return { pose: this.p, dt };
   }
-  private wall = 0; private doneSent = false;
-  smooth = smooth;
+  private wall = 0; private doneSent = false; private angled = false; private angle = .6;
 }

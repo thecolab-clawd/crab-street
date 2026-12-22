@@ -24,7 +24,7 @@ export class SuperFx {
   start(id: string, b: BallState) {
     const d = this.def = SUPERS.find(s => s.id === id) ?? SUPERS[0]; this.t = 0; this.acc = 0; this.bolt = 0; this.c1.set(d.color); this.c2.set(d.color2); this.px = b.x; this.py = b.y; this.pz = b.z; const { c1, c2, rib } = this;
     switch (d.id) {
-      case 'comet': rib.begin(R0, Rib.Fire, c1, c2, .5, 1); rib.begin(R0 + 1, Rib.Soft, c2, c2, .8, .6); break;
+      case 'comet': rib.begin(R0, Rib.Fire, c1, c2, .62, 1); rib.begin(R0 + 1, Rib.Soft, c2, c2, .8, .6); break;
       case 'taniwha': for (let i = 0; i < 3; i++) rib.begin(R0 + i, Rib.Water, i ? c1 : c2, c2, .62, .95, .7); break;
       case 'fantail': for (let i = 0; i < 5; i++) rib.begin(R0 + i, Rib.Soft, i % 2 ? c2 : c1, i % 2 ? INK : c2, .38, .75, .6); break;
       case 'silver': rib.begin(R0, Rib.Soft, WHITE, c2, .9, .7, .4); break;
@@ -49,24 +49,24 @@ export class SuperFx {
     for (let s = 1; s <= steps; s++) {
       const k = s / steps, x = this.px + (b.x - this.px) * k, y = this.py + (b.y - this.py) * k, z = this.pz + (b.z - this.pz) * k, tt = t - dt * (1 - k), per = Math.max(1, Math.round(n / steps));
       if (d.id === 'comet') {
-        rib.push(R0, x, y, z, .95, .2); rib.push(R0 + 1, x, y, z, 1.7, .2);
-        p.emit({ n: per * 2, x, y, z, box: .1, vx: b.vx * .12, vy: .9, vz: b.vz * .12, spread: .9, life: .42, size: .5, size2: .08, color: c1, color2: c2, gain: 1.9, add: .9, spr: Spr.Flame, spin: 4, grav: -3, alpha: .8 });
+        rib.push(R0, x, y, z, 1.35, .2); rib.push(R0 + 1, x, y, z, 2.3, .2);
+        p.emit({ n: per * 2, x, y, z, box: .1, vx: b.vx * .12, vy: .9, vz: b.vz * .12, spread: .9, life: .55, size: .62, size2: .12, color: c1, color2: c2, gain: 2, add: .9, spr: Spr.Flame, spin: 4, grav: -3, alpha: .8 });
         if (s % 2) p.emit({ n: 1, x, y, z, spread: 3, up: 2, life: .8, size: .07, size2: .02, color: c1, gain: 3, add: 1, spr: Spr.Streak, stretch: .25, grav: 7 }); if (s === 1) p.emit({ n: 1, x: x - dx * .5, y: y + .1, z: z - dz * .5, vy: .7, life: .9, size: .4, size2: 1.3, color: INK, alpha: .3, spr: Spr.Smoke, spin: 1 });
       } else if (d.id === 'taniwha') {
-        for (let i = 0; i < 3; i++) { const a = tt * 17 + i * 2.094, R = .2 + .42 * smooth(tt * 3); const ox = nx * Math.cos(a) * R, oy = Math.sin(a) * R, oz = nz * Math.cos(a) * R; rib.push(R0 + i, x + ox, Math.max(.08, y + oy), z + oz, .4, .14); if (i === s % 3) p.emit({ n: per, x: x + ox, y: Math.max(.1, y + oy), z: z + oz, vx: ox * 6, vy: oy * 6 + 1, vz: oz * 6, spread: 1, life: .55, size: .1, size2: .05, color: c1, color2: WHITE, gain: 1.3, add: .3, spr: Spr.Drop, grav: 13, stretch: .1 }); }
+        for (let i = 0; i < 3; i++) { const a = tt * 17 + i * 2.094, R = .24 + .5 * smooth(tt * 3); const ox = nx * Math.cos(a) * R, oy = Math.sin(a) * R, oz = nz * Math.cos(a) * R; rib.push(R0 + i, x + ox, Math.max(.08, y + oy), z + oz, .58, .14); if (i === s % 3) p.emit({ n: per, x: x + ox, y: Math.max(.1, y + oy), z: z + oz, vx: ox * 6, vy: oy * 6 + 1, vz: oz * 6, spread: 1, life: .55, size: .1, size2: .05, color: c1, color2: WHITE, gain: 1.3, add: .3, spr: Spr.Drop, grav: 13, stretch: .1 }); }
         if (s % 2) p.emit({ n: 1, x, y: .08, z, vx: nx * (s % 4 < 2 ? 2.4 : -2.4), vy: 1.7, vz: nz * (s % 4 < 2 ? 2.4 : -2.4), life: .5, size: .22, size2: .7, color: WHITE, color2: c1, alpha: .5, spr: Spr.Smoke2, grav: 6, spin: 2 });
       } else if (d.id === 'fantail') {
-        for (let i = 0; i < 5; i++) { const f = (i - 2) / 2, open = .28 + .16 * Math.sin(tt * 26); rib.push(R0 + i, x + nx * f * open - dx * .1, y + (1 - f * f) * .16, z + nz * f * open - dz * .1, .2, .14); }
-        if (this.rand() < .5 * q) p.emit({ n: 1, x, y, z, box: .15, vx: b.vx * .1, vz: b.vz * .1, spread: 1.3, up: 1, life: 1.5, size: .26, size2: .22, color: c1, color2: c2, spr: Spr.Feather, spin: 5, grav: 1.4, drag: 1.6 });
+        for (let i = 0; i < 5; i++) { const f = (i - 2) / 2, open = .46 + .22 * Math.sin(tt * 26); rib.push(R0 + i, x + nx * f * open - dx * .1, y + (1 - f * f) * .16, z + nz * f * open - dz * .1, .34, .14); }
+        if (this.rand() < .9 * q) p.emit({ n: 1, x, y, z, box: .2, vx: b.vx * .1, vz: b.vz * .1, spread: 1.3, up: 1, life: 1.5, size: .36, size2: .3, color: c1, color2: c2, spr: Spr.Feather, spin: 5, grav: 1.4, drag: 1.6 });
       } else if (d.id === 'silver') {
-        rib.push(R0, x, y, z, .8, .2); p.emit({ n: Math.max(1, per >> 1), x, y, z, box: .22, spread: .5, life: 1.1, size: .55, size2: 1.35, color: WHITE, color2: GREY, alpha: .55, gain: .95, spr: s % 2 ? Spr.Smoke : Spr.Smoke2, spin: .8, drag: 2 });
+        rib.push(R0, x, y, z, 1, .2); p.emit({ n: Math.max(1, per >> 1), x, y, z, box: .25, spread: .6, life: 1.3, size: .8, size2: 1.8, color: WHITE, color2: GREY, alpha: .72, gain: .95, spr: s % 2 ? Spr.Smoke : Spr.Smoke2, spin: .8, drag: 2 });
         if (s === 1) p.emit({ n: 2, x, y: y - .1, z, box: .4, boxY: .1, vy: -4, life: .5, size: .035, size2: .03, color: c2, gain: 1.4, add: .6, spr: Spr.Streak, stretch: .5, grav: 9 });
       } else if (d.id === 'neon') {
-        for (let i = 0; i < 3; i++) { const o = (i - 1) * .26, w = Math.sin(tt * 13 + i * 2.1) * .1; rib.push(R0 + i, x + nx * o, Math.max(.06, y + w), z + nz * o, .24, .16); }
+        for (let i = 0; i < 3; i++) { const o = (i - 1) * .34, w = Math.sin(tt * 13 + i * 2.1) * .1; rib.push(R0 + i, x + nx * o, Math.max(.06, y + w), z + nz * o, .42, .16); }
         if (this.rand() < .6 * q) p.emit({ n: 1, x, y, z, box: .3, spread: .7, life: .7, size: .13, size2: .02, color: s % 2 ? c1 : CYAN, gain: 2.2, add: 1, spr: s % 3 ? Spr.Square : Spr.Tri, spin: 5, drag: 1 });
       } else {
-        const open = Math.sin(Math.min(1, tt * 1.9) * Math.PI) * 1.15; rib.push(R0, x, y + Math.sin(tt * 40) * .03, z, .1, .12);
-        for (let i = 0; i < 2; i++) { const sg = i ? 1 : -1, wx = x + nx * open * sg, wy = Math.max(.14, y + Math.sin(tt * 9 + i * 3) * .3 * open), wz = z + nz * open * sg; rib.push(R0 + 1 + i, wx, wy, wz, .1, .12); if (s === steps) { const w = this.wool[i]; w.visible = true; w.position.set(wx, wy, wz); w.rotation.set(tt * 15, tt * 11 * sg, 0); } }
+        const open = Math.sin(Math.min(1, tt * 1.9) * Math.PI) * 1.15; rib.push(R0, x, y + Math.sin(tt * 40) * .03, z, .15, .12);
+        for (let i = 0; i < 2; i++) { const sg = i ? 1 : -1, wx = x + nx * open * sg, wy = Math.max(.14, y + Math.sin(tt * 9 + i * 3) * .3 * open), wz = z + nz * open * sg; rib.push(R0 + 1 + i, wx, wy, wz, .15, .12); if (s === steps) { const w = this.wool[i]; w.visible = true; w.position.set(wx, wy, wz); w.rotation.set(tt * 15, tt * 11 * sg, 0); } }
         if (this.rand() < .3 * q) p.emit({ n: 1, x, y, z, spread: 1.2, life: 1.2, size: .2, size2: .3, color: s % 2 ? c1 : c2, spr: Spr.Fluff, spin: 3, drag: 2, grav: .8 });
       }
     }

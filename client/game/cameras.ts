@@ -39,13 +39,14 @@ export class Cameras {
     // Look where play is going, from a heavily smoothed velocity: a bobbling ball must not wag the lens.
     const lx = this.lx.to(clamp(vx * (own ? .42 : .22), -3.2, 3.2), .8, dt), lz = this.lz.to(clamp(vz * .14, -1.2, 1.2), .8, dt);
     let x0 = b.x, x1 = b.x, z0 = b.z, z1 = b.z; for (const a of this.anchors) { x0 = Math.min(x0, a.x.x); x1 = Math.max(x1, a.x.x); z0 = Math.min(z0, a.z.x); z1 = Math.max(z1, a.z.x); }
-    const pull = this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x, pull) + lx, -10.5, 10.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
-    const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, street ? .42 : .55, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
+    // A FULL SEND in the air is the only thing worth looking at: chase it to the goal line, harder than anything else may move this camera.
+    const fly = b.superT > 0 && c.push > 0 ? 1 : 0, pull = fly ? .85 : this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x + fly * Math.sign(b.vx) * 2, pull) + lx, -11.5, 11.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
+    const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, fly ? .2 : street ? .42 : .55, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
     const pitch = street ? .27 : .44, fov = street ? 47 : 37, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
     const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * .84, mv = tv * .78; let need = 0;
     const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
-    see(b.x, Math.min(b.y, 4), b.z); for (const a of this.anchors) { see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); }
-    const portrait = clamp(1.5 / c.aspect, 1, 1.7), base = (street ? 10.5 : 17.2) * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 24 : 34);
+    see(b.x, Math.min(b.y, 4), b.z); if (!fly) for (const a of this.anchors) { see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); }
+    const portrait = clamp(1.5 / c.aspect, 1, 1.7), base = (street ? 9.6 : 14.4) * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 24 : 34);
     // Out quickly (someone is about to leave the frame), in slowly (nobody notices a slow zoom).
     const d = this.first ? this.dist.set(D) : this.dist.to(D, D > this.dist.x ? .55 : c.push > .05 ? .5 : 1.7, dt);
     o.fov = fov - c.push * 3; o.t.set(fx, .6, fz); o.p.set(fx * (street ? .9 : .93), .6 + sp * d, fz + cp * d); o.roll = street ? clamp(-this.fx.v * .0035, -.02, .02) : 0; this.lookYaw = -Math.PI / 2;
