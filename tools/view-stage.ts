@@ -25,6 +25,7 @@ const CAMS: Record<string, () => void> = {
 W.load = async (id: any, t: any) => { if (court) { st.setCourt(null); court.dispose(); } court = await createCourt(id, t, st); st.setCourt(court, court.look); ball?.dispose(); ball = createBall(Q.get('ball') || 'classic', st); st.scene.add(ball.root); };
 W.balls = () => { ball?.root.removeFromParent(); men.visible = false; BALLS.forEach((d, i) => { const b = createBall(d.id, st); b.root.position.set((i % 6 - 2.5) * .34, .13 + 0, (i / 6 | 0) * .36); b.root.children[0].rotation.set(.5, .6, .2); st.scene.add(b.root); }); };
 W.shot = (k: string) => {
+  if (Q.get('bare')) { men.visible = false; court!.root.traverse(o => { if (o.name === 'crowd' || (o as any).isInstancedMesh && (o as any).geometry.type === 'CapsuleGeometry') o.visible = false; }); if (ball) ball.root.visible = false; }
   if (k.startsWith('fly')) court!.flyby(+k.slice(3) / 100, st.camera); else if (k === 'balls') { W.balls(); look([0, .75, 1.55], [0, .1, .16], 36); } else if (k === 'ballsfar') look([0, 8, 14], [0, .5, -1], 12); else CAMS[k]();
   if (k === 'net') { Object.assign(state.ball, { x: 15.95, y: .9, z: .5 }); court!.onEvent({ k: 'goal', x: 15.9, y: .9, z: .5, v: 1 } as SimEvent); }
   for (let i = 0; i < 2; i++) { time += .07; court!.update(.07, time, .4, state); ball!.update(state.ball, .07); st.render(.07); } if (k === 'net') Object.assign(state.ball, { x: 1.6, y: .13, z: 1.1 }); return st.info();

@@ -49,6 +49,7 @@ const boxCache = new Map<string, ReturnType<typeof chamfer>>();
 const _v = new THREE.Vector3(), _nm = new THREE.Matrix3(), _c = new THREE.Color();
 
 export class Batch {
+  /** Phones: plain boxes, coarser rounds. Set by the court before it starts building. */ static lean = false;
   bins = new Map<string, Bin>(); stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   /** Small stuff: skipped by the mirror and by low. */ detail = false;
   cast = false; out: [number, number, number, number] = [0, 0, 0, 0];
@@ -69,6 +70,8 @@ export class Batch {
   private place(x: number, y: number, z: number, ry: number, rx: number, rz: number) { return this.m.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1))); }
   /** y is the underside, because things stand on things. */
   box(S: Surf, w: number, h: number, d: number, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, ch = -1) {
+    if (Batch.lean && Math.max(w, h, d) < .14) return this;
+    if (Batch.lean) { const k = S.s / LAYER_M[S.l], g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv; for (let i = 0; i < 24; i++) { const f = i >> 3; u.setXY(i, u.getX(i) * (f === 0 ? d : w) * k, u.getY(i) * (f === 1 ? d : h) * k); } return this.geo(S, g, x, y + h / 2, z, ry, rx, rz); }
     if (ch < 0) ch = Math.min(.03, Math.min(w, h, d) * .16); const key = `${w},${h},${d},${ch}`; let g = boxCache.get(key); if (!g) { g = chamfer(w, h, d, ch); if (boxCache.size < 4000) boxCache.set(key, g); }
     const k = S.s / LAYER_M[S.l]; return this.raw(S, g.p, g.n, g.uv, g.ix, this.place(x, y + h / 2, z, ry, rx, rz), k, k);
   }
@@ -76,21 +79,24 @@ export class Batch {
     const n = g.attributes.position.count, uv = g.attributes.uv?.array ?? new Float32Array(n * 2); this.raw(S, g.attributes.position.array, g.attributes.normal.array, uv, g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i), this.place(x, y, z, ry, rx, rz), us, vs); g.dispose(); return this;
   }
   cyl(S: Surf, r0: number, r1: number, h: number, x = 0, y = 0, z = 0, seg = 12, rx = 0, rz = 0, open = false, ry = 0) {
+    if (Batch.lean) seg = Math.max(5, seg * .6 | 0);
     const k = S.s / LAYER_M[S.l]; return this.geo(S, new THREE.CylinderGeometry(r1, r0, h, seg, 1, open).translate(0, h / 2, 0), x, y, z, ry, rx, rz, Math.max(1, Math.round(2 * Math.PI * Math.max(r0, r1) * k)), h * k);
   }
   /** Straight round bar between two points. */
   bar(S: Surf, r: number, a: [number, number, number], b: [number, number, number], seg = 6) {
+    if (Batch.lean) seg = r < .03 ? 3 : 4;
     const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); if (l < 1e-4) return this; const g = new THREE.CylinderGeometry(r, r, l, seg, 1, true).translate(0, l / 2, 0), M = this.m.clone().multiply(new THREE.Matrix4().compose(A, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
     this.raw(S, g.attributes.position.array, g.attributes.normal.array, g.attributes.uv.array, g.index!.array, M, 1, l * S.s / LAYER_M[S.l]); return this;
   }
   tube(S: Surf, r: number, pts: [number, number, number][], seg = 0, rad = 6, closed = false) {
+    if (Batch.lean) { seg = Math.max(4, seg * .5 | 0); rad = 4; }
     const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), closed, 'centripetal'), L = c.getLength(); return this.geo(S, new THREE.TubeGeometry(c, seg || Math.max(4, pts.length * 4), r, rad, closed), 0, 0, 0, 0, 0, 0, 1, L * S.s / LAYER_M[S.l]);
   }
   /** Slack line from a to b. */
   sag(S: Surf, r: number, a: [number, number, number], b: [number, number, number], drop: number, seg = 10, rad = 4) { return this.tube(S, r, Array.from({ length: 5 }, (_, i) => { const t = i / 4; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - drop * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t] as [number, number, number]; }), seg, rad); }
-  ball(S: Surf, r: number, x: number, y: number, z: number, seg = 12, sy = 1) { const k = S.s / LAYER_M[S.l]; return this.geo(S, new THREE.SphereGeometry(r, seg, Math.max(5, seg * .7 | 0)).scale(1, sy, 1), x, y, z, 0, 0, 0, Math.max(1, Math.round(6.28 * r * k)), Math.max(1, Math.round(3.14 * r * k))); }
-  lathe(S: Surf, prof: [number, number][], x = 0, y = 0, z = 0, seg = 16, us = 0) { const k = S.s / LAYER_M[S.l], R = Math.max(...prof.map(p => p[0])), H = Math.abs(prof[prof.length - 1][1] - prof[0][1]) + R; const g = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(Math.max(1e-4, p[0]), p[1])), seg); return this.geo(S, g, x, y, z, 0, 0, 0, us || Math.max(1, Math.round(6.28 * R * k)), H * k); }
-  torus(S: Surf, R: number, r: number, x: number, y: number, z: number, rx = Math.PI / 2, ry = 0, a = 8, b = 20, arc = Math.PI * 2) { return this.geo(S, new THREE.TorusGeometry(R, r, a, b, arc), x, y, z, ry, rx, 0, 6.28 * R / LAYER_M[S.l] * S.s, 1); }
+  ball(S: Surf, r: number, x: number, y: number, z: number, seg = 12, sy = 1) { if (Batch.lean) seg = Math.max(5, seg * .6 | 0); const k = S.s / LAYER_M[S.l]; return this.geo(S, new THREE.SphereGeometry(r, seg, Math.max(5, seg * .7 | 0)).scale(1, sy, 1), x, y, z, 0, 0, 0, Math.max(1, Math.round(6.28 * r * k)), Math.max(1, Math.round(3.14 * r * k))); }
+  lathe(S: Surf, prof: [number, number][], x = 0, y = 0, z = 0, seg = 16, us = 0) { if (Batch.lean) seg = Math.max(6, seg * .55 | 0); const k = S.s / LAYER_M[S.l], R = Math.max(...prof.map(p => p[0])), H = Math.abs(prof[prof.length - 1][1] - prof[0][1]) + R; const g = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(Math.max(1e-4, p[0]), p[1])), seg); return this.geo(S, g, x, y, z, 0, 0, 0, us || Math.max(1, Math.round(6.28 * R * k)), H * k); }
+  torus(S: Surf, R: number, r: number, x: number, y: number, z: number, rx = Math.PI / 2, ry = 0, a = 8, b = 20, arc = Math.PI * 2) { if (Batch.lean) { a = 4; b = Math.max(8, b * .5 | 0); } return this.geo(S, new THREE.TorusGeometry(R, r, a, b, arc), x, y, z, ry, rx, 0, 6.28 * R / LAYER_M[S.l] * S.s, 1); }
   /** Flat panel facing +z, cut from the court's atlas: rect is [u0, v0, u1, v1]. */
   decal(rect: number[], w: number, h: number, x = 0, y = 0, z = 0, ry = 0, o: Partial<Surf> = {}, rx = 0, nx = 1, ny = 1) {
     const g = new THREE.PlaneGeometry(w, h, nx, ny), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, rect[0] + (rect[2] - rect[0]) * u.getX(i), rect[1] + (rect[3] - rect[1]) * u.getY(i)); return this.geo(sf('atlas', '#ffffff', .85, 0, o), g, x, y, z, ry, rx);

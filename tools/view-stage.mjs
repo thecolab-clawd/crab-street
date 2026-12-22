@@ -15,7 +15,7 @@ for (let tries = 0; todo.length && tries < 5; tries++) {
   let b; try {
     b = await launch(); const pg = await b.newPage({ viewport: { width: W, height: H } }); pg.setDefaultTimeout(600000);
     pg.on('console', m => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !seen.has(t) && !/GPU stall|swiftshader/i.test(t)) { seen.add(t); console.log('[page]', t.slice(0, 1800)); } }); pg.on('pageerror', e => console.log('[err]', e.stack?.slice(0, 900)));
-    await pg.goto(`${url}?q=${quality}`); await pg.waitForFunction('window.ready');
+    await pg.goto(`${url}?q=${quality.replace('-bare', '&bare=1')}`); await pg.waitForFunction('window.ready');
     while (todo.length) {
       const j = todo[0], t0 = Date.now(); await pg.evaluate(([c, t]) => window.load(c, t), [j.c, j.t]); const lt = Date.now() - t0;
       while (j.cams.length) { const cam = j.cams[0], t1 = Date.now(), i = await pg.evaluate(k => window.shot(k), cam), f = `shots/stage/${prefix}_${j.c}_${j.t}_${cam}.png`, d = await pg.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); console.log(f, `${quality} calls ${i.calls} tris ${i.triangles} load ${lt}ms draw ${Date.now() - t1}ms`); j.cams.shift(); }
