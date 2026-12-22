@@ -1,0 +1,54 @@
+// The runtime's own thin DOM layer, between the canvas and the interface: paper wipe, name plates, replay stamp.
+// Every movement is set from the frame loop, never by CSS animation, so captured clips and real play match exactly.
+import type { Kit } from '../../shared/types.ts';
+import { clamp, rng, smooth } from './util.ts';
+
+const torn = (seed: number) => { const r = rng(seed), a: string[] = [], N = 26; for (let i = 0; i <= N; i++) a.push(`${(3 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); for (let i = N; i >= 0; i--) a.push(`${(92 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); return `polygon(${a.join(',')})`; };
+const css = `
+#cs-film{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5;font-family:Anton,Impact,'Arial Narrow',sans-serif;contain:strict}
+#cs-film .sheet{position:absolute;top:-6%;height:112%;width:150%;left:0;visibility:hidden;will-change:transform}
+#cs-film .word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(34vh,26vw);line-height:.8;letter-spacing:-.02em;text-transform:uppercase;white-space:nowrap;transform:rotate(-4deg)}
+#cs-film .plate{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;will-change:transform;text-align:center}
+#cs-film .plate b{display:block;font-weight:400;font-size:clamp(18px,4.6vh,44px);line-height:1;padding:.12em .42em .16em;background:#f3ead6;color:#15120f;clip-path:polygon(1% 6%,99% 0,100% 92%,2% 100%);text-transform:uppercase}
+#cs-film .plate i{display:inline-block;font-style:normal;font-size:clamp(11px,2vh,19px);line-height:1;padding:.25em .6em;margin-top:-.2em;text-transform:uppercase;letter-spacing:.04em}
+#cs-film .rep{position:absolute;left:4vw;top:5vh;visibility:hidden;color:#f3ead6;font-size:clamp(22px,6vh,58px);line-height:1;text-transform:uppercase;transform:rotate(-3deg);text-shadow:.05em .05em 0 #e8432d}
+#cs-film .rep small{display:block;font-size:.34em;letter-spacing:.05em;text-shadow:none;margin-top:.35em}
+#cs-film .bar{position:absolute;left:0;right:0;height:9%;background:#0c0a09}`;
+export interface Plate { name: string; sub: string; x: number; y: number; show: number; ink: string; }
+export class Overlay {
+  readonly el = document.createElement('div'); private sheet: HTMLDivElement[] = []; private word: HTMLDivElement; private plates: { el: HTMLDivElement; b: HTMLElement; i: HTMLElement; key: string; on: boolean }[] = []; private rep: HTMLDivElement; private bars: HTMLDivElement[] = []; private wipeT = -1; private wipeD = .62; private cut: (() => void) | null = null; private barK = -1; private repOn = false; private hint = '';
+  constructor(reduced: () => boolean) {
+    this.reduced = reduced; this.el.id = 'cs-film'; const st = document.createElement('style'); st.textContent = css; this.el.append(st);
+    for (let i = 0; i < 2; i++) { const b = document.createElement('div'); b.className = 'bar'; b.style[i ? 'bottom' : 'top'] = '0'; b.style.transform = `translateY(${i ? 101 : -101}%)`; this.bars.push(b); this.el.append(b); }
+    this.rep = document.createElement('div'); this.rep.className = 'rep'; this.rep.innerHTML = 'Again<small></small>'; this.el.append(this.rep);
+    for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.className = 'plate'; const b = document.createElement('b'), k = document.createElement('i'); e.append(b, k); this.el.append(e); this.plates.push({ el: e, b, i: k, key: '', on: false }); }
+    for (let i = 0; i < 3; i++) { const s = document.createElement('div'); s.className = 'sheet'; s.style.clipPath = torn(i + 3); this.sheet.push(s); this.el.append(s); }
+    this.word = document.createElement('div'); this.word.className = 'word'; this.sheet[2].append(this.word); document.body.append(this.el);
+  }
+  private reduced: () => boolean;
+  /** Paper sweeps across; `cut` runs at the moment the screen is fully covered. */
+  wipe(word: string, kit: Kit, cut: () => void, secs = .62) {
+    if (this.wipeT >= 0) this.cut?.(); this.cut = cut; this.wipeT = 0; this.wipeD = secs;
+    this.sheet[0].style.background = kit.secondary; this.sheet[1].style.background = '#15120f'; this.sheet[2].style.background = kit.primary; this.word.textContent = word; this.word.style.color = ink(kit.primary);
+  }
+  get wiping() { return this.wipeT >= 0; }
+  replay(on: boolean, hint: string) { if (on !== this.repOn) { this.repOn = on; this.rep.style.visibility = on ? 'visible' : 'hidden'; } if (on && hint !== this.hint) { this.hint = hint; this.rep.lastElementChild!.innerHTML = hint; } }
+  bar(k: number) { k = smooth(k); if (Math.abs(k - this.barK) < .002) return; this.barK = k; this.bars[0].style.transform = `translateY(${-101 * (1 - k)}%)`; this.bars[1].style.transform = `translateY(${101 * (1 - k)}%)`; }
+  names(list: readonly Plate[]) {
+    this.plates.forEach((p, n) => {
+      const q = list[n], on = !!q && q.show > .01; if (on !== p.on) { p.on = on; p.el.style.visibility = on ? 'visible' : 'hidden'; } if (!on) return;
+      if (p.key !== q.name + q.sub + q.ink) { p.key = q.name + q.sub + q.ink; p.b.textContent = q.name; p.i.textContent = q.sub; p.i.style.background = q.ink; p.i.style.color = ink(q.ink); }
+      const s = smooth(q.show); p.el.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) translate(-50%,0) rotate(${(n % 2 ? 1.6 : -2) + (1 - s) * 9}deg) scale(${(1.35 - .35 * s).toFixed(3)})`; p.el.style.opacity = String(clamp(s * 2));
+    });
+  }
+  update(dt: number) {
+    if (this.wipeT < 0) return; const was = this.wipeT; this.wipeT += dt / this.wipeD; const t = this.wipeT;
+    if (was < .5 && t >= .5) { const c = this.cut; this.cut = null; c?.(); }
+    if (t >= 1) { this.wipeT = -1; this.sheet.forEach(s => { s.style.visibility = 'hidden'; }); return; }
+    if (this.reduced()) { this.sheet.forEach((s, i) => { s.style.visibility = i === 1 ? 'visible' : 'hidden'; s.style.transform = 'translateX(-15%)'; s.style.clipPath = 'none'; s.style.opacity = String(1 - Math.abs(t - .5) * 2); }); return; }
+    this.sheet.forEach((s, i) => { const d = (2 - i) * .05, k = clamp((t - d * .9) / (1 - .1)), e = k < .5 ? 1 - Math.pow(1 - k * 2, 2.2) : 1 + Math.pow(k * 2 - 1, 2.2); s.style.visibility = 'visible'; s.style.transform = `translateX(${(-117 + e * 100).toFixed(2)}%)`; });
+  }
+  clear() { this.names([]); this.replay(false, ''); this.bar(0); if (this.wipeT >= 0) { this.wipeT = -1; this.cut = null; this.sheet.forEach(s => { s.style.visibility = 'hidden'; }); } }
+  dispose() { this.el.remove(); }
+}
+export function ink(bg: string) { const n = parseInt(bg.slice(1), 16) || 0, l = (n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11; return l > 140 ? '#15120f' : '#f3ead6'; }

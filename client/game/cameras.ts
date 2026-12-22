@@ -1,0 +1,76 @@
+// Gameplay cameras. One shared view for everyone on the sofa; it frames people, it never fights them.
+import * as THREE from 'three';
+import type { ControllerDef, MatchState, Settings } from '../../shared/types.ts';
+import { Act, Phase } from '../../shared/types.ts';
+import { PITCH, attackDir } from '../../shared/constants.ts';
+import { Spring, clamp, damp, lerp, smooth, wrap } from './util.ts';
+
+export interface Pose { p: THREE.Vector3; t: THREE.Vector3; fov: number; roll: number; }
+export const pose = (): Pose => ({ p: new THREE.Vector3(0, 9, 19), t: new THREE.Vector3(0, .6, 0), fov: 37, roll: 0 });
+export const copyPose = (a: Pose, b: Pose) => { a.p.copy(b.p); a.t.copy(b.t); a.fov = b.fov; a.roll = b.roll; return a; };
+export interface CamCtx { state: MatchState; dt: number; local: readonly number[]; defs: ControllerDef[]; settings: Settings; aspect: number; /** 0..1 cinematic push-in while a FULL SEND winds up or flies */ push: number; }
+
+/** A person the camera must keep in view. On a switch the anchor glides to the new body, so changing player never lurches the shot. */
+class Anchor { x = new Spring(); z = new Spring(); body = -1; ease = 1; constructor(public slot: number) {} }
+export class Cameras {
+  readonly out = pose(); private anchors: Anchor[] = []; private fx = new Spring(); private fz = new Spring(); private dist = new Spring(18); private lx = new Spring(); private lz = new Spring(); private yaw = new Spring(-Math.PI / 2); private cx = new Spring(); private cz = new Spring(); private cy = new Spring(3);
+  private trauma = 0; private time = 0; private kind = ''; private first = true; private punch = 0;
+  /** Direction the lens looks on the ground, same convention as PlayerState.face. Input uses this to turn sticks into world axes. */
+  lookYaw = -Math.PI / 2;
+  /** The camera actually in use: chase needs exactly one local human. */
+  mode(s: Settings, humans: number) { return s.camera === 'chase' && humans !== 1 ? 'tele' : s.camera; }
+  reset() { this.first = true; this.anchors.length = 0; this.trauma = 0; }
+  shake(a: number) { this.trauma = Math.min(1, this.trauma + a); }
+  kick(a: number) { this.punch = Math.max(this.punch, a); }
+  update(c: CamCtx): Pose {
+    this.time += c.dt; const m = this.mode(c.settings, c.local.length); if (m !== this.kind) { this.kind = m; this.first = true; }
+    for (const slot of c.local) if (!this.anchors.some(a => a.slot === slot)) this.anchors.push(new Anchor(slot));
+    this.anchors = this.anchors.filter(a => c.local.includes(a.slot));
+    for (const a of this.anchors) {
+      const ctl = c.state.controls.find(k => k.slot === a.slot), p = ctl && c.state.players[ctl.body]; if (!p) continue;
+      if (a.body !== ctl.body) { if (a.body < 0 || this.first) { a.x.set(p.x); a.z.set(p.z); a.ease = 1; } else a.ease = 0; a.body = ctl.body; }
+      a.ease = Math.min(1, a.ease + c.dt / .9); const tm = lerp(.75, .12, smooth(a.ease)); a.x.to(p.x, tm, c.dt); a.z.to(p.z, tm, c.dt);
+    }
+    if (m === 'chase') this.chase(c); else this.broadcast(c, m === 'street');
+    this.first = false; return this.out;
+  }
+  private broadcast(c: CamCtx, street: boolean) {
+    const b = c.state.ball, dt = c.dt, o = this.out, own = b.owner >= 0 ? c.state.players[b.owner] : null, vx = own ? own.vx : b.vx, vz = own ? own.vz : b.vz;
+    // Look where play is going, from a heavily smoothed velocity: a bobbling ball must not wag the lens.
+    const lx = this.lx.to(clamp(vx * (own ? .42 : .22), -3.2, 3.2), .8, dt), lz = this.lz.to(clamp(vz * .14, -1.2, 1.2), .8, dt);
+    let x0 = b.x, x1 = b.x, z0 = b.z, z1 = b.z; for (const a of this.anchors) { x0 = Math.min(x0, a.x.x); x1 = Math.max(x1, a.x.x); z0 = Math.min(z0, a.z.x); z1 = Math.max(z1, a.z.x); }
+    const pull = this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x, pull) + lx, -10.5, 10.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
+    const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, street ? .42 : .55, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
+    const pitch = street ? .27 : .44, fov = street ? 47 : 37, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
+    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * .84, mv = tv * .78; let need = 0;
+    const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
+    see(b.x, Math.min(b.y, 4), b.z); for (const a of this.anchors) { see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); }
+    const portrait = clamp(1.5 / c.aspect, 1, 1.7), base = (street ? 10.5 : 17.2) * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 24 : 34);
+    // Out quickly (someone is about to leave the frame), in slowly (nobody notices a slow zoom).
+    const d = this.first ? this.dist.set(D) : this.dist.to(D, D > this.dist.x ? .55 : c.push > .05 ? .5 : 1.7, dt);
+    o.fov = fov - c.push * 3; o.t.set(fx, .6, fz); o.p.set(fx * (street ? .9 : .93), .6 + sp * d, fz + cp * d); o.roll = street ? clamp(-this.fx.v * .0035, -.02, .02) : 0; this.lookYaw = -Math.PI / 2;
+  }
+  private chase(c: CamCtx) {
+    const a = this.anchors[0], s = c.state, o = this.out, dt = c.dt; if (!a) { this.broadcast(c, false); return; }
+    const team = c.defs.find(d => d.slot === a.slot)?.team ?? 0, p = s.players[a.body], goalX = attackDir(team) * (PITCH.halfL + 3), has = s.ball.owner === a.body;
+    const toGoal = Math.atan2(-a.z.x * .7, goalX - a.x.x), toBall = Math.atan2(s.ball.z - a.z.x, s.ball.x - a.x.x), bd = Math.hypot(s.ball.z - a.z.x, s.ball.x - a.x.x);
+    // Off the ball, lean towards it, but never turn right round: directions on the stick must stay put.
+    const want = toGoal + (has ? 0 : clamp(wrap(toBall - toGoal), -1.05, 1.05) * smooth(bd / 4) * .8), cur = this.yaw.x, y = this.first ? this.yaw.set(want) : this.yaw.to(cur + wrap(want - cur), 1.15, dt);
+    const back = (4.9 - c.push * 1.3) / (c.settings.camZoom || 1), px = a.x.x - Math.cos(y) * back, pz = a.z.x - Math.sin(y) * back, hx = clamp(px, -PITCH.halfL + .25, PITCH.halfL - .25), hz = clamp(pz, -PITCH.halfW + .25, PITCH.halfW - .25), squeezed = Math.hypot(px - hx, pz - hz);
+    const h = 2.5 + squeezed * .38 + (p.act === Act.WallRun ? .4 : 0);
+    if (this.first) { this.cx.set(hx); this.cz.set(hz); this.cy.set(h); } else { this.cx.to(hx, .16, dt); this.cz.to(hz, .16, dt); this.cy.to(h, .4, dt); }
+    o.p.set(this.cx.x, this.cy.x, this.cz.x); o.t.set(a.x.x + Math.cos(y) * 3.4, 1.05 + p.y * .4, a.z.x + Math.sin(y) * 3.4); o.fov = 58 - c.push * 7; o.roll = clamp(-this.yaw.v * .02, -.03, .03); this.lookYaw = y;
+  }
+  /** Shake, punch and roll are added last, to whichever pose is on screen. Offsets are in lens space so far and near shots feel alike. */
+  apply(cam: THREE.PerspectiveCamera, q: Pose, dt: number, settings: Settings) {
+    const amt = settings.reducedMotion ? 0 : settings.shake; this.trauma = Math.max(0, this.trauma - dt * 1.7); this.punch *= Math.exp(-dt * 7);
+    cam.position.copy(q.p); cam.up.set(0, 1, 0); cam.lookAt(q.t); if (q.roll) cam.rotateZ(q.roll);
+    const k = this.trauma * this.trauma * amt, t = this.time * 31; this.time += k > 0 ? dt * .2 : 0;
+    if (k > .0005) { cam.rotateX((Math.sin(t * 1.1) + Math.sin(t * 2.3 + 1)) * .0075 * k); cam.rotateY((Math.sin(t * 1.3 + 2) + Math.sin(t * 1.9)) * .0075 * k); cam.rotateZ(Math.sin(t * 1.7 + 4) * .012 * k); }
+    const fov = q.fov * (1 - this.punch * .055 * Math.min(1, amt)); if (Math.abs(cam.fov - fov) > .001) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld();
+  }
+}
+/** How much danger the camera should smell: a body winding up or a FULL SEND in the air. */
+export const sending = (s: MatchState) => s.phase === Phase.Play && (s.ball.superT > 0 || s.players.some(p => p.act === Act.FullSend && p.actT < 34));
+export { damp };

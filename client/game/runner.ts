@@ -1,0 +1,99 @@
+// Plays any MatchSession: samples input, advances the session, and shows the result. Nothing in here can change the outcome of a match.
+import * as THREE from 'three';
+import type { BallView, CharacterView, CourtView, MatchSession, MatchState, Settings, SimEvent } from '../../shared/types.ts';
+import { Phase } from '../../shared/types.ts';
+import { DT, OUTFIELD, attackDir, teamOf } from '../../shared/constants.ts';
+import type { Stage } from '../render/index.ts';
+import type { Hud, HudContext, Project } from '../ui/api.ts';
+import type { InputManager } from '../input/types.ts';
+import type { AudioPort } from './ports.ts';
+import { Cameras, sending } from './cameras.ts';
+import { Excitement } from './excitement.ts';
+import { Fx } from './fx/index.ts';
+import { TimeFeel, rumble } from './feel.ts';
+import { Overlay } from './overlay.ts';
+import { Recorder } from './recorder.ts';
+import { Show } from './show.ts';
+import { damp } from './util.ts';
+import { cloneState, createBall, createCharacter, emptyInput } from './mods.ts';
+
+export interface RunnerDeps {
+  settings(): Settings; input: InputManager; audio: AudioPort; hud(): Hud | null;
+  /** UI wants the controls (pause menu, dialogs). */
+  blocking(): boolean;
+  /** Celebrations are over: show results. */
+  onOver(s: MatchState): void;
+  scripted?(slot: number, s: MatchState): ReturnType<typeof emptyInput> | null;
+}
+const nextFrame = () => new Promise<void>(r => setTimeout(r));
+export class Runner {
+  readonly cams = new Cameras(); readonly exc = new Excitement(); readonly overlay: Overlay; readonly devices = new Map<number, string>();
+  session: MatchSession | null = null; fx: Fx | null = null; views: CharacterView[] = []; ball: BallView | null = null; show: Show | null = null; feel = new TimeFeel(false);
+  /** Set by tools to hold one camera still. */
+  freeCam: ((cam: THREE.PerspectiveCamera, s: MatchState) => void) | null = null;
+  time = 0; paused = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0;
+  constructor(readonly stage: Stage, private court: () => CourtView | null, private d: RunnerDeps) { this.overlay = new Overlay(() => d.settings().reducedMotion); }
+  get state(): MatchState | null { return this.drawn; }
+  /** Bodies are built a few per task so the loading card keeps moving. */
+  async start(session: MatchSession, devices: ReadonlyMap<number, string>, progress: (f: number) => void) {
+    this.stop(); this.session = session; this.devices.clear(); devices.forEach((v, k) => this.devices.set(k, v)); const c = session.config, q = this.stage.quality, s = session.view();
+    for (let i = 0; i < s.players.length; i++) { const v = createCharacter(c.lineup[i].look, c.teams[teamOf(i)].kit, { quality: q }); this.views.push(v); this.stage.scene.add(v.root); progress((i + 1) / (s.players.length + 2)); await nextFrame(); if (this.session !== session) return; }
+    this.ball = createBall(c.ball, this.stage); this.stage.scene.add(this.ball.root); const P = this.stage.preset;
+    this.fx = new Fx({ scene: this.stage.scene, density: P.particles, shadows: q !== 'low', ghosts: q !== 'low', light: P.lights >= 2, flash: (a, b) => this.stage.flash(a, b) }, c);
+    this.rec = new Recorder(s.players.length); this.feel = new TimeFeel(session.online); this.cams.reset(); this.exc.reset(); this.push = 0; this.paused = false;
+    this.show = new Show(c, session.online, this.rec, { overlay: this.overlay, court: () => this.court()!, clear: () => { this.fx?.clear(); }, hint: () => `${this.d.input.glyph('pass', this.devices.get(session.localSlots[0] ?? -1))} skip`, mode: m => this.d.audio.setMode(m), done: () => { if (this.session) this.d.onOver(this.session.view()); }, shake: a => this.cams.shake(a) }, cloneState);
+    if (c.mode === 'training') this.show.mode = 'play'; progress(1);
+  }
+  private inputFor = (slot: number) => {
+    const s = this.session!.view(), sc = this.d.scripted?.(slot, s); if (sc) return sc; const dev = this.devices.get(slot); if (!dev || this.d.blocking() || (this.show!.cinematic && s.phase !== Phase.Play && s.phase !== Phase.Kickoff)) return this.neutral;
+    const ctl = s.controls.find(k => k.slot === slot), p = ctl && s.players[ctl.body], def = this.session!.config.controllers.find(k => k.slot === slot); const o = { x: 0, y: 0 }; if (p) this.project(p.x, .9, p.z, o);
+    return this.d.input.read(dev, { yaw: this.cams.lookYaw, sx: o.x, sy: o.y }, { hasBall: !!ctl && s.ball.owner === ctl.body, scope: def?.scope ?? 'player', superReady: !!ctl && s.heat[teamOf(ctl.body)] >= 100, held: !!p && p.held >= 0 });
+  };
+  /** World to CSS pixels. */
+  project: Project = (x, y, z, out) => { const v = this.world.set(x, y, z).project(this.stage.camera), r = this.stage.renderer.domElement; out.x = (v.x * .5 + .5) * (r.clientWidth || innerWidth); out.y = (-v.y * .5 + .5) * (r.clientHeight || innerHeight); return v.z < 1; };
+  skip() { this.show?.skip(); this.d.input.flush(); }
+  /** One frame. `dt` is wall time; everything below derives from it, so tools can step the game by hand. */
+  frame(dt: number) {
+    const ss = this.session, show = this.show, fx = this.fx; if (!ss || !show || !fx || !this.ball || !this.rec) return; const t0 = performance.now(), set = this.d.settings(), scale = this.paused ? 0 : this.feel.update(dt), wdt = dt * scale; this.time += wdt; const { d } = this;
+    // 1. Advance. Online the session always gets the real time, whatever the picture is doing.
+    const before = ss.view(); if (ss.online) ss.update(dt, this.inputFor); else if (!this.paused && !show.holds(before)) { ss.update(wdt, this.inputFor); for (let i = 0; i < 400 && show.hurry(ss.view()); i++) ss.update(DT, () => this.neutral); }
+    const live = ss.view(), events = ss.drain(), c = ss.config; if (!this.paused && !show.replaying) this.rec.push(live, events, wdt);
+    for (const e of events) this.event(e, live);
+    // 2. The film crew may overrule both the camera and the moment being shown.
+    const want = sending(live) && !show.cinematic ? 1 : 0; this.push += (want - this.push) * damp(want ? 5 : 2.2, dt);
+    const game = this.cams.update({ state: live, dt: this.paused ? 0 : wdt, local: ss.localSlots, defs: c.controllers, settings: set, aspect: this.stage.camera.aspect, push: set.reducedMotion ? 0 : this.push }), film = show.update(this.paused ? 0 : wdt, live, game), s = this.drawn = show.state(live), vdt = this.paused ? 0 : film.dt, cam = this.stage.camera;
+    for (const e of show.events()) { fx.onEvent(e, s); this.court()?.onEvent(e); if (e.k === 'shot' || e.k === 'super' || e.k === 'net' || e.k === 'post' || e.k === 'goal') d.audio.onEvent(e.k === 'goal' ? { ...e, k: 'net' } : e, s, c); }
+    if (this.freeCam) { this.freeCam(cam, s); cam.updateMatrixWorld(); } else this.cams.apply(cam, film.pose ?? game, dt, set);
+    // 3. Draw state into every view.
+    const far = cam.position; for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 ? 0 : m < 26 ? 1 : 2); v.update(p, s.ball, vdt, this.time); }
+    this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
+    fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic }); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
+    this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? cam.position.distanceTo(film.pose.t) : 0);
+    this.rx.setFromMatrixColumn(cam.matrixWorld, 0); const me = live.controls.find(k => k.slot === ss.localSlots[0]);
+    d.audio.setListener({ x: cam.position.x, y: cam.position.y, z: cam.position.z, rx: this.rx.x, rz: this.rx.z, me: ss.localSlots.length === 1 ? me?.body : undefined }); d.audio.setIntensity(ex); d.audio.update(dt, live, ex, c);
+    this.overlay.names(show.plates(this.project)); this.overlay.update(this.paused ? 0 : dt);
+    const ctx: HudContext = { online: ss.online, ping: ss.ping, status: ss.status, cinematic: show.cinematic }; d.hud()?.update(live, c, ss.localSlots, dt, this.project, ctx); this.jsMs += (performance.now() - t0 - this.jsMs) * .1;
+  }
+  private event(e: SimEvent, s: MatchState) {
+    const ss = this.session!, c = ss.config, { feel, cams, d } = this, mine = (i: number) => i >= 0 && s.controls.some(k => k.body === i && ss.localSlots.includes(k.slot)), near = mine(e.p) || mine(e.q);
+    if (!this.show!.replaying) this.fx!.onEvent(e, s); this.court()?.onEvent(e); this.exc.onEvent(e); this.show!.onEvent(e, s); d.audio.onEvent(e, s, c); d.hud()?.onEvent(e, s, c, ss.localSlots); if (this.d.settings().rumble) rumble(e, s, d.input, this.devices);
+    // Hit-stop is short and rare enough to be felt rather than noticed.
+    switch (e.k) {
+      case 'shot': if (e.v > .55) feel.hit(.03); cams.shake(.12 + e.v * .16); break;
+      case 'super': feel.hit(.09); feel.ramp(.32, .22, .4); cams.shake(.65); cams.kick(1); break;
+      case 'tackle': if (near) feel.hit(.05); cams.shake(near ? .32 : .16); break; case 'fall': cams.shake(near ? .22 : .08); break;
+      case 'nutmeg': feel.hit(.06); feel.ramp(.4, .16, .3); cams.kick(.7); break;
+      case 'post': feel.hit(.05); cams.shake(.42); break; case 'save': feel.hit(.04); cams.shake(.25); break; case 'cage': cams.shake(e.v * .15); break;
+      case 'goal': feel.hit(.11); feel.ramp(.3, .35, .5); cams.shake(.85); cams.kick(1); break;
+    }
+  }
+  /** Bodies wear what the match says: called when a remote player joins or changes. */
+  relook() { const c = this.session?.config; if (c) this.views.forEach((v, i) => v.setLook(c.lineup[i].look, c.teams[teamOf(i)].kit)); }
+  setPaused(p: boolean) { if (!this.session || this.session.online) return; this.paused = p; this.session.setPaused(p); this.d.audio.setMode(p ? 'paused' : 'play'); }
+  stop() {
+    this.views.forEach(v => v.dispose()); this.views.length = 0; this.ball?.dispose(); this.ball?.root.removeFromParent(); this.ball = null; this.fx?.dispose(); this.fx = null; this.show = null; this.rec = null; this.drawn = null; this.overlay.clear(); this.stage.setFocus(0);
+    if (this.session) { this.session.leave(); this.session = null; } this.paused = false; this.freeCam = null; this.devices.clear();
+  }
+}
+export const createRunner = (stage: Stage, court: () => CourtView | null, deps: RunnerDeps) => new Runner(stage, court, deps);
+export { OUTFIELD, attackDir };
