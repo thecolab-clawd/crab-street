@@ -1,0 +1,25 @@
+// Instruments shared between tracks. A track may bend a copy; nothing here is tied to a song.
+import { fm, organ, piano, pluck, va, vox, type VAPatch } from '../synth/voices.ts';
+export const brass = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 3, det: 11, spread: 0.55, a: 0.012, d: 0.22, s: 0.72, r: 0.07, fc: 620, env: 2.3, fa: 0.028, fd: 0.2, fs: 0.42, fr: 0.06, res: 0.75, velF: 1.6, scoop: -70, scoopT: 0.022, vib: 9, vibDelay: 0.25, gain: 0.8, ...o });
+export const rhodes = (o: object = {}) => fm({ r1: 1, i1: 1.25, i1d: 0.7, d1: 1.3, r2: 14, i2: 0.35, i2d: 0.05, d2: 0.25, l2: 0.22, rel: 0.09, trem: 0.16, tremRate: 4.6, velI: 1.8, drive: 1.1, a: 0.0015, ...o });
+export const clav = (o: object = {}) => pluck({ bright: 0.92, decay: 0.55, rel: 0.012, pick: 0.09, ...o });
+export const skank = (o: object = {}) => pluck({ bright: 0.7, decay: 0.35, rel: 0.02, pick: 0.13, ...o });
+export const upright = () => pluck({ bright: 0.3, decay: 1.1, rel: 0.06, pick: 0.28, sub: 0.55 });
+export const slap = () => fm({ r1: 1, i1: 2.6, i1d: 0.09, d1: 0.9, s1: 0.25, r2: 3, i2: 1.2, i2d: 0.03, d2: 0.08, l2: 0.3, rel: 0.035, velI: 2.4, hit: 0.5, drive: 1.6 });
+export const funkBass = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 1, sub: 0.75, subOct: 0, a: 0.003, d: 0.28, s: 0.6, r: 0.045, fc: 260, env: 2.3, fa: 0.002, fd: 0.11, fs: 0.22, res: 1.3, track: 0.35, velF: 1.4, drive: 1.5, glide: 0.03, pole4: true, gain: 0.9, ...o });
+export const subBass = (o: Partial<VAPatch> = {}) => va({ wave: 'tri', uni: 1, sub: 0.6, subOct: 0, a: 0.006, d: 0.5, s: 0.85, r: 0.06, fc: 320, env: 0.7, fd: 0.2, fs: 0.4, drive: 2.2, track: 0.2, glide: 0.035, ...o });
+export const reese = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 3, det: 16, spread: 0, sub: 0.95, subOct: 0, a: 0.008, d: 0.6, s: 0.85, r: 0.06, fc: 300, env: 1, fd: 0.3, fs: 0.5, wob: 0.7, wobRate: 2.9, res: 0.9, drive: 1.3, track: 0.2, glide: 0.05, pole4: true, ...o });
+export const pad = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 4, det: 14, spread: 0.9, a: 0.4, d: 1, s: 0.85, r: 0.5, fc: 900, env: 0.6, fa: 0.5, fd: 1.2, fs: 0.6, res: 0.6, gain: 0.7, ...o });
+export const strings = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 4, det: 13, spread: 0.8, a: 0.03, d: 0.2, s: 0.75, r: 0.11, fc: 1700, env: 0.8, fa: 0.03, fd: 0.2, fs: 0.5, res: 0.6, vib: 8, vibDelay: 0.1, gain: 0.7, ...o });
+export const melodica = () => va({ wave: 'pulse', pw: 0.32, pwm: 0.04, uni: 2, det: 5, spread: 0.2, noise: 0.045, a: 0.035, d: 0.2, s: 0.88, r: 0.07, fc: 2100, env: 0.5, fa: 0.05, fd: 0.3, fs: 0.7, res: 0.7, vib: 16, vibRate: 5.1, vibDelay: 0.22, scoop: -45, scoopT: 0.05, track: 0.5, velF: 1.2, glide: 0.04 });
+export const whistleLead = () => va({ wave: 'tri', uni: 1, noise: 0.02, a: 0.03, d: 0.3, s: 0.85, r: 0.09, fc: 3800, env: 0.2, vib: 22, vibRate: 5.2, vibDelay: 0.18, scoop: -90, scoopT: 0.035, glide: 0.05, track: 0.6 });
+export const synthLead = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 3, det: 10, spread: 0.5, add: 12, addLvl: 0.25, a: 0.006, d: 0.3, s: 0.65, r: 0.1, fc: 1300, env: 1.7, fd: 0.24, fs: 0.4, res: 0.9, vib: 10, vibDelay: 0.25, glide: 0.035, ...o });
+export const bell = (o: object = {}) => fm({ r1: 3.5, i1: 1.1, i1d: 0.16, d1: 0.5, c2: 2, r2: 1, i2: 0.6, i2d: 0.1, d2: 0.22, l2: 0.35, rel: 0.12, velI: 1.4, ...o });
+export const pan = () => fm({ r1: 2, i1: 1.7, i1d: 0.09, d1: 0.38, c2: 2.01, r2: 1.5, i2: 0.9, i2d: 0.05, d2: 0.16, l2: 0.4, rel: 0.1, hit: 0.25, velI: 1.6 });
+export const housePiano = () => piano({ bright: 1.15, decay: 1.3, rel: 0.05 });
+export const dustyPiano = () => piano({ bright: 0.55, decay: 1.6, rel: 0.09, parts: 9 });
+export const drawbar = (o: object = {}) => organ({ bars: [8, 8, 6, 3, 0, 2], click: 0.12, perc: 0.35, vib: 0.0025, ...o });
+export const bubble = () => organ({ bars: [6, 8, 4, 2], click: 0.18, rel: 0.012, vib: 0.002 });
+export const stabOrgan = () => organ({ bars: [8, 4, 8, 5, 2, 3], click: 0.25, perc: 0.5, rel: 0.035, vib: 0.001 });
+export const choir = (o: object = {}) => vox({ from: 'o', to: 'a', move: 0.07, uni: 4, det: 16, breath: 0.09, a: 0.012, r: 0.07, vib: 14, scoop: -160, ...o });
+export const acid = (o: Partial<VAPatch> = {}) => va({ wave: 'saw', uni: 1, a: 0.002, d: 0.2, s: 0.55, r: 0.03, fc: 280, env: 2.7, fd: 0.13, fs: 0.12, res: 4.2, track: 0.3, velF: 2, drive: 1.4, glide: 0.045, pole4: true, gain: 0.8, ...o });
