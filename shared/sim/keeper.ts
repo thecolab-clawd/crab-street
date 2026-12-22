@@ -3,7 +3,7 @@ import { BALL_R, DT, GRAVITY, OUTFIELD, PITCH, TEAM_SIZE, attackDir, isKeeper, t
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN, Phase } from '../types.ts';
 import type { PlayerState } from '../types.ts';
-import { help } from './assist.ts';
+import { ease, help } from './assist.ts';
 import { LOOK, foresee } from './flight.ts';
 import { reward } from './heat.ts';
 import { release, touchBall } from './kick.ts';
@@ -55,9 +55,9 @@ export function stepKeeper(x: Ctx, i: number): void {
     default: {
       if (p.act !== Act.KeeperReady) set(p, Act.KeeperReady, 0); if (has) { set(p, Act.KeeperCatch, 0); break; }
       // tired arms: nobody plays for ever
-      const slow = (1 + clamp((s.clock - KEEPER.tiredAfter) / 3600, 0, 3)) * (1 - ASSIST.keeper * help(c, team)), th = read(x, i);
+      const slow = (1 + clamp((s.clock - KEEPER.tiredAfter) / 3600, 0, 3)) * (1 - ASSIST.keeper * help(c, team)) * (1 + ASSIST.dozy * ease(s, c, team)), th = read(x, i);
       if (th.on && live) {
-        p.react++; if (!p.hit) { p.hit = 1; p.actA = clamp(gauss(s) * L.gkErr * slow * clamp(hyp(b.vx, b.vz) / 20, .3, 1.4), -1.4, 1.4); }
+        p.react++; if (!p.hit) { p.hit = 1; p.actA = clamp(gauss(s) * (L.gkErr + ASSIST.fumble * ease(s, c, team)) * slow * clamp(hyp(b.vx, b.vz) / 20, .3, 1.4), -1.4, 1.4); }
         if (p.react >= L.gkReact * slow || b.superT > 0 && p.react > 3) {
           // one look, one decision: a step if that will do, or a dive in good time to have his hands where the ball is going to be
           const dz = th.z + p.actA - p.z, far = Math.abs(dz), need = Math.max(0, far - KEEPER.arms) / KEEPER.diveSpeed, step = KEEPER.speed * Math.max(0, th.t - .1);
