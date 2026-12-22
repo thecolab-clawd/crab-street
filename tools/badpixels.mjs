@@ -1,0 +1,37 @@
+// Looks for black patches: broken numbers (NaN, infinity) in the drawn scene, and dark blocks that flash up for one frame in the finished picture.
+// Usage: node tools/badpixels.mjs [--quality=high] [--courts=krd:default,wharf:alt] [--frames=150] [--gap=5] [--w=480 --h=270]
+import { args, build, open, serve } from './gamelib.mjs';
+import fs from 'node:fs';
+await build(); const s = await serve(), Q = args.quality || 'high', { b, page, errors } = await open(s.url, { w: +(args.w || 480), h: +(args.h || 270), quality: Q }); let bad = 0;
+await page.evaluate(() => {
+  const H = new Map(); window.__scan = null;
+  window.__arm = () => { const st = __cs.engine.stage, c = st.composer; if (!c || c.__armed) return; c.__armed = true; const p = c.passes[0], old = p.render.bind(p), r = st.renderer;
+    const look = (rt, name) => { if (!rt || rt.texture.type !== 1016) return; const n = rt.width * rt.height * 4; let a = H.get(n); if (!a) H.set(n, a = new Uint16Array(n)); r.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, a); let k = 0, at = -1, top = 0, neg = 0; for (let i = 0; i < n; i++) { if ((i & 3) === 3) continue; const v = a[i]; if ((v & 0x7c00) === 0x7c00) { k++; at = i >> 2; } else { if (v & 0x8000 && v & 0x7fff) neg++; else if (v > top) top = v; } } window.__scan[name] = { k, x: at < 0 ? -1 : at % rt.width, y: at < 0 ? -1 : at / rt.width | 0, top, neg }; };
+    window.__look = look; p.render = (R, i, o, d, st2) => { old(R, i, o, d, st2); if (window.__scan) look(i, 'scene'); }; const ao = c.passes.find(q => q.effectShaderQuad); if (ao) { const ar = ao.render.bind(ao); ao.render = (R, i, o, d, st2) => { ar(R, i, o, d, st2); if (window.__scan) look(o ?? i, 'ao'); }; } };
+  /** Draw one frame and report. Also compares the picture with the last one in 24x14 cells: a cell that goes black and comes back is a patch. */
+  const cv = document.createElement('canvas'); cv.width = 96; cv.height = 54; const x = cv.getContext('2d', { willReadFrequently: true }); let prev = null;
+  window.__probe = n => { window.__arm(); window.__scan = {}; __cs.step(n); const g = __cs.engine.canvas; __cs.engine.frame(0); x.drawImage(g, 0, 0, 96, 54); const d = x.getImageData(0, 0, 96, 54).data, l = new Float32Array(96 * 54); let dark = 0, holes = 0; for (let i = 0; i < l.length; i++) { l[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; if (l[i] < 6) dark++; if (d[i * 4 + 3] < 250) holes++; } let went = 0; if (prev) for (let i = 0; i < l.length; i++) if (l[i] < 6 && prev[i] > 40) went++; prev = l; const o = { cull: 0, ...window.__scan, dark, went, holes, phase: __cs.state?.phase }; window.__scan = null; return o; };
+  /** Things skipped as out of shot must not be in shot: draw again with nothing skipped and compare. */
+  window.__cull = () => { const st = __cs.engine.stage, off = [], grab = () => { st.render(0); x.drawImage(__cs.engine.canvas, 0, 0, 96, 54); return x.getImageData(0, 0, 96, 54).data; }; const a = grab(); st.scene.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); const b2 = grab(); off.forEach(o => (o.frustumCulled = true)); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b2[i]) + Math.abs(a[i + 1] - b2[i + 1]) + Math.abs(a[i + 2] - b2[i + 2]) > 60) n++; return n; };
+  /** Paint a few impossible pixels on purpose, to see how far the damage spreads. */
+  window.__inject = () => { const st = __cs.engine.stage; let M; st.scene.traverse(o => { if (!M && o.isMesh && o.material?.isMeshStandardMaterial) M = o; }); const m = new M.material.constructor({ color: 0xffffff }); m.onBeforeCompile = s => { s.uniforms.zz = { value: 0 }; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float zz; void main() {').replace('#include <opaque_fragment>', 'outgoingLight = vec3(zz / zz);\n#include <opaque_fragment>'); }; const o = new M.constructor(M.geometry.clone(), m); o.geometry = new M.geometry.constructor(); const P = M.geometry.attributes.position; o.geometry.setAttribute('position', new P.constructor(new Float32Array([-.1, 1, 0, .1, 1, 0, 0, 1.2, 0]), 3)); o.geometry.setAttribute('normal', new P.constructor(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); o.frustumCulled = false; m.side = 2; st.scene.add(o); return () => st.scene.remove(o); };
+  /** Which object paints the broken pixels: hide things one at a time and look again. */
+  window.__blame = () => { const st = __cs.engine.stage, out = [], all = []; st.scene.traverseVisible(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) all.push(o); }); const draw = () => { window.__scan = {}; st.composer.render(0); const k = window.__scan.scene?.k ?? 0; window.__scan = null; return k; }; const base = draw(); if (!base) return ['gone on redraw'];
+    const find = list => { list.forEach(o => (o.visible = false)); const k = draw(); list.forEach(o => (o.visible = true)); if (k >= base) return; if (list.length === 1) { const o = list[0]; let p = o, n = []; while (p) { n.push(p.name || p.type); p = p.parent; } out.push(`${n.join('<')} mat=${o.material?.name || o.material?.type} removes ${base - k}/${base}`); return; } const m = list.length >> 1; find(list.slice(0, m)); find(list.slice(m)); }; find(all); return out; };
+});
+for (const key of (args.courts || 'krd:default,krd:alt,wharf:default,wharf:alt,factory:default').split(',')) {
+  const [court, time] = key.split(':'); let n = 0, hits = 0, dark = 0; const t0 = Date.now(), seen = {};
+  try {
+    await page.evaluate(async ([court, time]) => { await __cs.start({ court, time, mode: 'first5', target: 3 }); __cs.step(1); }, [court, time]);
+    if (args.inject) { const r = await page.evaluate(() => { __cs.runner.skip(); __cs.step(60); const a = __probe(1), un = __inject(), b = __probe(1), j = __cs.jpeg(); un(); return { a, b, j }; }); fs.mkdirSync('shots/bad', { recursive: true }); fs.writeFileSync(`shots/bad/inject-${Q}-${args.inject}.jpg`, Buffer.from(r.j.split(',')[1], 'base64')); console.log('  before', JSON.stringify(r.a), '\n  with impossible pixels', JSON.stringify(r.b)); }
+    for (; n < +(args.frames || 150); n++) {
+      if (n === 25) await page.evaluate(() => __cs.runner.skip()); if (n % 30 === 28) await page.evaluate(() => { const s = __cs.session?.state; if (s) s.heat[0] = s.heat[1] = 100; });
+      const r = await page.evaluate(g => __cs.session ? __probe(g) : null, +(args.gap || 5)); if (!r) break; seen[r.phase] = (seen[r.phase] ?? 0) + 1;
+      if (args.cull && n % 4 === 1) r.cull = await page.evaluate(() => __cs.session ? __cull() : 0);
+      if (r.scene?.k || r.ao?.k || r.went > 12 || r.holes || r.cull > 4) { hits++; if (hits <= 6) { console.log(' ', key, 'frame', n, JSON.stringify(r)); if (r.scene?.k) console.log('    ', (await page.evaluate(() => __blame())).join('\n     ')); fs.mkdirSync('shots/bad', { recursive: true }); await page.evaluate(() => __cs.jpeg()).then(d => fs.writeFileSync(`shots/bad/${court}-${time}-${Q}-${n}.jpg`, Buffer.from(d.split(',')[1], 'base64'))); } }
+      dark = Math.max(dark, r.dark);
+    }
+  } catch (e) { console.log('  FAILED', String(e).slice(0, 400)); hits++; }
+  console.log(`${key} ${Q}: ${n} frames, ${hits} suspicious, darkest frame ${(dark / 51.84).toFixed(1)}% black, phases ${JSON.stringify(seen)}, ${((Date.now() - t0) / 1000) | 0}s`); bad += hits;
+}
+console.log('page errors:', errors.length, ' suspicious frames:', bad); await b.close(); s.close(); process.exit(bad ? 1 : 0);

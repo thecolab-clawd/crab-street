@@ -13,7 +13,7 @@ export class Ghosts {
   private material() {
     return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 } },
       vertexShader: `varying vec3 vN; varying vec3 vV;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvN=normalize(transformedNormal); vV=normalize(-mvPosition.xyz); }`,
-      fragmentShader: `uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),1.6); gl_FragColor=vec4(c*(.25+1.6*f)*a,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+      fragmentShader: `uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(max(0.,1.-abs(dot(normalize(vN),normalize(vV)))),1.6); gl_FragColor=vec4(c*(.25+1.6*f)*a,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   }
   private snap(view: CharacterView, color: THREE.Color) {
     let g = this.pool.find(x => !x.on); if (!g) { if (this.pool.length >= this.max) return; this.pool.push(g = { meshes: [], mat: this.material(), age: 0, on: false }); }

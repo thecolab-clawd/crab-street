@@ -1,6 +1,7 @@
 // The sky: a gradient that knows where the sun is, and clouds lit once into a panorama. Sea, hills and glass all look at the
 // same sky, which is what makes them belong together.
 import * as THREE from 'three';
+import { FINITE } from './finite.ts';
 import { OUT_GLSL, U } from './util.ts';
 
 export interface SkyOpts {
@@ -36,7 +37,7 @@ void main(){ float a=(q.x-.5)*6.2831853,y=q.y*q.y,c=sqrt(1.-y*y); vec3 d=vec3(si
  { float t=shell(y,8.5); vec2 p=d.xz*t; float fp=t*kPx/sqrt(max(y,.02)); vec2 w=R1*p+n1(p,.006,fp)*vec2(26.,9.); float n=n1(w*vec2(.22,1.),.022,fp)*.6+n2(w*vec2(.12,1.),.03,fp)*.4; float k=smoothstep(.45,.95,n+(n1(p+90.,.004,fp)-.5)*.8)*kC.y; k*=exp(-t/170.); vec3 e=mix(sky*1.15,kCL*1.15,.55+.4*pow(s,4.)); rgb=e*k; al=k; }
  { float t=shell(y,kC.z); vec2 p=d.xz*t; float fp=t*kPx/sqrt(max(y,.012)),D=dens(p,fp); if(D>0.){ float sh=0.; for(int i=1;i<=6;i++) sh+=dens(p+g*float(i)*float(i)*.085,fp)*(.5+.18*float(i)); float T=exp(-sh*.95),thin=exp(-D*2.6);
    vec3 lit=kCL*(T*(1.05+1.6*pow(s,6.))+thin*(.25+1.5*pow(s,14.))); vec3 e=kCD*(.72+.5*thin)+mix(sky,kCD,.6)*.18+lit; float o=smoothstep(0.,.5,D)*(1.-.35*thin); float air=1.-exp(-t/62.); e=mix(e,sky,air*.92); o*=1.-air*.55; rgb=rgb*(1.-o)+e*o; al=al*(1.-o)+o; } }
- gl_FragColor=vec4(rgb,al); }`;
+ gl_FragColor=vec4(rgb,al); ${FINITE} }`;
 
 const NIGHT_GLSL = /* glsl */`
 uniform float kStar,kAur,uTime; uniform sampler2D uNoise; float sh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }

@@ -5,6 +5,7 @@ import { N8AOPostPass } from 'n8ao';
 import type { CourtView, Quality, Settings } from '../../shared/types.ts';
 import { PITCH } from '../../shared/constants.ts';
 import { GradeEffect } from './grade.ts';
+import { finiteAO } from './finite.ts';
 import { FloorMirror } from './mirror.ts';
 import { LAYER_NOENV, LAYER_NOMIRROR, OUT_GLSL, U, clamp, noiseTex } from './util.ts';
 import { Governor } from './governor.ts';
@@ -24,6 +25,7 @@ export interface Stage {
   /** Metres to the focal plane; 0 turns depth of field and motion blur off. Meant for replays and menus. */
   setFocus(dist: number): void;
   onQuality(cb: (q: Quality) => void): () => void;
+  /** The post chain, for tools that inspect its buffers. */ readonly composer: EffectComposer | null;
   /** Draw calls and triangles of the last frame, all passes included. */
   info(): { calls: number; triangles: number; scale: number };
   dispose(): void;
@@ -60,7 +62,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     composer.addPass(new RenderPass(scene, camera));
     if (preset.ao) {
       const ao = new N8AOPostPass(scene, camera, 4, 4), c = ao.configuration;
-      c.gammaCorrection = false; c.halfRes = preset.ao === 1; c.aoRadius = 1.1; c.distanceFalloff = .8; c.intensity = 2.6 * (hints.ao ?? 1); c.aoSamples = preset.ao === 1 ? 12 : 16; c.denoiseSamples = 6; c.denoiseRadius = 8; composer.addPass(ao);
+      c.gammaCorrection = false; c.halfRes = preset.ao === 1; c.aoRadius = 1.1; c.distanceFalloff = .8; c.intensity = 2.6 * (hints.ao ?? 1); c.aoSamples = preset.ao === 1 ? 12 : 16; c.denoiseSamples = 6; c.denoiseRadius = 8; composer.addPass(ao); finiteAO(ao);
     }
     if (preset.dof) { dof = new DepthOfFieldEffect(camera, { focusDistance: 8, focusRange: 5, bokehScale: 3.2, resolutionScale: .5 }); dofPass = new EffectPass(camera, dof); dofPass.enabled = focus > 0; composer.addPass(dofPass); }
     grade = new GradeEffect(); bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: .95, luminanceSmoothing: .35, intensity: 1, radius: .72, levels: 7 });
@@ -111,12 +113,13 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   const onLost = (e: Event) => { e.preventDefault(); lost = true; };
   const onRestored = () => { lost = false; hints.prep?.(renderer); buildPost(); setupSun(); resize(); makeEnv(); applyLook(); };
   cv.addEventListener('webglcontextlost', onLost); cv.addEventListener('webglcontextrestored', onRestored);
-  const ro = new ResizeObserver(() => resize()); ro.observe(cv);
+  // Resizing wipes the canvas, and the observer runs after the frame was drawn: doing it here would show one black frame. Wait for the next.
+  let resized = false; const ro = new ResizeObserver(() => { resized = true; }); ro.observe(cv);
   buildPost(); resize();
 
   const stage: Stage = {
     scene, camera, renderer,
-    get quality() { return q; }, get preset() { return preset; },
+    get quality() { return q; }, get preset() { return preset; }, get composer() { return composer; },
     setCourt(v, l) {
       if (view && view !== v) scene.remove(view.root);
       view = v; look = l ?? v?.look ?? null; hints = (v?.root.userData.hints as CourtHints) ?? {}; if (v) scene.add(v.root);
@@ -128,7 +131,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     },
     resize,
     render(dt) {
-      if (lost) return; adapt(dt); renderer.info.reset();
+      if (lost) return; if (resized) { resized = false; resize(); } adapt(dt); renderer.info.reset();
       flashC.w = Math.max(0, flashC.w - dt * (flashC.w * 7 + .15));
       scene.updateMatrixWorld(); camera.updateMatrixWorld();
       hints.pre?.(renderer, scene, camera);

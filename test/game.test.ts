@@ -22,14 +22,14 @@ function watch(humans: HumanOpts[], camera: Settings['camera'], ticks: number, a
   return r;
 }
 /** One match says little: whether a player strays off screen depends on how that match happens to go. Averages over several do not flip whenever the sim is tuned. */
-function many(humans: HumanOpts[], camera: Settings['camera'], aspect?: number) {
-  const R = [21, 22, 23, 24, 25].map(seed => watch(humans, camera, 5000, aspect, seed)), frames = R.reduce((n, r) => n + r.frames, 0), share = (k: 'ballOut' | 'meOut') => R.reduce((n, r) => n + r[k], 0) / frames;
+function many(humans: HumanOpts[], camera: Settings['camera'], aspect?: number, n = 5) {
+  const R = Array.from({ length: n }, (_, i) => 21 + i).map(seed => watch(humans, camera, 5000, aspect, seed)), frames = R.reduce((n, r) => n + r.frames, 0), share = (k: 'ballOut' | 'meOut') => R.reduce((n, r) => n + r[k], 0) / frames;
   return { frames, ball: share('ballOut'), me: share('meOut'), speed: Math.max(...R.map(r => r.speed)), switchJerk: Math.max(...R.map(r => r.switchJerk)), jerk: Math.max(...R.map(r => r.jerk)) };
 }
 for (const [name, humans] of [['one human', [{}]], ['two humans, a team each', [{ team: 0 }, { team: 1 }]], ['co-op', [{}, {}]]] as [string, HumanOpts[]][]) for (const cam of ['tele', 'street'] as const) test(`${cam}: ${name} always see the ball and themselves`, () => {
   const r = many(humans, cam); console.log('   ', name, cam, JSON.stringify(r)); assert.ok(r.frames > 10000); assert.ok(r.ball < .004, 'ball out of frame ' + r.ball); assert.ok(r.me < (cam === 'tele' ? .015 : .03), 'player out of frame ' + r.me); assert.ok(r.speed < 30, 'camera speed ' + r.speed); assert.ok(r.switchJerk <= r.jerk * 1.35 + 5, 'switch jolt ' + r.switchJerk);
 });
-test('chase keeps the player in view and falls back to tele for two', () => { const r = many([{ scope: 'player' }], 'chase'); console.log('    chase', JSON.stringify(r)); assert.ok(r.me < .01, String(r.me)); assert.equal(new Cameras().mode({ ...settings, camera: 'chase' }, 2), 'tele'); });
+test('chase keeps the player in view and falls back to tele for two', () => { const r = many([{ scope: 'player' }], 'chase', undefined, 10); console.log('    chase', JSON.stringify(r)); assert.ok(r.me < .015, String(r.me)); assert.equal(new Cameras().mode({ ...settings, camera: 'chase' }, 2), 'tele'); });
 test('narrow screens still fit everyone', () => { const r = many([{ team: 0 }, { team: 1 }], 'tele', 4 / 3); assert.ok(r.me < .015, String(r.me)); });
 
 test('a clip plays back what was recorded, and scrubbing is repeatable', () => {

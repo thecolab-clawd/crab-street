@@ -61,7 +61,7 @@ export class MenuScene {
   private direct(cam: THREE.PerspectiveCamera, W: number, H: number) {
     if (this.blind) return;
     const r = this.stage.renderer, tm = r.toneMapping, ex = r.toneMappingExposure; this.light();
-    const soft = this.stage.quality === 'low', pr = Math.min(soft ? 1.5 : 2.5, (devicePixelRatio || 1) * (soft ? 1 : 1.6)); if (Math.abs(r.getPixelRatio() - pr) > .01 || r.domElement.width !== Math.floor(W * pr)) { r.setPixelRatio(pr); r.setSize(W, H, false); this.resized = true; }
+    const soft = this.stage.quality === 'low', pr = Math.min(soft ? 1.5 : 2.5, (devicePixelRatio || 1) * (soft ? 1 : 1.6)); if (Math.abs(r.getPixelRatio() - pr) > .01 || r.domElement.width !== Math.floor(W * pr) || r.domElement.height !== Math.floor(H * pr)) { r.setPixelRatio(pr); r.setSize(W, H, false); this.resized = true; }
     r.info.reset(); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.05; r.setClearAlpha(0); r.setRenderTarget(null); r.render(this.solo, cam); r.toneMapping = tm; r.toneMappingExposure = ex; r.setClearAlpha(1);
   }
   /** The stage must size its own targets again after we borrowed the canvas. */
