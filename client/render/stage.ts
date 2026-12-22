@@ -1,0 +1,147 @@
+// Owns the renderer, camera, post chain and quality. Courts and characters only ever add things to `scene`.
+import * as THREE from 'three';
+import { BloomEffect, DepthOfFieldEffect, EffectComposer, EffectPass, FXAAEffect, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import type { CourtView, Quality, Settings } from '../../shared/types.ts';
+import { PITCH } from '../../shared/constants.ts';
+import { GradeEffect } from './grade.ts';
+import { FloorMirror } from './mirror.ts';
+import { LAYER_NOENV, LAYER_NOMIRROR, U, clamp, noiseTex } from './util.ts';
+import { ORDER, PRESETS, gpuName, guess, isSoftware, type Preset } from './quality.ts';
+
+type Look = CourtView['look'];
+export interface Stage {
+  readonly scene: THREE.Scene; readonly camera: THREE.PerspectiveCamera; readonly renderer: THREE.WebGLRenderer;
+  /** The preset in force right now (auto is resolved). */
+  readonly quality: Quality; readonly preset: Preset;
+  setCourt(view: CourtView | null, look?: Look): void;
+  applySettings(s: Settings): void;
+  resize(): void;
+  render(dt: number): void;
+  /** Full-screen flash added before tone mapping, fades by itself. */
+  flash(color: string, amount: number): void;
+  /** Metres to the focal plane; 0 turns depth of field and motion blur off. Meant for replays and menus. */
+  setFocus(dist: number): void;
+  onQuality(cb: (q: Quality) => void): () => void;
+  /** Draw calls and triangles of the last frame, all passes included. */
+  info(): { calls: number; triangles: number; scale: number };
+  dispose(): void;
+}
+/** Extra hints a court may hang on its root for the stage. Optional, so any CourtView works. */
+export interface CourtHints { mirror?: number; envAt?: [number, number, number]; envPower?: number; hideInMirror?: THREE.Object3D[]; ao?: number; vignette?: number; fogColor?: string; }
+
+export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
+  let set = settings, q: Quality = settings.quality === 'auto' ? 'high' : settings.quality;
+  // The antialias flag is fixed for the life of a context, so decide it from a throwaway probe.
+  if (settings.quality === 'auto') { const gl = document.createElement('canvas').getContext('webgl2'); if (gl) { q = guess(gpuName(gl)); gl.getExtension('WEBGL_lose_context')?.loseContext(); } else q = 'low'; }
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: q === 'low', powerPreference: 'high-performance', stencil: false, alpha: false });
+  const software = isSoftware(gpuName(renderer.getContext() as WebGL2RenderingContext));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false; renderer.setClearColor(0x05060a);
+  U.uNoise.value = noiseTex();
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(37, 16 / 9, .1, 600);
+  camera.position.set(0, 8, 16); camera.lookAt(0, .4, -.6); camera.layers.enable(LAYER_NOMIRROR); camera.layers.enable(LAYER_NOENV);
+  const mirror = new FloorMirror(), pmrem = new THREE.PMREMGenerator(renderer), listeners = new Set<(q: Quality) => void>();
+  let preset = PRESETS[q], view: CourtView | null = null, look: Look | null = null, hints: CourtHints = {}, envRT: THREE.WebGLRenderTarget | THREE.WebGLCubeRenderTarget | null = null;
+  let composer: EffectComposer | null = null, grade: GradeEffect | null = null, bloom: BloomEffect | null = null, dof: DepthOfFieldEffect | null = null, dofPass: EffectPass | null = null;
+  let scale = 1, ema = 1 / 60, slowFor = 0, fastFor = 0, focus = 0, lost = false, W = 0, H = 0, calls = 0, tris = 0;
+  const flashC = new THREE.Vector4(1, 1, 1, 0), prevVP = new THREE.Matrix4(), vp = new THREE.Matrix4();
+
+  function buildPost() {
+    composer?.dispose(); composer = grade = bloom = dof = dofPass = null;
+    renderer.toneMapping = preset.post ? THREE.NoToneMapping : THREE.CustomToneMapping;
+    if (!preset.post) return;
+    composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    composer.addPass(new RenderPass(scene, camera));
+    if (preset.ao) {
+      const ao = new N8AOPostPass(scene, camera, 4, 4), c = ao.configuration;
+      c.gammaCorrection = false; c.halfRes = preset.ao === 1; c.aoRadius = 1.1; c.distanceFalloff = .8; c.intensity = 2.6 * (hints.ao ?? 1); c.aoSamples = preset.ao === 1 ? 12 : 16; c.denoiseSamples = 6; c.denoiseRadius = 8; composer.addPass(ao);
+    }
+    if (preset.dof) { dof = new DepthOfFieldEffect(camera, { focusDistance: 8, focusRange: 5, bokehScale: 3.2, resolutionScale: .5 }); dofPass = new EffectPass(camera, dof); dofPass.enabled = focus > 0; composer.addPass(dofPass); }
+    grade = new GradeEffect(); bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: .95, luminanceSmoothing: .35, intensity: 1, radius: .72, levels: 7 });
+    composer.addPass(new EffectPass(camera, bloom)); composer.addPass(new EffectPass(camera, grade));
+    composer.addPass(new EffectPass(camera, preset.aa === 'smaa' ? new SMAAEffect({ preset: SMAAPreset.HIGH }) : new FXAAEffect()));
+  }
+  function applyLook() {
+    if (!look) return; const fc = new THREE.Color(hints.fogColor ?? '#0a0d14'); scene.fog = look.fog > 0 ? new THREE.FogExp2(fc, look.fog) : null; U.uFog.value.set(fc.r, fc.g, fc.b, look.fog);
+    renderer.toneMappingExposure = look.exposure; grade?.set(look); if (bloom) bloom.intensity = look.bloom;
+    if (grade && hints.vignette !== undefined) grade.uniforms.get('vig')!.value = hints.vignette;
+  }
+  /** Fit the key light's shadow box to the pitch (tight) or pitch plus the dressing around it (wide), and snap it to texels. */
+  function setupSun() {
+    view?.root.traverse(o => {
+      const d = o.userData; if (d.detail !== undefined) o.visible = preset.detail >= d.detail; if (d.light !== undefined) o.visible = d.light < preset.lights;
+      const L = o as THREE.DirectionalLight; if (!L.isDirectionalLight || !L.castShadow) return;
+      const s = L.shadow, c = s.camera, wide = preset.wideShadow, hx = PITCH.halfL + (wide ? 8 : 1.6), hz = PITCH.halfW + (wide ? 6.5 : .8);
+      // Project the box corners into the light's own axes for the smallest frustum that covers them.
+      L.updateMatrixWorld(); L.target.updateMatrixWorld(); const m = new THREE.Matrix4().lookAt(L.position, L.target.position, new THREE.Vector3(0, 1, 0)).setPosition(L.position).invert(), v = new THREE.Vector3(), b = new THREE.Box3();
+      for (const x of [-hx, hx]) for (const z of [wide ? -hz : -hz, wide ? hz - 5 : hz]) for (const y of [0, wide ? 4 : 2.2]) b.expandByPoint(v.set(x, y, z).applyMatrix4(m));
+      c.left = b.min.x; c.right = b.max.x; c.bottom = b.min.y; c.top = b.max.y; c.near = Math.max(.1, -b.max.z - (wide ? 12 : 8)); c.far = -b.min.z + 1; c.updateProjectionMatrix();
+      s.mapSize.set(preset.shadow, preset.shadow); s.bias = -.0004; s.normalBias = wide ? .025 : .02; s.radius = q === 'low' ? 1 : 1.6; s.map?.dispose(); s.map = null;
+    });
+  }
+  /** Capture the court from head height on the centre spot. Characters are not in it: it is the light they stand in. */
+  function makeEnv() {
+    envRT?.dispose(); envRT = null; scene.environment = null; if (!view) return;
+    const t = new THREE.Scene(), old = view.root.parent, at = hints.envAt ?? [0, 2, 0], tm = renderer.toneMapping; t.add(view.root); U.uMirrorK.value = 0; renderer.toneMapping = THREE.NoToneMapping;
+    try { envRT = pmrem.fromScene(t, 0, .3, 400, { size: preset.env, position: new THREE.Vector3(...at) }) as THREE.WebGLRenderTarget; scene.environment = envRT.texture; scene.environmentIntensity = hints.envPower ?? 1; }
+    catch (e) { console.warn('stage: environment capture failed', e); }
+    renderer.toneMapping = tm; if (old) old.add(view.root);
+  }
+  function resize() {
+    W = Math.max(1, cv.clientWidth || innerWidth); H = Math.max(1, cv.clientHeight || innerHeight);
+    const dpr = Math.min(devicePixelRatio || 1, preset.dpr) * clamp(set.resScale || 1, .4, 1.5) * scale;
+    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); composer?.setSize(W, H, false);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+    mirror.resize(W * dpr, H * dpr, (hints.mirror ?? 0) > 0 ? preset.mirror : 0);
+  }
+  function setQuality(n: Quality) {
+    q = n; preset = PRESETS[q]; scale = 1; buildPost(); setupSun(); resize(); makeEnv(); applyLook(); listeners.forEach(f => f(q));
+  }
+  /** Resolution first, preset second. Never climbs a preset by itself: bouncing is worse than either. */
+  function adapt(dt: number) {
+    if (software || set.quality === 'ultra' || dt > .25 || document.hidden) return;
+    ema += (dt - ema) * .05; const want = 1 / (set.fpsCap || 60);
+    if (ema > want * 1.18) { slowFor += dt; fastFor = 0; } else if (ema < want * 1.05) { fastFor += dt; slowFor = 0; } else slowFor = fastFor = 0;
+    if (slowFor > .8 && scale > .62) { scale = Math.max(.6, scale - .1); slowFor = 0; resize(); }
+    else if (slowFor > 4 && set.quality === 'auto' && q !== 'low') { slowFor = 0; setQuality(ORDER[ORDER.indexOf(q) - 1]); }
+    else if (fastFor > 6 && scale < 1) { scale = Math.min(1, scale + .1); fastFor = 0; resize(); }
+  }
+  const onLost = (e: Event) => { e.preventDefault(); lost = true; };
+  const onRestored = () => { lost = false; buildPost(); setupSun(); resize(); makeEnv(); applyLook(); };
+  cv.addEventListener('webglcontextlost', onLost); cv.addEventListener('webglcontextrestored', onRestored);
+  const ro = new ResizeObserver(() => resize()); ro.observe(cv);
+  buildPost(); resize();
+
+  const stage: Stage = {
+    scene, camera, renderer,
+    get quality() { return q; }, get preset() { return preset; },
+    setCourt(v, l) {
+      if (view && view !== v) scene.remove(view.root);
+      view = v; look = l ?? v?.look ?? null; hints = (v?.root.userData.hints as CourtHints) ?? {}; if (v) scene.add(v.root);
+      buildPost(); setupSun(); resize(); makeEnv(); applyLook();
+    },
+    applySettings(s) {
+      const before = set; set = s; if (s.quality !== before.quality) setQuality(s.quality === 'auto' ? guess(gpuName(renderer.getContext() as WebGL2RenderingContext)) : s.quality);
+      else if (s.resScale !== before.resScale) resize();
+    },
+    resize,
+    render(dt) {
+      if (lost) return; adapt(dt); renderer.info.reset();
+      flashC.w = Math.max(0, flashC.w - dt * (flashC.w * 7 + .15));
+      scene.updateMatrixWorld(); camera.updateMatrixWorld();
+      if (mirror.rt) { mirror.render(renderer, scene, camera, hints.mirror ?? 0, hints.hideInMirror ?? []); renderer.shadowMap.autoUpdate = U.uMirrorK.value <= 0; }
+      if (composer && grade) {
+        const u = grade.uniforms; u.get('flashC')!.value.copy(flashC); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        u.get('blur')!.value = set.motionBlur && focus > 0 && preset.dof ? .5 : 0; u.get('reproj')!.value.copy(prevVP).multiply(vp.clone().invert()); prevVP.copy(vp);
+        composer.render(dt);
+      } else { if (look) renderer.toneMappingExposure = look.exposure * (1 + flashC.w); renderer.setRenderTarget(null); renderer.render(scene, camera); }
+      renderer.shadowMap.autoUpdate = true; calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
+    },
+    flash(color, amount) { const c = new THREE.Color(color); if (set.reducedMotion) amount *= .25; flashC.set(c.r, c.g, c.b, Math.max(flashC.w, amount)); },
+    setFocus(d) { focus = d; if (dof && dofPass) { dofPass.enabled = d > 0; if (d > 0) { dof.cocMaterial.focusDistance = d; dof.cocMaterial.focusRange = Math.max(2, d * .45); } } },
+    onQuality(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    info: () => ({ calls, triangles: tris, scale }),
+    dispose() { ro.disconnect(); cv.removeEventListener('webglcontextlost', onLost); cv.removeEventListener('webglcontextrestored', onRestored); composer?.dispose(); mirror.resize(1, 1, 0); envRT?.dispose(); pmrem.dispose(); renderer.dispose(); },
+  };
+  return stage;
+}
