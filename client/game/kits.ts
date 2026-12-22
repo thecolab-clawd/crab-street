@@ -13,7 +13,7 @@ const SHARE: Record<Kit['pattern'], number> = { plain: 0, sash: .16, hoops: .5, 
 /** What a shirt averages out to from the far side of a pitch. */
 export const shirt = (k: Kit): Lab => { const a = rgb(k.primary), b = rgb(k.secondary), s = SHARE[k.pattern] ?? 0; return toLab([0, 1, 2].map(i => a[i] * (1 - s) + b[i] * s) as Lab); };
 /** The paint people stand on, as it looks under each court's lights. */
-const FLOOR: Record<CourtId, string[]> = { krd: ['#26384a', '#8c2b50'], bluff: ['#8a7460', '#2f6462'], mill: ['#8d5b38', '#5a2426'] };
+const FLOOR: Record<CourtId, string[]> = { krd: ['#4f8492', '#b8557a'], bluff: ['#8a7460', '#2f6462'], mill: ['#8d5b38', '#5a2426'] };
 /** Dave's suit. An outfielder in black is a third goalkeeper. */
 const SUIT = lab('#1b1c22');
 const PALE = '#f3efe4', INKY = '#1d1f24';

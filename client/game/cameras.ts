@@ -46,7 +46,7 @@ export class Cameras {
     const fly = b.superT > 0 && c.push > 0 ? 1 : 0, pull = fly ? .85 : this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x + fly * Math.sign(b.vx) * 2, pull) + lx, -11.5, 11.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
     const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, fly ? (this.anchors.length > 1 ? .42 : .34) : street ? .5 : .6, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
     const { pitch, fov, dist: near } = street ? RIG.street : RIG.tele, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
-    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * .8, mv = tv * .76; let need = 0;
+    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * (street && this.anchors.length > 1 ? .72 : .8), mv = tv * (street && this.anchors.length > 1 ? .7 : .76); /* the low lens magnifies every step towards it, so two people need more margin */ let need = 0;
     const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
     see(b.x, Math.min(b.y, 4), b.z); // and where a struck ball will be by the time the lens has moved
     if (!own) see(clamp(b.x + b.vx * .15, -PITCH.halfL, PITCH.halfL), .3, clamp(b.z + b.vz * .15, -PITCH.halfW, PITCH.halfW)); if (!fly) for (const a of this.anchors) { const p = c.state.players[a.body]; see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); if (p && a.ease >= .3) see(p.x + p.vx * .5, 0, p.z + p.vz * .5); }

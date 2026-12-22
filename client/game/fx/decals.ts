@@ -35,8 +35,8 @@ export class Decals {
           else if (st<8.5) { a=max(ln(r-.8,.09),ln(r-.8,.16)*.5); c=mix(vec3(.01),c,ln(r-.8,.09)); }
           else if (st<9.5) { float e=.72+.2*n(vec2(an*2.,k*9.))+.06*sin(an*5.+k); float in1=smoothstep(e,e-.06,r); float sw=n(vP*5.+k); float hl=smoothstep(.62,.75,n(vP*3.+vec2(uTime*.2,k))); a=in1*.96; c=mix(c*.82,vec3(1.),sw*.55)+hl*.35; c=mix(c*.6,c,smoothstep(e,e-.2,r)); }
           else if (st<10.5) { float w=.12+.1*(1.-vP.x); float body=step(0.,vP.x)*step(abs(vP.y),w)*step(vP.x,.95); float ch=step(.5,fract(vP.x*5.-abs(vP.y)*3.-uTime*2.5)); a=body*(.3+.7*ch)*smoothstep(0.,.35,vP.x)*k; add=.4; }
-          else if (st<11.5) { // team disc: solid paint, bright lip, dark keyline, so it holds on any floor. k = how loud
-            float f=fwidth(r), in1=1.-smoothstep(.8-f,.8+f,r), lip=ln(r-.8,.055+.03*k), key=ln(r-.88,.05); a=max(max(in1*(.5+.22*k),lip),key*.6); c=mix(vec3(.012),c*(1.+.25*lip),max(in1,lip)); }
+          else if (st<11.5) { // team disc: solid paint, chalk lip, dark keyline, so it holds on any floor. k = how loud
+            float f=fwidth(r), in1=1.-smoothstep(.8-f,.8+f,r), lip=ln(r-.8,.055+.03*k), key=ln(r-.88,.05); a=max(max(in1*(.72+.1*k),lip),key*.6); c=mix(vec3(.012),mix(c,vec3(.92,.9,.84),lip*.6),max(in1,lip)); }
           else { float w=.1*(1.-k); a=ln(r-(.25+.7*k),w)*(1.-k); add=.85; c*=2.2; }
           a*=vC.a; if(a<.004) discard; gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
