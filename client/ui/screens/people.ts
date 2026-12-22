@@ -71,7 +71,7 @@ export function creator(c: Ctx, slot: 0 | 1 | 2): Screen {
     onMenu(e) { if (e.k !== 'back') leaving = false; if (e.k === 'alt') { if (!e.repeat) roll(); return true; } if (e.k === 'alt2') { spin = !spin; return true; } if (e.k === 'start') { save(); return true; } return false; },
     tick(dt) { if (spin) { yaw = (yaw + dt * 1.6) % (Math.PI * 2); c.shell.refigure('me', yaw); } },
     prompts: () => [['navLR', 'Change'], ['alt', 'Surprise me', roll], ['alt2', 'Spin', () => { spin = !spin; }], ['start', 'Save', save], ['back', 'Back', () => c.shell.goBack()]],
-    back: () => h('div.pb', null, h('div.dots', { style: 'inset:auto 0 0 0;height:70%' }), big(s.name.split(' ').pop()!, 'crw worn mis')),
+    back: () => h('div.pb', null, h('div.dots', { style: 'inset:auto 0 0 0;height:70%' }), h('div.crwb', { style: `--n:${s.name.split(' ').pop()!.length}` }, big(s.name.split(' ').pop()!, 'crw worn mis'))),
     view: () => h('div.creator', null, sheet('cp', 'rb', null, h('div.chead', null, big('Creator', 'worn'), purse()), t().el,
       h('div.rows', { 'data-scroll': 'cr-' + grp.id }, grp.f.flatMap(f => [row(f), ...(f.colors ?? []).filter(x => L[f.key] !== 'none' || x[0] === 'skin').map(x => swatches(x[0] as string, x[1], x[2]))])),
       ),

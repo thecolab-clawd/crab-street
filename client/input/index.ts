@@ -211,7 +211,7 @@ export function createInput(getSettings: () => Settings): InputManager {
     setActive(ids) { active = new Set(ids); },
     read,
     flush(id) {
-      for (const d of devs.values()) if (!id || d.info.id === id) { d.flickT = 0; d.armed = false; d.latch.clear(); for (const a of ACTIONS) if (held(d, a)) d.ignore.add(a); }
+      for (const d of devs.values()) if (!id || d.info.id === id) { if (d.info.kind === 'pad' && d.info.connected) poll(d); d.flickT = 0; d.armed = false; d.latch.clear(); for (const a of ACTIONS) if (held(d, a)) d.ignore.add(a); }
       tapped.clear(); touch.tapped.clear(); touch.flick = null;
     },
     rumble(id, strong, weak, ms) {
@@ -240,6 +240,6 @@ export function createInput(getSettings: () => Settings): InputManager {
     onChange(cb) { subs.add(cb); return () => { subs.delete(cb); }; },
     dispose() { for (const [t, n, f, o] of on) t.removeEventListener(n, f, o); touch.root.remove(); subs.clear(); },
   };
-  hotplug(rawPads());
+  hotplug(rawPads()); if (globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches) { touchDev(); lastId = 'touch'; } // phones start with touch prompts, not a keyboard's
   return api;
 }

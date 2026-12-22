@@ -4,7 +4,7 @@ import type { CharacterView, MatchConfig, MatchSession } from '../../../shared/t
 import { createLocalSession } from '../../../shared/sim/session.ts';
 import { teamOf } from '../../../shared/constants.ts';
 import { ROSTER } from '../../../shared/content/roster.ts';
-import { createCharacter } from '../../chars/index.ts';
+import { createCharacter, loadCharacters } from '../../chars/index.ts';
 import { createInput } from '../../input/index.ts';
 import { profile } from '../../profile.ts';
 import type { AppApi, LobbyState, OnlineApi, OnlineEvent, OnlinePlayer, StageShot, UiHandle } from '../api.ts';
@@ -52,5 +52,5 @@ function tick(dt: number, now: number, draw = true) {
   for (const c of want) { let f = figs.get(c.key); const sig = JSON.stringify([c.look, c.kit]); if (!f) { const v = createCharacter(c.look, c.kit, { quality: 'high' }); scene.add(v.root); figs.set(c.key, f = { v, sig }); } else if (f.sig !== sig) { f.v.setLook(c.look, c.kit); f.sig = sig; } const k = (D - (c.z ?? 0) * .4) / D, s = c.region.h / ppm / 1.95 * k; f.v.play(c.pose, dt, clock); f.v.root.position.set((c.region.x + c.region.w / 2 - W / 2) / ppm * k, -(c.region.y + c.region.h - H / 2) / ppm * k, -D * k); f.v.root.scale.setScalar(s); f.v.root.rotation.y = c.yaw; }
   if (draw) gl.render(scene, lens);
 }
-ui = createUI(app); let last = performance.now(); const loop = (n: number) => { requestAnimationFrame(loop); if (manual) return; tick(Math.min(.1, (n - last) / 1000), n); last = n; }; requestAnimationFrame(loop);
+await loadCharacters(); ui = createUI(app); let last = performance.now(); const loop = (n: number) => { requestAnimationFrame(loop); if (manual) return; tick(Math.min(.1, (n - last) / 1000), n); last = n; }; requestAnimationFrame(loop);
 (window as any).__mock = { app, input, log, profile, get session() { return session; }, get paused() { return paused; }, get devices() { return [...devices]; }, get shot() { return shot; }, step(n = 1, dt = 1 / 60) { manual = true; for (let i = 0; i < n; i++) { last += dt * 1000; tick(dt, last, i === n - 1); } }, resume() { manual = false; last = performance.now(); } };

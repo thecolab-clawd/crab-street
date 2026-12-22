@@ -45,7 +45,7 @@ export class MatchHud implements Hud {
     for (let i = 0; i < 7; i++) { const e = h('div.wp'); world.append(e); this.pops.push({ el: e, t: 0, x: 0, y: 0, z: 0, body: -1, dur: 1 }); } for (let i = 0; i < 3; i++) { const e = h('div.wc'); world.append(e); this.chats.push({ m: { el: e, on: true, x: 0, y: 0 }, body: -1, t: 0 }); }
     const touch = slots.length === 1 && this.input.device(this.devs.get(slots[0]) ?? '')?.kind === 'touch', list = slots.map(sl => ({ sl, t: c.controllers.find(k => k.slot === sl)?.team ?? 0 }));
     const box = [h('div.pl0'), h('div.pl1')]; list.forEach(({ sl, t }, i) => { const p = this.panel(sl, c); this.panels.push(p); box[slots.length < 2 ? 0 : new Set(list.map(x => x.t)).size > 1 ? t : i % 2].append(p.el); });
-    const pause = h('button.hp', { 'aria-label': 'Pause', html: '<i></i><i></i>', onclick: () => this.pauseTap() }); this.radar = profile.settings.radar ? h('canvas.radar', { width: 200, height: 120 }) as HTMLCanvasElement : null; if (this.radar) this.radar.width = 200, this.radar.height = 120;
+    const pause = h('button.hpz', { 'aria-label': 'Pause', html: '<i></i><i></i>', onclick: () => this.pauseTap() }); this.radar = profile.settings.radar ? h('canvas.radar', { width: 200, height: 120 }) as HTMLCanvasElement : null; if (this.radar) this.radar.width = 200, this.radar.height = 120;
     this.root.className = `n${slots.length}${touch ? ' touch' : ''}`; this.film = cls(this.root, 'film'); this.root.append(world, bug, ...box, warn, this.countEl, this.banner, pause, ...(this.radar ? [this.radar] : [])); if (this.lessons) this.root.append(this.lessons.el);
   }
   private color(slot: number) { return this.cfg!.controllers.find(k => k.slot === slot)?.color ?? '#ffd23f'; }

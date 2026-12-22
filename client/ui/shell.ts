@@ -75,7 +75,7 @@ export class Shell {
     v.querySelectorAll<HTMLElement>('[data-scroll]').forEach(e => { e.scrollTop = scroll.get(e.dataset.scroll!) ?? 0; });
     this.focus(this.focusKey, true, true); const c = s.court?.() ?? null; this.app.showCourt(c?.id ?? null, c?.time); this.settle = anim ? .45 : .12; this.figures();
   }
-  glyphs(root: ParentNode = document) { root.querySelectorAll<HTMLElement>('[data-g]').forEach(e => { const x = this.app.input.glyph(e.dataset.g as GlyphName, e.dataset.gd); if ((e as any)._g !== x) { (e as any)._g = x; e.innerHTML = x; } }); }
+  glyphs(root: ParentNode = document) { document.body.dataset.last = this.app.input.last().kind; root.querySelectorAll<HTMLElement>('[data-g]').forEach(e => { const x = this.app.input.glyph(e.dataset.g as GlyphName, e.dataset.gd); if ((e as any)._g !== x) { (e as any)._g = x; e.innerHTML = x; } }); }
 
   /* ---------------- focus */
   private all() { return this.cur ? [...this.cur.querySelectorAll<HTMLElement>('.f')].filter(e => e.offsetParent !== null) : []; }

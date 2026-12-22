@@ -20,7 +20,7 @@ export function title(c: Ctx, onward: () => void): Screen {
       fig({ key: 'b', look: trio[1].look, kit: null, pose: 'menu', yaw: 0, z: 3 }, '', 'left:46rem;width:27rem;height:44rem'),
       fig({ key: 'c', look: trio[2].look, kit: null, pose: 'idle', yaw: -.35, z: 2 }, '', 'left:69rem;width:26rem;height:48rem'),
       h('div.tb', null, big('Street', 't-street worn mis')), html(CRAB()), h('div.bill.sten', null, 'Three a side', h('br'), 'No refs, no shin pads'), h('div.scrawl.fault', null, 'every goal is', h('br'), "Dave's fault"),
-      sheet('press.s-ink', 't', null, h('b', null, 'Press any button'))),
+      sheet('press.s-ink', 't', null, h('b', null, c.app.input.last().kind === 'touch' ? 'Tap anywhere' : 'Press any button'))),
   };
 }
 
@@ -46,8 +46,7 @@ export function main(c: Ctx): Screen {
       h('div.modes', null, MODES.map((m, i) => foc(h('div.mode', { style: `margin-left:${[0, 1.4, .3, 1.8, .7][i]}rem` }, ...sheet('', 'trb').childNodes, h('div.num', null, String(i + 1)), big(m.name), h('div.d', null, m.k === 'tour' && profile.data.tour.length ? `${profile.data.tour.length} of ${TOUR.length} crews beaten.` : m.k === 'training' && profile.data.drills.length ? `${profile.data.drills.length} of ${DRILLS.length} lessons done.` : m.d)), { k: m.k, ok: () => m.go(c), onfocus: () => pick(m) }))),
       h('div.subs', null, button('people', 'Characters', () => c.go.people()), button('locker', 'Locker', () => c.go.locker()), button('settings', 'Settings', () => c.go.settings()), button('howto', 'How to play', () => c.go.howto(), { cls: 'light' }), button('credits', 'Credits', () => c.go.credits(), { cls: 'light' })),
       h('div.cast', null, cast()),
-      sheet('who.s-white', 'tb', null, purse(), h('div', { style: 'margin-top:.5rem' }, h('b', null, fighterOf(profile.data.active).name), ` is up. ${profile.data.totals.won} won, ${profile.data.totals.played - profile.data.totals.won} explained.`)),
-      tape('right:26rem;bottom:17.5rem;transform:rotate(-24deg)')),
+      sheet('who.s-white', 'tb', null, tape('left:-3rem;top:-1.3rem;transform:rotate(-24deg)'), purse(), h('div', { style: 'margin-top:.5rem' }, h('b', null, fighterOf(profile.data.active).name), ` is up. ${profile.data.totals.won} won, ${profile.data.totals.played - profile.data.totals.won} explained.`))),
   };
 }
 export function credits(c: Ctx): Screen {
