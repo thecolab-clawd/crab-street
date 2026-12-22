@@ -85,7 +85,8 @@ test('a dropped player is replaced at once and gets the same body back', () => {
 });
 test('a short drop loses no events', () => {
   const w = new World({ rtt: 40, jitter: 0, stallEvery: 0, stallMs: 0 }, 21), ps = room(w, 6, { mode: 'timed', target: 0, seconds: 300 }), m = [...w.rooms.all()][0].match!, srv: SimEvent[] = []; m.onEvents = e => { srv.push(...e); };
-  for (let i = 0; i < 6; i++) { w.run(5000); ps[2].sock.gone(1006); } w.run(3000); assert.equal(ps[2].session!.events.confirmed, srv.length); w.close();
+  for (let i = 0; i < 6; i++) { w.run(5000); ps[2].sock.gone(1006); } w.run(3000); const n = srv.length; w.run(300); // whatever happened in the last instant is still on the wire
+  const got = ps[2].session!.events.confirmed; assert.ok(got >= n && got <= srv.length, `${got} of ${n} to ${srv.length}`); w.close();
 });
 test('a client that starts behind the server catches up by itself', () => {
   const w = new World(LAN, 5), [p] = room(w, 1), s = p.session!, frame = s.frame.bind(s); let first = true; // the first snapshot sits in a busy page for 300 ms; later ones do not
