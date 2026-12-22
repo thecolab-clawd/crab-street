@@ -6,7 +6,7 @@ import type { CourtView, Quality, Settings } from '../../shared/types.ts';
 import { PITCH } from '../../shared/constants.ts';
 import { GradeEffect } from './grade.ts';
 import { FloorMirror } from './mirror.ts';
-import { LAYER_NOENV, LAYER_NOMIRROR, U, clamp, noiseTex } from './util.ts';
+import { LAYER_NOENV, LAYER_NOMIRROR, OUT_GLSL, U, clamp, noiseTex } from './util.ts';
 import { Governor } from './governor.ts';
 import { PRESETS, gpuName, guess, isSoftware, type Preset } from './quality.ts';
 
@@ -36,7 +36,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   let set = settings, q: Quality = settings.quality === 'auto' ? 'high' : settings.quality;
   // The antialias flag is fixed for the life of a context, so decide it from a throwaway probe.
   if (settings.quality === 'auto') { const gl = document.createElement('canvas').getContext('webgl2'); if (gl) { q = guess(gpuName(gl)); gl.getExtension('WEBGL_lose_context')?.loseContext(); } else q = 'low'; }
-  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: q === 'low', powerPreference: 'high-performance', stencil: false, alpha: false });
+  const contextAA = q === 'low', renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: contextAA, powerPreference: 'high-performance', stencil: false, alpha: false });
   const software = isSoftware(gpuName(renderer.getContext() as WebGL2RenderingContext));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false; renderer.setClearColor(0x05060a);
   U.uNoise.value = noiseTex();
@@ -49,6 +49,9 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   let scale = 1, focus = 0, lost = false, W = 0, H = 0, calls = 0, tris = 0;
   const flashC = new THREE.Vector4(1, 1, 1, 0), prevVP = new THREE.Matrix4(), vp = new THREE.Matrix4();
 
+  // Low reached later (the governor, or the menu) finds a context without smoothing, so it draws into a four-sample buffer instead.
+  let soft: THREE.WebGLRenderTarget | null = null; const softQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `uniform sampler2D t; varying vec2 q; void main(){ gl_FragColor=vec4(texture2D(t,q).rgb,1.); ${OUT_GLSL} }` })), softCam = new THREE.Camera(); softQuad.frustumCulled = false;
+  function sizeSoft() { const on = preset.aa === 'msaa' && !contextAA; if (!on) { soft?.dispose(); soft = null; return; } const v = renderer.getDrawingBufferSize(new THREE.Vector2()); if (soft) soft.setSize(v.x, v.y); else soft = new THREE.WebGLRenderTarget(v.x, v.y, { type: THREE.HalfFloatType, samples: 4 }); (softQuad.material as THREE.ShaderMaterial).uniforms.t.value = soft.texture; }
   function buildPost() {
     composer?.dispose(); composer = grade = bloom = dof = dofPass = null;
     renderer.toneMapping = preset.post ? THREE.NoToneMapping : THREE.CustomToneMapping;
@@ -94,7 +97,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   function resize() {
     W = Math.max(1, cv.clientWidth || innerWidth); H = Math.max(1, cv.clientHeight || innerHeight);
     const dpr = Math.min(devicePixelRatio || 1, preset.dpr) * clamp(set.resScale || 1, .4, 1.5) * scale;
-    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); composer?.setSize(W, H, false);
+    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); composer?.setSize(W, H, false); sizeSoft();
     camera.aspect = W / H; camera.updateProjectionMatrix();
     mirror.resize(W * dpr, H * dpr, (hints.mirror ?? 0) > 0 ? preset.mirror : 0);
   }
@@ -134,14 +137,14 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
         const u = grade.uniforms; u.get('flashC')!.value.copy(flashC); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         u.get('blur')!.value = set.motionBlur && focus > 0 && preset.dof ? .5 : 0; u.get('reproj')!.value.copy(prevVP).multiply(vp.clone().invert()); prevVP.copy(vp);
         composer.render(dt);
-      } else { if (look) renderer.toneMappingExposure = look.exposure * (1 + flashC.w); renderer.setRenderTarget(null); renderer.render(scene, camera); }
+      } else { if (look) renderer.toneMappingExposure = look.exposure * (1 + flashC.w); renderer.setRenderTarget(soft); renderer.render(scene, camera); if (soft) { renderer.setRenderTarget(null); renderer.render(softQuad, softCam); } }
       renderer.shadowMap.autoUpdate = true; calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
     },
     flash(color, amount) { const c = new THREE.Color(color); if (set.reducedMotion) amount *= .25; flashC.set(c.r, c.g, c.b, Math.max(flashC.w, amount)); },
     setFocus(d) { focus = d; if (dof && dofPass) { dofPass.enabled = d > 0; if (d > 0) { dof.cocMaterial.focusDistance = d; dof.cocMaterial.focusRange = Math.max(2, d * .45); } } },
     onQuality(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     info: () => ({ calls, triangles: tris, scale }),
-    dispose() { ro.disconnect(); cv.removeEventListener('webglcontextlost', onLost); cv.removeEventListener('webglcontextrestored', onRestored); composer?.dispose(); mirror.resize(1, 1, 0); envRT?.dispose(); pmrem.dispose(); renderer.dispose(); },
+    dispose() { ro.disconnect(); cv.removeEventListener('webglcontextlost', onLost); cv.removeEventListener('webglcontextrestored', onRestored); composer?.dispose(); soft?.dispose(); softQuad.geometry.dispose(); (softQuad.material as THREE.Material).dispose(); mirror.resize(1, 1, 0); envRT?.dispose(); pmrem.dispose(); renderer.dispose(); },
   };
   return stage;
 }

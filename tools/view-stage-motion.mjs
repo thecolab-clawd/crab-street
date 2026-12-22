@@ -1,10 +1,10 @@
 // Flicker finder. Renders a run of consecutive 60 Hz frames and marks pixels that jump and come straight back, which is what
 // shimmer, z-fighting and shadow crawl look like. Smooth motion changes a pixel once; flicker reverses. Second differences tell them apart.
-//   node tools/view-stage-motion.mjs bluff default tele [pan m/s] [frames] [WxH] [quality]
+//   node tools/view-stage-motion.mjs bluff default tele [pan m/s] [frames] [WxH] [quality] [name of a mesh to hide]
 import * as esbuild from 'esbuild'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
 import { launch } from './chrome.mjs';
 process.chdir(path.resolve(import.meta.dirname, '..'));
-const [courts = 'bluff', times = 'default', cams = 'tele', pan = '0', frames = '12', size = '640x360', quality = 'high'] = process.argv.slice(2), [W, H] = size.split('x').map(Number), N = +frames, out = '.tmp/stage/motion';
+const [courts = 'bluff', times = 'default', cams = 'tele', pan = '0', frames = '12', size = '640x360', quality = 'high', hide = ''] = process.argv.slice(2), [W, H] = size.split('x').map(Number), N = +frames, out = '.tmp/stage/motion';
 fs.mkdirSync(out, { recursive: true }); fs.mkdirSync('shots/stage', { recursive: true });
 await esbuild.build({ entryPoints: ['tools/view-stage.ts'], bundle: true, format: 'esm', outfile: `${out}/v.js`, define: { DEBUG: 'true' }, loader: { '.bin': 'binary' }, logLevel: 'error' });
 fs.writeFileSync(`${out}/index.html`, '<!doctype html><style>body{margin:0;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id=c></canvas><script type=module src=v.js></script>');
@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => { const f = path.join(out, path.basename
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const b = await launch(); try {
   const pg = await b.newPage({ viewport: { width: W, height: H } }); pg.setDefaultTimeout(900000); pg.on('pageerror', e => console.log('[err]', e.message));
-  await pg.goto(`http://127.0.0.1:${srv.address().port}/?q=${quality}&bare=1&still=1`); await pg.waitForFunction('window.ready');
+  await pg.goto(`http://127.0.0.1:${srv.address().port}/?q=${quality}&bare=1&still=1&hide=${hide}`); await pg.waitForFunction('window.ready');
   for (const c of courts.split(',')) for (const t of times.split(',')) {
     await pg.evaluate(([c, t]) => window.load(c, t), [c, t]);
     for (const cam of cams.split(',')) {

@@ -10,6 +10,7 @@ export type Skin = 'glass' | 'office' | 'flats' | 'old' | 'plain' | 'ground';
 const SKIN: Skin[] = ['glass', 'office', 'flats', 'old', 'plain', 'ground'];
 export interface Block { x: number; z: number; w: number; d: number; h: number; y0: number; ry: number; c: string; skin: Skin; lit: number; seed: number; /** Podium, setback and rooftop clutter. */ fancy: boolean }
 export class City {
+  /** Phones: no parapets, one box of plant per roof. */ constructor(private lean = false) {}
   P: number[] = []; N: number[] = []; T: number[] = []; Q: number[] = []; C: number[] = []; I: number[] = []; private c = new THREE.Color();
   /** Box standing on y. uv in metres on every face, so floors line up right round the corner. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, ry: number, col: string, skin: Skin, lit: number, seed: number, v0 = 0, glow = 0) {
@@ -28,8 +29,8 @@ export class City {
     if (b.skin === 'flats') for (const s of [-1, 1]) { put(ox + s * w * .28, 0, d / 2 + .2, .5, top, 1.4, trim, 'plain'); }
     if (b.skin === 'office' && b.h > 25) for (const s of [-1, 0, 1]) put(ox + s * w * .46, 0, d / 2 + .15, .9, top, .7, trim, 'plain');
     // parapet as four thin walls, so a roof seen from above is a tray and not a lid
-    if (b.h < 60) { for (const s of [-1, 1]) { put(ox + s * (w / 2 - .15), top, 0, .3, 1, d, trim, 'plain'); put(ox, top, s * (d / 2 - .15), w, 1, .3, trim, 'plain'); } } else { put(ox, top, 0, w * .96, 1.6, d * .96, trim, 'plain'); top += 1; }
-    const n = b.fancy ? 2 + R.i(3) : 1; for (let i = 0; i < n; i++) { const a = w * R.r(.14, .4), e = d * R.r(.16, .4), h = i ? R.r(1.4, 2.6) : R.r(2.6, b.h > 60 ? 7 : 3.6); put(ox + R.r(-.3, .3) * (w - a), top, R.r(-.3, .3) * (d - e), a, h, e, R.pick([trim, '#4a5058', '#6c7074']), 'plain'); }
+    if (this.lean) top += .2; else if (b.h < 60) { for (const s of [-1, 1]) { put(ox + s * (w / 2 - .15), top, 0, .3, 1, d, trim, 'plain'); put(ox, top, s * (d / 2 - .15), w, 1, .3, trim, 'plain'); } } else { put(ox, top, 0, w * .96, 1.6, d * .96, trim, 'plain'); top += 1; }
+    const n = this.lean ? (b.h > 24 ? 1 : 0) : b.fancy ? 2 + R.i(3) : 1; for (let i = 0; i < n; i++) { const a = w * R.r(.14, .4), e = d * R.r(.16, .4), h = i ? R.r(1.4, 2.6) : R.r(2.6, b.h > 60 ? 7 : 3.6); put(ox + R.r(-.3, .3) * (w - a), top, R.r(-.3, .3) * (d - e), a, h, e, R.pick([trim, '#4a5058', '#6c7074']), 'plain'); }
     if (b.fancy && R.chance(.5)) { const h = R.r(5, b.h > 80 ? 24 : 8); put(ox + R.r(-.2, .2) * w, top, R.r(-.2, .2) * d, .35, h, .35, '#30343a', 'plain'); }
     return top;
   }
@@ -49,11 +50,11 @@ void main(){ vec3 N=normalize(n),r=w-cameraPosition; float D=length(r); r/=D; fl
  else if(s>3.5&&N.y>.5){ float a=1.-smoothstep(.02,.12,length(fwidth(w.xz))); vec2 m=abs(fract(w.xz/vec2(1.,6.)+q.y*.3)-.5); float g1=texture2D(uNoise,w.xz*.07+q.y*.1).r,wetr=smoothstep(.52,.66,g1); col*=mix(1.,.72+.28*smoothstep(.0,.03,.5-max(m.x,m.y))*1.2,a); col*=mix(.75,1.3,texture2D(uNoise,w.xz*.6).g); vec3 R=reflect(r,vec3(0.,1.,0.)); col=mix(col,skyBase(R)*.5,wetr*.55*(.15+.85*pow(1.-max(0.,-r.y),4.))); }
  if(s<3.5&&N.y<.5){ // storeys of 3.5 m (flats 2.9), bays by type, a plinth left blank for the shops
   float F=s==2.?2.9:s==3.?3.8:3.6,B=s==0.?1.5:s==1.?2.4:s==2.?3.6:2.1; float nb=max(1.,floor(t.z/B)); vec2 u=vec2(t.x/t.z*nb,t.y/F),a=fwidth(u); vec2 i=floor(u); float top=step(t.y,t.w-.9);
-  vec4 b=s==0.?vec4(.05,.95,.13,.97):s==1.?vec4(.04,.96,.30,.80):s==2.?vec4(.10,.84,.06,.80):vec4(.26,.74,.24,.78); float gl=slot(u.x,b.x,b.y,a.x)*slot(u.y,b.z,b.w,a.y)*top; float far=smoothstep(.45,1.1,max(a.x,a.y)),near=1.-smoothstep(.05,.22,max(a.x,a.y));
-  float fl=h(vec3(i.y,3.,1.)),zone=h(vec3(floor(i.x/6.),i.y,7.)),one=h(vec3(i,2.)),lum=h(vec3(i,9.)); float on,lev; vec3 tint;
-  if(s<1.5){ on=step(1.-q.z*1.15,zone*.7+fl*.3)*step(.12,one); lev=.42+.4*lum; tint=mix(uC,uW,step(.42,h(vec3(i.y,floor(i.x/12.),4.)))); if(fl>.9){ on=1.; lev=.3; } } // offices: whole tenancies, cleaners on odd floors
-  else { on=step(1.-q.z*.8,h(vec3(floor(i.x*.5),i.y,2.))); lev=.16+.75*lum*lum; tint=mix(uW,mix(uC,uW,.4),step(.82,h(vec3(floor(i.x*.5),i.y,5.)))); }
-  float mean=q.z*(s<1.5?.36:.24); vec3 lit=mix(tint*lev*on,(uW*.65+uC*.35)*mean,far); vec2 f=fract(u);
+  vec4 b=s==0.?vec4(.05,.95,.13,.97):s==1.?vec4(.10,.90,.30,.78):s==2.?vec4(.10,.84,.06,.80):vec4(.26,.74,.24,.78); float gl=slot(u.x,b.x,b.y,a.x)*slot(u.y,b.z,b.w,a.y)*top; float far=smoothstep(.45,1.1,max(a.x,a.y)),near=1.-smoothstep(.05,.22,max(a.x,a.y));
+  float fl=h(vec3(i.y,3.,1.)),zone=h(vec3(floor(i.x/6.),i.y,7.)),one=h(vec3(i,2.)),lum=h(vec3(i,9.)); float on,lev,k3=h(vec3(floor(i.x/6.),i.y,4.)); vec3 tint;
+  if(s<1.5){ on=step(1.-q.z*.42,zone)*step(.3,one); lev=.2+.75*lum*lum; if(fl>.955){ on=step(.06,one); lev=.34+.2*zone; } else if(one>.985){ on=1.; lev=.5; } tint=k3<.5?uW:k3<.8?mix(uC,uW,.45):uC; } // offices: mostly gone home; a tenancy here, a cleaner's whole floor there
+  else { on=step(1.-q.z*.6,h(vec3(floor(i.x*.5),i.y,2.))); lev=.16+.75*lum*lum; tint=mix(uW,mix(uC,uW,.4),step(.82,h(vec3(floor(i.x*.5),i.y,5.)))); }
+  float mean=q.z*(s<1.5?.15:.17); vec3 lit=mix(tint*lev*on,(uW*.65+uC*.35)*mean,far); vec2 f=fract(u);
   if(near>0.){ float bl=h(vec3(i,12.)); float shade=step(1.-bl*.6,f.y)*step(.4,bl); float ceil_=smoothstep(.2,.9,f.y),jam=.75+.25*sin(f.x*6.28*2.+bl*9.); lit*=mix(1.,mix(.55+.65*ceil_,.5,shade)*jam,near); }
   vec3 R=reflect(r,N); R.y=abs(R.y)+.02; float fr=.05+.95*pow(1.-max(0.,-dot(r,N)),5.); vec3 pane=vec3(.012,.018,.026)+skyBase(normalize(R+vec3(0.,(one-.5)*.05,0.)*(1.-far)))*(s==0.?.34:.16)*(.4+.6*fr+.25*west)+lit;
   if(s==0.){ float mul=slot(u.x,0.,.05,a.x); col=mix(col*.8,pane,gl); col*=1.-.25*mul; } else if(s==2.){ float slab=slot(u.y,0.,.075,a.y),rail=slot(u.y,.075,.36,a.y); col=mix(col,pane*.92,gl); col=mix(col,al*amb*1.25+uStr*.02,slab*.85); col=mix(col,col*.6+skyBase(R)*.05,rail*slot(u.x,.1,.84,a.x)*.6); col*=1.-.35*slot(u.y,.8,1.,a.y); } else { col=mix(col,pane,gl); col*=1.-.3*slot(u.y,b.w,b.w+.05,a.y); }
