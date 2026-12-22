@@ -5,6 +5,7 @@ import { Act, Phase } from '../../shared/types.ts';
 import { PITCH, attackDir } from '../../shared/constants.ts';
 import { Spring, clamp, damp, lerp, smooth, wrap } from './util.ts';
 
+const LIMIT = 17; // m/s, for each of tracking and dolly
 export interface Pose { p: THREE.Vector3; t: THREE.Vector3; fov: number; roll: number; }
 export const pose = (): Pose => ({ p: new THREE.Vector3(0, 9, 19), t: new THREE.Vector3(0, .6, 0), fov: 37, roll: 0 });
 export const copyPose = (a: Pose, b: Pose) => { a.p.copy(b.p); a.t.copy(b.t); a.fov = b.fov; a.roll = b.roll; return a; };
@@ -48,6 +49,8 @@ export class Cameras {
     see(b.x, Math.min(b.y, 4), b.z); // and where a struck ball will be by the time the lens has moved
     if (!own) see(clamp(b.x + b.vx * .15, -PITCH.halfL, PITCH.halfL), .3, clamp(b.z + b.vz * .15, -PITCH.halfW, PITCH.halfW)); if (!fly) for (const a of this.anchors) { const p = c.state.players[a.body]; see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); if (p && a.ease >= .3) see(p.x + p.vx * .5, 0, p.z + p.vz * .5); }
     const portrait = clamp(1.65 / c.aspect, 1, 1.7), many = this.anchors.length > 1 ? 1.32 : 1, base = (street ? 9.6 : 14.4) * many * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 27 : 36);
+    // However far apart people get, the lens itself never moves faster than an eye likes to follow.
+    this.fx.v = clamp(this.fx.v, -LIMIT, LIMIT); this.dist.v = clamp(this.dist.v, -LIMIT, LIMIT);
     // Out quickly (someone is about to leave the frame), in slowly (nobody notices a slow zoom).
     const d = this.first ? this.dist.set(D) : this.dist.to(D, D > this.dist.x ? .55 : c.push > .05 ? .5 : 1.7, dt);
     o.fov = fov - c.push * 3; o.t.set(fx, .6, fz); o.p.set(fx * (street ? .9 : .93), .6 + sp * d, fz + cp * d); o.roll = street ? clamp(-this.fx.v * .0035, -.02, .02) : 0; this.lookYaw = -Math.PI / 2;

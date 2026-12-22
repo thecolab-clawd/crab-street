@@ -31,7 +31,7 @@ export class Runner {
   session: MatchSession | null = null; fx: Fx | null = null; views: CharacterView[] = []; ball: BallView | null = null; show: Show | null = null; feel = new TimeFeel(false);
   /** Set by tools to hold one camera still. */
   freeCam: ((cam: THREE.PerspectiveCamera, s: MatchState) => void) | null = null;
-  time = 0; paused = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0; private looks: Appearance[] = [];
+  time = 0; paused = false; private posed = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0; private looks: Appearance[] = [];
   constructor(readonly stage: Stage, private court: () => CourtView | null, private d: RunnerDeps) { this.overlay = new Overlay(() => d.settings().reducedMotion); }
   get state(): MatchState | null { return this.drawn; }
   /** Bodies are built a few per task so the loading card keeps moving. */
@@ -66,7 +66,9 @@ export class Runner {
     if (this.freeCam) { this.freeCam(cam, s); cam.updateMatrixWorld(); } else this.cams.apply(cam, film.pose ?? game, dt, set);
     // 3. Draw state into every view.
     const far = cam.position, fine = { low: 0, medium: 1, high: 3, ultra: 8 }[this.stage.quality], near = this.views.map((_, i) => Math.hypot(far.x - s.players[i].x, far.z - s.players[i].z)), cut = [...near].sort((a, b) => a - b)[Math.max(0, fine - 1)]; // full detail only for the few bodies closest to the lens
-    for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 && fine && near[i] <= cut ? 0 : m < 26 ? 1 : 2); const act = show.act(i); if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time);
+    for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 && fine && near[i] <= cut ? 0 : m < 26 ? 1 : 2); const act = show.act(i);
+      // A body that fails to pose holds its last one. That is ugly for a moment; ending everybody's match over it would be worse.
+      try { if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time); } catch (e) { if (!this.posed) { this.posed = true; console.error('body', i, 'act', p.act, p.skill, e); } }
       v.root.visible = Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; } // nobody walks through the lens on film
     this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic }); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
