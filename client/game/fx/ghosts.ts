@@ -30,7 +30,7 @@ export class Ghosts {
       const p = v.root.position, H = s.hist; H.copyWithin(4, 0, (KEEP - 1) * 4); H[0] = p.x; H[1] = p.y; H[2] = p.z; H[3] = dt; s.n = Math.min(KEEP, s.n + 1);
       let t = 0, k = 0; while (k < s.n - 1 && t < TAIL) t += H[k++ * 4 + 3]; this.o.set(H[k * 4] - p.x, H[k * 4 + 1] - p.y, H[k * 4 + 2] - p.z); const L = this.o.length(); if (L > 2.5) { s.n = 1; this.o.set(0, 0, 0); } else if (L > REACH) this.o.multiplyScalar(REACH / L);
       s.mesh.geometry = s.from.geometry; (s.mat.uniforms.d.value as THREE.Vector3).copy(this.o); (s.mat.uniforms.c.value as THREE.Color).copy(kits[teamOf(s.body)][0]);
-      s.mat.uniforms.a.value = .95 * Math.min(1, 1 + Math.min(0, s.left) / TAIL) * Math.min(1, L / .25); s.mesh.visible = s.mat.uniforms.a.value > .02 && v.root.visible;
+      s.mat.uniforms.a.value = .7 * Math.min(1, 1 + Math.min(0, s.left) / TAIL) * Math.min(1, L / .25); s.mesh.visible = s.mat.uniforms.a.value > .02 && v.root.visible;
     }
   }
   clear() { for (const s of this.pool) { s.body = -1; s.mesh.visible = false; } }

@@ -14,7 +14,7 @@ const css = `
 #cs-film .rep{position:absolute;left:4vw;top:5vh;visibility:hidden;color:#f3ead6;font-size:clamp(22px,6vh,58px);line-height:1;text-transform:uppercase;transform:rotate(-3deg);text-shadow:.05em .05em 0 #e8432d}
 #cs-film .rep small{display:block;font-size:.34em;letter-spacing:.05em;text-shadow:none;margin-top:.35em}
 #cs-film .tag{position:absolute;left:50%;bottom:6.5vh;visibility:hidden;white-space:nowrap;display:flex;align-items:center;gap:.5em;padding:.16em .7em .2em;font-size:clamp(20px,7.4vh,76px);line-height:1;text-transform:uppercase;will-change:transform;clip-path:polygon(.6% 9%,24% 2%,61% 6%,99.4% 0,100% 90%,71% 97%,33% 93%,0 100%)}
-#cs-film .tag b{font-weight:400}#cs-film .tag i{font-style:normal;font-size:.44em;line-height:1.08;letter-spacing:.02em}#cs-film .tag.sm{font-size:clamp(18px,5.4vh,56px)}
+#cs-film .tag b{font-weight:400}#cs-film .tag i{font-style:normal;font-size:.44em;line-height:1.08;letter-spacing:.02em}#cs-film .tag.sm{bottom:13vh;font-size:clamp(18px,5.4vh,56px)}
 #cs-film .wait{position:absolute;left:50%;bottom:16vh;transform:translateX(-50%);visibility:hidden;background:#f3ead6;color:#15120f;padding:.3em .7em;font-size:clamp(15px,3vh,30px);line-height:1;text-transform:uppercase}
 #cs-film .bar{position:absolute;left:0;right:0;height:9%;background:#0c0a09}`;
 export interface Plate { name: string; sub: string; x: number; y: number; show: number; ink: string; }

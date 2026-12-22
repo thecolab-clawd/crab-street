@@ -7,7 +7,7 @@ import { Dec, type Decals } from './decals.ts';
 import { Spr } from './atlas.ts';
 import type { Particles } from './particles.ts';
 
-interface Mark { slot: number; body: number; from: THREE.Vector3; at: THREE.Vector3; t: number; color: THREE.Color; charge: number; }
+interface Mark { slot: number; body: number; from: THREE.Vector3; at: THREE.Vector3; t: number; color: THREE.Color; charge: number; /** Seconds since the ring arrived. */ land: number; }
 const MOVE = .2;
 export class Markers {
   readonly mesh: THREE.InstancedMesh; readonly back: THREE.InstancedMesh; private marks: Mark[] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private time = 0;
@@ -29,12 +29,12 @@ export class Markers {
       const def = defs.find(d => d.slot === ctl.slot), p = s.players[ctl.body]; if (!def || !p) continue; const mine = local.includes(ctl.slot);
       if (!mine && set.playerMarkers === 'mine') continue; // the ring colour matters for people on this sofa first
       let m = this.marks.find(k => k.slot === ctl.slot);
-      if (!m) this.marks.push(m = { slot: ctl.slot, body: ctl.body, from: new THREE.Vector3(p.x, 0, p.z), at: new THREE.Vector3(p.x, 0, p.z), t: 1, color: new THREE.Color(def.color), charge: 0 });
+      if (!m) this.marks.push(m = { slot: ctl.slot, body: ctl.body, from: new THREE.Vector3(p.x, 0, p.z), at: new THREE.Vector3(p.x, 0, p.z), t: 1, color: new THREE.Color(def.color), charge: 0, land: 1 });
       m.color.set(def.color);
       if (m.body !== ctl.body) { m.from.copy(m.at); m.body = ctl.body; m.t = 0; }
       const was = m.t; m.t = Math.min(1, m.t + dt / MOVE); const e = smooth(m.t); m.at.set(lerp(m.from.x, p.x, e), p.y * e, lerp(m.from.z, p.z, e));
       if (m.t < 1 && mine) parts.emit({ n: 1, x: m.at.x, y: .25, z: m.at.z, life: .16, size: .2, size2: .02, color: m.color, gain: 1, add: 1, spr: Spr.Glow });
-      const land = was < 1 && m.t >= 1; if (land && mine) dec.add(Dec.Shock, p.x, p.z, 1.6, 0, m.color, 1, .1);
+      m.land = was < 1 && m.t >= 1 ? 0 : m.land + dt; if (m.land < .2 && mine) dec.add(Dec.Shock, p.x, p.z, 1.5, 0, m.color, .7, .55 + m.land * 2.2);
       const r = (mine ? 1.02 : .86) * (1 + .55 * (1 - smooth(m.t)));
       dec.add(Dec.Ring, m.at.x, m.at.z, r, p.face, m.color, mine ? 1 : .55);
       if (mine) {
