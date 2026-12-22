@@ -1,15 +1,21 @@
 // Shared by shot.mjs and clip.mjs: build, serve and open the game in a scripted browser.
-import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
+import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { execSync, spawn } from 'node:child_process';
 import { launch } from './chrome.mjs';
 export const root = path.resolve(import.meta.dirname, '..');
 export const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const [k, ...v] = a.slice(2).split('='); return [k, v.length ? v.join('=') : true]; }));
 const OUT = path.join(root, args.out || '.tmp/game');
 export async function build() {
   fs.mkdirSync(OUT + '/public', { recursive: true }); fs.cpSync(root + '/public', OUT + '/public', { recursive: true }); fs.rmSync(OUT + '/public/chunks', { recursive: true, force: true });
-  // Six people edit this tree; a file caught mid-save is worth a short wait, not a crash.
-  for (let n = 0; ; n++) try { await bundle(); return; } catch (e) { if (n > 20) throw e; if (!n) console.log('  tree does not build right now, waiting:', String(e.message).split('\n')[1]); await new Promise(r => setTimeout(r, 6000)); }
+  // Several people edit this tree at once. If somebody is halfway through a change, use the last commit plus this module's own files.
+  if (!args.head) try { return await bundle(root); } catch (e) { console.log('  working tree does not build, using the last commit:', String(e.message).split('\n')[1]); }
+  await bundle(src = snapshot());
 }
-async function bundle() {
+let src = root;
+function snapshot() {
+  const d = OUT + '-src'; fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); execSync(`git archive HEAD | tar -x -C "${d}"`, { cwd: root });
+  for (const f of ['client/game', 'client/main.ts']) { fs.rmSync(`${d}/${f}`, { recursive: true, force: true }); fs.cpSync(`${root}/${f}`, `${d}/${f}`, { recursive: true }); } fs.symlinkSync(root + '/node_modules', d + '/node_modules'); fs.cpSync(d + '/public', OUT + '/public', { recursive: true }); return d;
+}
+async function bundle(root) {
   await esbuild.build({ entryPoints: [root + '/client/main.ts'], bundle: true, format: 'esm', splitting: true, outdir: OUT + '/public', entryNames: 'game', chunkNames: 'chunks/[name]-[hash]', target: 'es2022', define: { DEBUG: 'true' }, loader: { '.glsl': 'text', '.bin': 'binary' }, logLevel: 'silent', sourcemap: args.map ? 'inline' : false });
 }
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary' };
@@ -19,7 +25,7 @@ export async function serve() {
 }
 /** The real server, for online tests. Picks its own port through PORT. */
 export async function gameServer() {
-  await esbuild.build({ entryPoints: [root + '/server/index.ts'], outfile: OUT + '/server.mjs', bundle: true, format: 'esm', platform: 'node', target: 'node20', define: { DEBUG: 'true' }, loader: { '.bin': 'binary' }, logLevel: 'error', banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" }, external: ['bufferutil', 'utf-8-validate'] });
+  await esbuild.build({ entryPoints: [src + '/server/index.ts'], outfile: OUT + '/server.mjs', bundle: true, format: 'esm', platform: 'node', target: 'node20', define: { DEBUG: 'true' }, loader: { '.bin': 'binary' }, logLevel: 'error', banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" }, external: ['bufferutil', 'utf-8-validate'] });
   const port = 20000 + Math.floor(Math.random() * 30000), p = spawn(process.execPath, [OUT + '/server.mjs'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => p.kill());
   await new Promise(r => { p.stdout.once('data', r); setTimeout(r, 2500); }); return { url: `http://127.0.0.1:${port}/`, close: () => p.kill() };
 }
