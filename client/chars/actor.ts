@@ -4,7 +4,7 @@ import { Act, BTN, type BallState, type Kit, type PlayerState } from '../../shar
 import { DT, GRAVITY } from '../../shared/constants.ts';
 import { DRIB } from '../../shared/sim/tune.ts';
 import type { Built } from './assemble.ts';
-import { Follow, Inertia, NP, PK, clamp, hump, lerp, restPose, ss, wrapPi, type Pose } from './pose.ts';
+import { Follow, Inertia, NP, PK, add, clamp, hump, lerp, restPose, ss, wrapPi, type Pose } from './pose.ts';
 import { Feet, type Touch } from './feet.ts';
 import { measure, type Surface } from './contact.ts';
 import { stretch, touchAt, type Motion } from './motion.ts';
@@ -85,7 +85,7 @@ export class Actor {
     if (fired) { const [gx, gz] = loc(b.vx, b.vz); T.every = Math.max(5, p.touch); T.last = early > 2 && T.tau > 0.05 ? this.nearer(m.bx, m.bz) : T.foot; T.since = 0; T.done = this.plan(T.last, [m.bx - (gx - m.vx) * dt, m.by, m.bz - (gz - m.vz) * dt], gx, gz, (p.input.buttons & BTN.CLOSE) !== 0); T.gx = (gx - m.vx) * 0.6; T.gz = (gz - m.vz) * 0.6; } this.lastTouch = p.touch;
     if (has && act === Act.Run) {
       const im = Math.hypot(p.input.mx, p.input.mz), v = im > 0.2 ? Math.max(1.5, Math.hypot(p.vx, p.vz)) : 0, [gx, gz] = im > 0.2 ? loc((p.input.mx / im) * v, (p.input.mz / im) * v) : [m.vx * 0.3, m.vz * 0.3]; // Asked to turn, the sim reaches out a foot as soon as the last touch is five ticks old: be on the way already.
-      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = T.last ? 0 : 1; T.tau = n / 60;
+      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = m.speed < 1.4 ? T.last : T.last ? 0 : 1; T.tau = n / 60; // on the spot the same foot minds the ball
       T.pose = this.plan(T.foot, m.ahead(n), gx, gz, (p.input.buttons & BTN.CLOSE) !== 0);
       m.gait.touch = T;
     } else m.gait.touch = undefined;
@@ -126,7 +126,9 @@ export class Actor {
   private rest(time: number) { this.blinkAt = time + 1.6 + this.seed * 1.8; this.blinkT = 1; }
   private finish(dt: number, time: number) {
     this.rig.settle = dt > 0 ? 1 - Math.exp(-dt * 20) : 1;
-    const p = this.pose, m = this.m; this.feet.gait(m.gait); this.ease.apply(p, dt); this.follow.apply(p, dt, m.S.loose * m.crisp * (STRIKE.has(this.M.act) && this.mode.startsWith('sim') ? 1.5 : 1), m.crisp > 1.5 ? 1 : m.S.damp); this.feet.write(p);
+    const p = this.pose, m = this.m; this.feet.gait(m.gait); const [fl, fr] = this.feet.f; if (m.gait.touch) add(p, { hipX: (fr.near - fl.near) * 0.055 * ss(2.6, 1.2, m.speed), hipRZ: (fr.near - fl.near) * -0.05 * ss(2.6, 1.2, m.speed) }); this.ease.apply(p, dt); // weight goes on to the foot that stays
+    // Loose arms are character; arms that ring in time with the stride are a fault, so on the run the springs stiffen.
+    const pace = ss(2, 5, m.speed); this.follow.apply(p, dt, lerp(m.S.loose, Math.max(m.S.loose, 5.6), pace) * m.crisp * (STRIKE.has(this.M.act) && this.mode.startsWith('sim') ? 1.5 : 1), m.crisp > 1.5 ? 1 : lerp(m.S.damp, Math.max(m.S.damp, 0.8), pace)); this.feet.write(p);
     // Blinks come in ones and twos; the eyes dart a little so they never look painted on.
     if (time > this.blinkAt || this.blinkAt > time + 9) { if (this.blinkAt > time + 9) this.rest(time); else { this.blinkT = 0; const r = Math.sin(time * 91.7 + this.seed * 50) * 0.5 + 0.5; this.blinkAt = time + (r < 0.18 ? 0.24 : 1.6 + r * 3.6); } } this.blinkT += dt; this.blink = this.blinkT < 0.16 ? Math.sin((this.blinkT / 0.16) * Math.PI) : 0;
     if (time > this.dart.at || this.dart.at > time + 5) { const r = Math.sin(time * 57 + this.seed * 31); this.dart = { x: r * 0.05, y: Math.sin(time * 33) * 0.025, at: time + 0.5 + Math.abs(r) * 1.6 }; } p[PK.gazeX] += this.dart.x; p[PK.gazeY] += this.dart.y; cast.add(this);

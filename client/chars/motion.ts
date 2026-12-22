@@ -60,7 +60,7 @@ export function carry(m: Motion) {
   const b = feet.beat, mid = Math.PI * feet.stance, cl = clamp(feet.scissor * lerp(1.5, 1, run), -1.1, 1.1), sl = Math.cos(b - mid), bob = -Math.cos(2 * (b - mid)), late = -Math.cos(2 * (b - mid) - 0.9), t = m.time + m.seed * 7, br = Math.sin(t * 1.75), sway = Math.sin(t * 0.63 + m.seed * 5), rd = m.ready;
   // Walking, the body is highest over the planted leg; running, it sinks onto it and is thrown up off it.
   const rise = lerp(-0.013, lerp(0.036, 0.034, sprint), run) * S.bounce, low = S.low + lerp(0.004 + 0.074 * rd, lerp(0.045, lerp(0.05, 0.062, sprint), run) + 0.075 * odd + 0.035 * ball, on);
-  const hipYaw = -(lerp(0.14, 0.24, run) + 0.08 * sprint) * S.twist * cl * on * fwd, chest = (lerp(0.12, 0.27, run) + 0.1 * sprint) * S.twist * cl * on * fwd, drop = (0.05 + 0.055 * run) * S.sway * sl * on, tilt = on * (lerp(0.035, 0.11, run) + 0.09 * sprint + S.lean) * fwd + 0.09 * odd * on;
+  const hipYaw = -(lerp(0.14, 0.24, run) + 0.08 * sprint) * S.twist * cl * on * fwd, chest = (lerp(0.12, 0.27, run) + 0.1 * sprint) * S.twist * cl * on * fwd, drop = (0.05 + 0.055 * run) * S.sway * sl * on, tilt = on * (lerp(0.04, 0.13, run) + 0.13 * sprint + S.lean) * fwd + 0.09 * odd * on;
   set(p, {
     hipY: -low + on * bob * rise + still * br * 0.0025, hipX: on * sl * lerp(0.028, 0.016, run) * S.sway * (1 - odd) + still * sway * 0.024, hipZ: still * (0.012 + 0.02 * rd) + on * run * 0.02,
     hipRX: 0.03 + tilt * 0.6 + still * 0.13 * rd + 0.03 * ball * on, hipRY: hipYaw, hipRZ: drop - still * sway * 0.038,
@@ -69,12 +69,14 @@ export function carry(m: Motion) {
     hdRX: S.nod - tilt * 0.95 - on * run * late * 0.07 * S.bounce - still * 0.14 * rd, hdRY: -chest * 1.0, hdRZ: drop * 0.25 + on * sl * 0.04 * S.roll,
   });
   // Arms drive against the legs from bent elbows: closing in front, opening behind. On the ball they balance instead.
-  const swing = on * lerp(0.42, lerp(0.8, 1.12, sprint), run) * (0.3 + 0.7 * Math.abs(fwd)) * lerp(1, 0.62, ball) * S.swing * (1 - 0.5 * odd), spread = Math.max(odd * on, 0.62 * ball * on, rd * still * 0.6), bend = lerp(lerp(0.3, 0.75, rd), lerp(0.62, lerp(1.4, 1.62, sprint), run) + S.elbow, on);
+  const swing = on * lerp(0.42, lerp(0.68, 0.95, sprint), run) * (0.3 + 0.7 * Math.abs(fwd)) * lerp(1, 0.62, ball) * S.swing * (1 - 0.5 * odd), spread = Math.max(0.6 * odd * on, 0.5 * ball * on, rd * still * 0.32), bend = lerp(lerp(0.42, 1.05, rd), lerp(0.62, lerp(1.48, 1.6, sprint), run) + S.elbow, on);
   for (const s of [0, 1]) {
     const c = clamp((s ? cl : -cl) * 1.1, -1, 1), o = s ? PK.armFR : PK.armFL, front = Math.max(0, c), rear = Math.max(0, -c);
-    p[o] = lerp(0.03 + 0.24 * rd, lerp(0.05, -0.02, run) + 0.2 * odd, on) + (front * 0.92 - rear * 1.12) * swing + still * br * 0.012; p[o + 1] = 0.17 + S.out * (0.4 + 0.6 * on) + 0.42 * spread + 0.05 * rear * run + 0.05 * run; p[o + 2] = lerp(0.12, -0.1 - 0.32 * front, run * on) + 0.32 * spread;
+    p[o] = lerp(0.06 + 0.2 * rd, lerp(0.05, -0.02, run) + 0.2 * odd, on) + (front * 0.84 - rear * 0.94) * swing + still * br * 0.012; p[o + 1] = 0.13 + S.out * (0.4 + 0.6 * on) + 0.42 * spread + 0.04 * rear * run + 0.05 * run; p[o + 2] = lerp(0.12, -0.04 - 0.2 * front, run * on) + 0.32 * spread;
     p[o + 3] = Math.max(0.12, bend + on * run * (0.42 * front - 0.3 * rear) * S.swing - 0.35 * ball * on * run + 0.3 * odd * on); p[o + 4] = 0.2 * run * on + 0.5 * spread; p[o + 5] = -0.08 - 0.22 * spread - on * 0.16 * (front - rear); p[o + 6] = still * br * 0.012 + on * run * (0.05 + 0.05 * Math.abs(c)) + 0.03 * S.roll * (s ? -sl : sl) * on; p[o + 7] = lerp(0.26, lerp(0.6, 0.35, ball), run * on) * (1 - 0.7 * odd * on); p[o + 8] = 0.25 * ball;
   }
+  // Knees go out over the toes, the more so the lower he sits: hips are narrower than a stance, and a knee pointed dead ahead falls inwards.
+  p[PK.kneeL] = p[PK.kneeR] = still * (0.1 + 0.2 * rd) + 0.03 * on + 0.1 * odd * on;
   // Weight: the whole body tips into the push, feet stay on the far side of it. Braking sits down and back with the arms thrown out.
   const { lx, lz } = m, go = Math.max(0, lz), stop = Math.max(0, -lz), cut = Math.abs(lx);
   add(p, {
@@ -85,13 +87,14 @@ export function carry(m: Motion) {
   // Turning on a planted foot: the pelvis stays with the leg for a moment while the shoulders have already gone.
   m.coil += ((feet.moving ? clamp(feet.wind * 0.45, -0.42, 0.42) : 0) - m.coil) * (1 - Math.exp(-m.dt * 22)); add(p, { hipRY: m.coil, spRY: -m.coil * 0.55, chRY: -m.coil * 0.6 });
   p[PK.gripL] = Math.max(0.03, p[PK.gripL]); p[PK.gripR] = Math.max(0.03, p[PK.gripR]); p[PK.armEL] = Math.max(0.12, p[PK.armEL]); p[PK.armER] = Math.max(0.12, p[PK.armER]);
-  Object.assign(m.gait, { width: lerp(0.13, 0.21, rd) + S.wide * 0.6, stagger: lerp(0.018, 0.06, rd) * (m.seed > 0.5 ? 1 : -1), lx, lz, toes: S.toes, lift: S.lift, cadence: S.cadence, wide: S.wide, yawL: undefined, yawR: undefined });
+  Object.assign(m.gait, { width: lerp(0.14, 0.21, rd) + S.wide * 0.6, stagger: lerp(0.018, 0.06, rd) * (m.seed > 0.5 ? 1 : -1), lx, lz, toes: S.toes, lift: S.lift, cadence: S.cadence, wide: S.wide, yawL: 0.2 + 0.1 * rd + S.toes, yawR: 0.2 + 0.1 * rd + S.toes });
   p[PK.look] = 0.85; face(p, 'neutral'); if (rd > 0.3) face(p, 'focus', rd * 0.7); face(p, 'effort', on * (0.25 * run + 0.55 * sprint) * lerp(1.25, 0.8, m.stamina)); if (m.stamina < 0.25) { p[PK.jaw] += 0.2 + 0.12 * Math.sin(t * 9); p[PK.browAng] -= 0.6; }
 }
 /** Down in front of the man with the ball: hips low, back straight, hands out to feel for him. */
 export function jockey(m: Motion, w: number) {
-  const { p } = m, t = m.time * 3.1 + m.seed * 4; m.gait.width = lerp(m.gait.width, 0.27, w);
-  add(p, { hipY: -0.085 * w, hipRX: 0.2 * w, spRX: 0.05 * w, hdRX: -0.24 * w, hipZ: -0.05 * w }); for (const [s, g] of [['L', 1], ['R', -1]] as const) set(p, { [`armF${s}`]: 0.42 + 0.08 * Math.sin(t + g), [`armA${s}`]: 0.78 + 0.07 * Math.sin(t * 0.7 - g), [`armT${s}`]: 0.55, [`armE${s}`]: 0.72, [`armW${s}`]: 0.9, [`armH${s}`]: -0.3, [`grip${s}`]: 0.08 } as never, 0.85 * w); face(p, 'focus', w);
+  const { p } = m, t = m.time * 3.1 + m.seed * 4, side = clamp(m.feet.lat * 1.4 + (m.seed > 0.5 ? 0.55 : -0.55), -1, 1), o = 0.34 * side * w; m.gait.width = lerp(m.gait.width, 0.26, w); m.gait.stagger = lerp(m.gait.stagger, -0.07 * side, w);
+  // Half side-on: hips open the way he is being taken, chest and eyes stay on the ball.
+  add(p, { hipY: -0.085 * w, hipRX: 0.2 * w, spRX: 0.08 * w, hdRX: -0.24 * w, hipZ: -0.05 * w, hipRY: o, spRY: -o * 0.3, chRY: -o * 0.35, hdRY: -o * 0.35, kneeL: 0.16 * w, kneeR: 0.16 * w }); for (const [s, g] of [['L', 1], ['R', -1]] as const) set(p, { [`armF${s}`]: 0.3 + 0.2 * g * side + 0.08 * Math.sin(t + g), [`armA${s}`]: 0.44 + 0.06 * Math.sin(t * 0.7 - g), [`armT${s}`]: 0.4, [`armE${s}`]: 1.0, [`armW${s}`]: 0.8, [`armH${s}`]: -0.3, [`grip${s}`]: 0.08 } as never, 0.85 * w); face(p, 'focus', w);
 }
 /** Kick building up while the button is held: the body coils round the kicking side. */
 export function coil(m: Motion, w: number, foot: number, big: boolean) {
@@ -104,12 +107,12 @@ export function keeperReady(m: Motion, alarm = 0, since = 0) {
   // The set step: a small hop as the ball is struck, landing wide with the weight on the toes.
   const set0 = alarm * hump(0, 4, 9, since) * 0.05, sit = alarm * ss(4, 9, since);
   add(p, { hipY: -0.07 - 0.085 * alert - 0.05 * sit + pat, rootY: set0, hipRX: 0.14 + 0.16 * alert, spRX: 0.08 + 0.06 * alert, hdRX: -0.24 - 0.12 * alert, hipX: 0.03 * Math.sin(t * 0.5) * near * (1 - alarm) });
-  for (const [s, g] of [['L', 1], ['R', -1]] as const) set(p, { [`armF${s}`]: lerp(0.3, 0.62, alert), [`armA${s}`]: lerp(0.42, 0.58, alert) + 0.06 * Math.sin(t * 0.5 + g), [`armT${s}`]: 0.6, [`armE${s}`]: lerp(0.85, 1.12, alert), [`armW${s}`]: 1.25, [`armH${s}`]: -0.4, [`grip${s}`]: 0.02 } as never);
-  m.gait.width = lerp(0.17, 0.3, alert); m.gait.stagger = 0; face(p, 'haughty', 0.8);
+  for (const [s, g] of [['L', 1], ['R', -1]] as const) set(p, { [`armF${s}`]: lerp(0.3, 0.55, alert), [`armA${s}`]: lerp(0.3, 0.42, alert) + 0.06 * Math.sin(t * 0.5 + g), [`armT${s}`]: 0.6, [`armE${s}`]: lerp(0.85, 1.12, alert), [`armW${s}`]: 1.25, [`armH${s}`]: -0.4, [`grip${s}`]: 0.02 } as never);
+  m.gait.width = lerp(0.17, 0.28, alert); m.gait.stagger = 0; p[PK.kneeL] = p[PK.kneeR] = 0.2 + 0.2 * alert; face(p, 'haughty', 0.8);
 }
 /** Butler at rest: heels together, one hand behind the back, chin up. */
 export function butler(m: Motion) {
   const { p } = m, t = m.time, look = Math.sin(t * 0.31 + 1); carry(m); set(p, { hipY: -0.002 + 0.002 * Math.sin(t * 1.6), hipRX: 0, spRX: -0.06, chRX: -0.1 - 0.012 * Math.sin(t * 1.6), hdRX: -0.09, hdRZ: 0.03 * look, hipX: 0.012 * look, hipRZ: -0.02 * look, spRZ: 0, armFL: -0.42, armAL: 0.16, armTL: -0.9, armEL: 1.2, gripL: 0.4, armFR: 0.03, armAR: 0.12, armER: 0.22, gripR: 0.25 }); hand(p, 'L', -0.02, 1.02, -m.trunk[1] - 0.075);
-  m.gait.width = 0.105; m.gait.stagger = 0; m.gait.yawL = m.gait.yawR = 0.4; face(p, 'haughty');
+  m.gait.width = 0.105; m.gait.stagger = 0; p[PK.kneeL] = p[PK.kneeR] = 0.08; m.gait.yawL = m.gait.yawR = 0.4; face(p, 'haughty');
 }
 export { TAU }; export type { FootPose };
