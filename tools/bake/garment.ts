@@ -113,7 +113,7 @@ export function legs(c: LegCut, s: LegSim = {}): Legwear {
   let made: Sheet | null = null;
   const sheet = () => {
     if (made) return made; let m = skin(f, [-0.28, c.end - 0.05, -0.24], [0.28, c.waist + 0.04, 0.24], s.cell ?? 0.0115); m = cut(m, (x, y) => y - c.waist); m = cut(m, (x, y) => c.end - y);
-    m = drape(m, { body: field(), gap: (_x, y) => max(s.gap ?? 0.004, c.end < 0.4 && c.off > 0.005 ? 0.009 * sstep(0.49, 0.46, y) : 0), bend: s.bend, steps: s.steps, split: true, keep: s.keep, ease: (x, y, z) => ({ t: [0, 1, 0], along: s.along?.(x, y, z) ?? 1.0, round: s.round ?? 1.0 }), pin: (x, y, z) => max(sstep(c.waist - 0.06, c.waist - 0.03, y), s.hold?.(x, y, z) ?? 0) });
+    m = drape(m, { body: field(), gap: (_x, y) => max(s.gap ?? 0.004, c.end < 0.4 && c.off > 0.005 ? 0.009 * sstep(0.49, 0.46, y) : 0), bend: s.bend, steps: s.steps, split: 0.8, keep: s.keep, ease: (x, y, z) => ({ t: [0, 1, 0], along: s.along?.(x, y, z) ?? 1.0, round: s.round ?? 1.0 }), pin: (x, y, z) => max(sstep(c.waist - 0.06, c.waist - 0.03, y), s.hold?.(x, y, z) ?? 0) });
     m = smooth(subdivide(smooth(m, s.polish ?? 2)), 1); if (s.relief) m = puff(m, s.relief); return made = m;
   };
   return { f, sheet, bones, e, c, cover: (x, y, z) => max(f(x, y, z) - 0.004, c.end + (c.end > 0.5 ? 0.06 : 0.03) - y, y - c.waist + 0.012) };
@@ -127,7 +127,7 @@ export const panel = (g: { sheet: () => Sheet; bones: MeshPiece['bones'] }, b: P
   solid: () => { let m = g.sheet(); for (const k of b.keep ?? []) m = cut(m, (x, y, z) => -k(x, y, z)); for (const l of [...(b.lines ?? []), ...(b.seam ? [b.seam] : [])]) m = cut(m, l, 'both'); m = tagBy({ ...m, tag: m.tag.slice() }, typeof b.mat === 'number' ? () => b.mat as number : b.mat); if (b.raise) m = puff(m, b.raise); return lined(m, { th: b.th ?? 0.0024, inner: b.inner ?? MAT.inner, inside: b.inside, lift: b.tuck ? (x, y, z) => -0.0016 * sstep(0.009, 0.002, b.tuck!(x, y, z)) : undefined }); },
   tris: b.tris, lod: b.lod, bones: g.bones, tint: b.tint ?? (b.seam ? (x, y, z) => [min(1, abs(b.seam!(x, y, z)) / 0.031), 0] : undefined),
 });
-export const edging = (g: { sheet: () => Sheet; bones: MeshPiece['bones'] }, e: Fn, b: Band & { tris: number; lod?: [number, number]; pick?: Fn }): MeshPiece => ({ solid: () => band(b.pick ? cut(g.sheet(), (x, y, z) => -b.pick!(x, y, z)) : g.sheet(), e, b), tris: b.tris, lod: b.lod ?? [0.4, 0.16], bones: g.bones });
+export const edging = (g: { sheet: () => Sheet; bones: MeshPiece['bones'] }, e: Fn, b: Band & { tris: number; lod?: [number, number]; pick?: Fn }): MeshPiece => ({ solid: () => band(b.pick ? cut(g.sheet(), (x, y, z) => -b.pick!(x, y, z)) : g.sheet(), e, b), tris: b.tris, err: Math.min(0.006, b.th * 0.35), lod: b.lod ?? [0.4, 0.16], bones: g.bones });
 export const mirrored = (f: Fn): Fn => (x, y, z) => f(abs(x), y, z);
 export const solids = (solid: () => Solid, tris: number, bones: MeshPiece['bones'], o: Partial<MeshPiece> = {}): MeshPiece => ({ solid, tris, bones, ...o });
 void merge; void mirrorSheet; void MAT; void smax;

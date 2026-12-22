@@ -4,11 +4,11 @@ import { B } from './rig.ts';
 import type { Skeleton } from './solve.ts';
 
 interface Def { bone: string; tip: [number, number, number]; k: number; damp: number; g: number; max: number; part: RegExp }
-const HAIR = /^hair-(locs|boxbraids|longbraids|mullet|ponytail|pigtails|bob|long|waves|undercut)$/;
+const HAIR = /^hair-(boxbraids|longbraids|mullet|ponytail|pigtails|bob|long|waves)$/;
 const DEFS: Def[] = [
   { bone: 'hairB1', tip: [0, -0.14, -0.02], k: 190, damp: 11, g: 5, max: 0.6, part: HAIR }, { bone: 'hairB2', tip: [0, -0.14, -0.01], k: 110, damp: 9, g: 6, max: 0.6, part: HAIR }, { bone: 'hairB3', tip: [0, -0.12, 0], k: 90, damp: 8, g: 6, max: 0.6, part: HAIR },
   { bone: 'hairL', tip: [0.02, -0.17, 0], k: 130, damp: 9, g: 5, max: 0.5, part: HAIR }, { bone: 'hairR', tip: [-0.02, -0.17, 0], k: 130, damp: 9, g: 5, max: 0.5, part: HAIR },
-  { bone: 'hairT', tip: [0, 0.12, 0], k: 420, damp: 13, g: 0, max: 0.28, part: /^hair-(mohawk|topknot|hightop)|^hat-pompom/ },
+  { bone: 'hairT', tip: [0, 0.12, 0], k: 420, damp: 13, g: 0, max: 0.28, part: /^hair-(locs|topknot)|^hat-pompom/ },
   { bone: 'strL', tip: [0, -0.14, 0.01], k: 45, damp: 5, g: 9, max: 0.9, part: /hoodie$|^neck-scarf/ }, { bone: 'strR', tip: [0, -0.14, 0.01], k: 45, damp: 5.4, g: 9, max: 0.9, part: /hoodie$/ },
   { bone: 'pend', tip: [0, -0.06, 0.03], k: 60, damp: 5, g: 9, max: 0.7, part: /^neck-(chain|cord|whistle)/ },
   { bone: 'tailL', tip: [0, -0.4, -0.02], k: 40, damp: 5, g: 9, max: 0.9, part: /^dave$/ }, { bone: 'tailR', tip: [0, -0.4, -0.02], k: 40, damp: 5.5, g: 9, max: 0.9, part: /^dave$/ },

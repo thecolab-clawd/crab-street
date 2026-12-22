@@ -1,0 +1,49 @@
+// Shader pieces for hair: fur shells, ribbons and braids. What each vertex carries is written at the top of tools/bake/groom.ts.
+/** Two bytes back to a direction. */
+export const VERT_DIR = /* glsl */`
+vec3 strandDir(float v) { float hi = floor(v / 256.), lo = v - hi * 256.; vec2 e = (vec2(lo, hi) - 128.) / 127.; vec3 d = vec3(e, 1. - abs(e.x) - abs(e.y)); if (d.z < 0.) d.xy = (1. - abs(d.yx)) * vec2(d.x < 0. ? -1. : 1., d.y < 0. ? -1. : 1.); return normalize(d); }
+`;
+export const HAIR_GLOBALS = 'float gStrandS = .5, gCoil = 0.; ';
+export const HAIR_PARS = /* glsl */`
+float h31(vec3 p) { p = fract(p * vec3(.1031, .1130, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+vec3 h33(vec3 p) { return vec3(h31(p), h31(p + 17.1), h31(p + 41.7)); }
+/** Thinning that settles into a steady grain when hairs get smaller than a pixel. */
+float grain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); }
+`;
+/** Shells. Each is a slice through the hair at height t: keep the pixels that fall inside a strand. */
+export const FUR = /* glsl */`
+  gHair = 1.; float t = vPaint.y * .973, den = vPaint.x * 1.02, cu = vPaint.z; vec3 N0 = normalize(vBN), q = vBind; float px = length(fwidth(vBind));
+  float cell = cu < .2 ? .00095 : cu < .5 ? .0014 : cu < .8 ? .0034 : .0026, tone = 1.; cell *= exp2(clamp(ceil(log2(px * 1.05 / cell)), 0., 5.)); // never finer than the pixels: coarser strands from further off, not noise
+  if (cu > .2) { // strands gather into clumps, and curls wind round their own centre on the way up
+    float cs = cu < .5 ? .0075 : cu < .8 ? .0105 : .006; vec3 c = floor(q / cs), o = (c + .5 + (h33(c) - .5) * .7) * cs - q; o -= N0 * dot(o, N0); tone = .8 + .4 * h31(c + 3.); float gather = cu < .5 ? .5 * t : .34 * t; q += o * gather;
+    if (cu > .5) { vec3 a1 = normalize(cross(N0, vec3(.3, .2, 1.))), a2 = cross(N0, a1); float ph = h31(c) * 6.28 + t * (cu < .8 ? 7.5 : 12.); q += (a1 * cos(ph) + a2 * sin(ph)) * cell * (cu < .8 ? .85 : .6) * smoothstep(0., .25, t); }
+  }
+  vec3 ce = floor(q / cell), o = fract(q / cell) - .5 - (h33(ce) - .5) * .55; o -= N0 * dot(o, N0); float id = h31(ce + 7.), reach = mix(.62, 1., id), rad = mix(cu > .5 ? .56 : .5, .2, t / reach), far = smoothstep(.95, 1.5, px / cell);
+  float solid = smoothstep(rad + .1, rad - .1, length(o)) * step(t, reach) * step(h31(ce + 23.), den), avg = den * (1. - .72 * t * t) * mix(1., .9, t);
+  if (mix(solid, avg, far) < mix(.5, .02 + .96 * grain(), far)) discard;
+  float s = mix(id, .5, far * .8); alb = mix(alb, uTip, smoothstep(.45, .85, t + (s - .5) * .2) * step(.2, cu) * step(vMat, ${46.5}) * step(45.5, vMat)); alb *= (.6 + .8 * s) * mix(.68, 1.3, smoothstep(0., .9, t)) * mix(1., tone, .7); gStrandS = s; rgh = .7; gSpec = mix(.15, .6, t); ao = mix(ao, 1., .3);
+`;
+/** Ribbons: strands drawn along the strip, thinning at its edges and tip. */
+export const HAIR = /* glsl */`
+  gHair = 1.; float t = vPaint.y, id = vBind.z * 37., x = vBind.x, al = vBind.y, w = fwidth(x) * 14. + 1e-4, busy = 1. - smoothstep(.35, 1.3, w);
+  float s0 = vn2(vec2(x * 15. + id * 9., al * 14. + id)), s1 = vn2(vec2(x * 42. + id * 5., al * 22. + id * 3.)), s = mix(.5, s0 * .5 + s1 * .5, max(busy, .25)), ed = smoothstep(0., .22, x) * smoothstep(1., .78, x);
+  float cov = ed * smoothstep(1.05, .5, t + (s0 - .5) * .45) * 1.35 + (s - .5) * .9 * (1. - ed * .5); if (cov < mix(.38, .15 + .5 * grain(), 1. - busy * .6)) discard;
+  s = clamp((s - .5) * 1.5 + .5, 0., 1.); alb = mix(alb, uTip, smoothstep(.4, .85, t + (s - .5) * .25)); alb *= (.62 + .7 * s) * mix(.62, 1.12, vPaint.z) * mix(.8, 1.05, smoothstep(0., .4, t)); gStrandS = s; rgh = .72; gSpec = .32;
+`;
+/** Braids (0), two-strand twists (.5) and locs (1): the weave is a height field round the tube. */
+export const COIL = /* glsl */`
+  float k = vPaint.x, a = vBind.x * 6.2832, al = vBind.y, id = vBind.z, h = 0., px = fwidth(al);
+  if (k < .25) { float p = al * 105. + id * 5., u = abs(sin(a)) , v = fract(p + u * .55), v2 = fract(p + .5 + u * .55); h = max(sin(3.1416 * v) * step(0., cos(a)), sin(3.1416 * v2) * step(cos(a), 0.)); h = pow(h, .6) * (.8 + .2 * u); }
+  else if (k < .75) { float p = al * 420. + a * 1. + id * 6.; h = pow(abs(sin(p * .5)), .7); } else { h = .45 + .35 * vn2(vec2(a * 2., al * 210. + id * 50.)) + .3 * vn2(vec2(a * 5., al * 640. + id * 9.)); }
+  float near2 = 1. - smoothstep(.0012, .005, px), fine = vn2(vec2(a * 9. + h * 3., al * (k > .75 ? 900. : 1900.))); h = mix(.62, h, near2);
+#ifdef DETAIL_BUMP
+  vec3 bx = dFdx(-vViewPosition), by = dFdy(-vViewPosition), r1 = cross(by, normal), r2 = cross(normal, bx); float dt = dot(bx, r1); normal = normalize(abs(dt) * normal - sign(dt) * .0016 * near2 * (dFdx(h) * r1 + dFdy(h) * r2));
+#endif
+  gHair = 1.; gStrandS = fine; alb = mix(alb, uTip, smoothstep(.5, .9, vPaint.y)); alb *= mix(.3, 1.15, h) * (.8 + .4 * fine) * (.75 + .5 * vPaint.z); rgh = .85; gSpec = .3; gCoil = .5; ao *= mix(.6, 1., h);
+`;
+/** Two shifted highlights along the strand: a tight pale one and a broad one in the hair's own colour. */
+export const HAIR_LIGHT = /* glsl */`
+  if ( gHair > .5 ) { vec3 hv = normalize( directLight.direction + geometryViewDir ), sn = normalize( vNormal ), T1 = normalize( gStrand + sn * ( .1 + .3 * ( gStrandS - .5 ) ) ), T2 = normalize( gStrand + sn * ( -.16 + .5 * ( gStrandS - .5 ) ) );
+    float a1 = dot( T1, hv ), a2 = dot( T2, hv ), lit = smoothstep( -.15, .5, dot( sn, directLight.direction ) ) * gSpec * 3.; vec3 dc = material.diffuseColor;
+    reflectedLight.directSpecular += directLight.color * lit * ( pow( max( 0., 1. - a1 * a1 ), 60. ) * ( .02 + .12 * dc ) + pow( max( 0., 1. - a2 * a2 ), 9. ) * ( dc * .55 + .004 ) ); }
+`;

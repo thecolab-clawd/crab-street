@@ -35,8 +35,8 @@ export class Actor {
     this.m = { p: this.pose, feet: this.feet, dt: 0, time: 0, seed: 0, vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 0.13, bz: 3, bd: 3, has: false, airborne: 0, ahead: () => [0, 0.13, 3], hold: 0, ready: 0, guard: 0, coil: 0, face: 0, gait: { vx: 0, vz: 0, width: 0.135, stagger: 0.02, lx: 0, lz: 0, toes: 0, lift: 1, cadence: 1, wide: 0 }, look: null, stamina: 1, dave: false, crab: false, live: false, S: null!, shoe: null!, R: 0.13, h: 1, trunk: TRUNK.athletic, hipH: 0.905, hipW: 0.092, leg: 0.8, mate: null, prop: null, tea: -1, crisp: 1 };
   }
   fit(look: Appearance, kit: Kit | null, built: Built, seed: number) {
-    const m = this.m, j = built.warp.joints, y = (n: string) => j[B[n] * 3 + 1]; this.seed = m.seed = seed; m.dave = look.species === 'dave'; m.crab = look.species === 'crab'; m.S = styleOf(look, seed); m.h = look.height; m.R = 0.13 / look.height; m.shoe = measure(built.lods[0], j); this.rig.sole = m.shoe.sole; m.trunk = TRUNK[look.body] ?? TRUNK.athletic; this.rig.trunk = m.crab ? null : m.trunk;
-    m.hipH = y('thighL'); m.hipW = j[B.thighL * 3]; m.leg = this.rig.legLength; this.feet.leg = m.leg; this.headY = y('head') + 0.115; this.team = kit ? kit.primary + kit.secondary : ''; this.idle();
+    const m = this.m, j = built.joints, y = (n: string) => j[B[n] * 3 + 1]; this.seed = m.seed = seed; m.dave = look.species === 'dave'; m.crab = look.species === 'crab'; m.S = styleOf(look, seed); m.h = look.height; m.R = 0.13 / look.height; m.shoe = measure(built.lods[0], built.inverses); this.rig.sole = m.shoe.sole; m.trunk = built.person?.girth ?? TRUNK[look.body] ?? TRUNK.athletic; this.rig.trunk = m.crab ? null : m.trunk;
+    m.hipH = y('thighL'); m.hipW = j[B.thighL * 3]; m.leg = this.rig.legLength; this.feet.leg = m.leg; this.headY = y('eyeL'); this.team = kit ? kit.primary + kit.secondary : ''; this.idle();
   }
   private idle() { restPose(this.pose); this.feet.begin(0, 0, 0, this.m.h, 0); this.feet.gait(this.m.gait); this.feet.write(this.pose); }
   dispose() { cast.delete(this); }

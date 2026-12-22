@@ -16,17 +16,17 @@ export const CLOTH_COLORS = ['#f3efe4', '#1d1f24', '#53565c', '#9c9a92', '#e2472
 export const COSMETICS: CosmeticItem[] = [
   ...slot('hair', [
     ['shaved', 'Shaved', 0, 0, 'Aerodynamic. Cold.'], ['buzz', 'Buzz Cut', 0, 0, 'Number two all over, done in the garage.'],
-    ['crop', 'Textured Crop', 0, 0, 'Every second bloke at the bus stop.'], ['fade', 'Fade', 0, 0, 'Fresh on Friday, gone by Tuesday.'],
+    ['crop', 'Textured Crop', 0, 0, 'Every second bloke at the bus stop.'], ['fade', 'Skin Fade', 0, 0, 'Fresh on Friday, gone by Tuesday.'],
     ['skinline', 'Skin Fade and Line', 250, 1, 'One line. Ruler not included.'], ['sidepart', 'Side Part', 0, 0, 'Has a mortgage.'],
-    ['quiff', 'Quiff', 200, 1, 'Structural. Consented by council.'], ['spikes', 'Spikes', 200, 1, 'Frosted, if you are brave.'],
-    ['curls', 'Curls', 0, 0, 'They do what they like.'], ['afro', 'Afro', 250, 1, 'Counts as headgear in some weather.'],
-    ['hightop', 'High-top', 350, 1, 'Adds eleven centimetres on paper.'], ['locs', 'Locs', 300, 1, 'Years of work. Do not touch them.'],
-    ['cornrows', 'Cornrows', 300, 1, 'Four hours at Aunty\'s kitchen table.'], ['boxbraids', 'Box Braids', 350, 1, 'Swing on a turn like nothing else.'],
+    ['quiff', 'Quiff', 200, 1, 'Structural. Consented by council.'], ['spikes', 'Short and Spiky', 200, 1, 'Bleached tips, if you are brave.'],
+    ['curls', 'Taper and Curls', 0, 0, 'They do what they like.'], ['afro', 'Afro', 250, 1, 'Counts as headgear in some weather.'],
+    ['hightop', 'High-top', 350, 1, 'Adds eleven centimetres on paper.'], ['locs', 'Locs, Tied Up', 300, 1, 'Years of work. Do not touch them.'],
+    ['cornrows', 'Cornrows', 300, 1, 'Four hours at Aunty\'s kitchen table.'], ['boxbraids', 'Box Braids, Tied Back', 350, 1, 'Swing on a turn like nothing else.'],
     ['longbraids', 'Long Braids', 300, 1, 'Two, to the waist, tied tight.'], ['mullet', 'Mullet', 400, 2, 'Business up front. Ute out the back.'],
     ['bun', 'Low Bun', 0, 0, 'Practical since forever.'], ['topknot', 'Top-knot', 200, 1, 'Undercut below, ideas above.'],
-    ['ponytail', 'Ponytail', 0, 0, 'High, tight, fast.'], ['pigtails', 'Pigtails', 200, 1, 'Underestimate them. Go on.'],
-    ['bob', 'Bob', 0, 0, 'Sharper than the tackle.'], ['undercut', 'Undercut', 200, 1, 'All of it, on one side.'],
-    ['mohawk', 'Mohawk', 500, 2, 'Will not fit in the car.'], ['long', 'Long and Straight', 0, 0, 'Takes a while to dry.'],
+    ['ponytail', 'High Ponytail', 0, 0, 'High, tight, fast.'], ['pigtails', 'Pigtails', 200, 1, 'Underestimate them. Go on.'],
+    ['bob', 'Bob', 0, 0, 'Sharper than the tackle.'], ['undercut', 'Slicked Undercut', 200, 1, 'Combed on Friday. Still combed.'], ['middlepart', 'Middle Part', 0, 0, 'Curtains. Open.'], ['twists', 'Short Twists', 250, 1, 'Every one done by hand.'],
+    ['mohawk', 'Mohawk Fade', 500, 2, 'Will not fit in the car.'], ['long', 'Long and Straight', 0, 0, 'Takes a while to dry.'],
     ['waves', 'Long Waves', 250, 1, 'Salt water, no product.'],
   ], HAIR_COLORS),
   ...slot('beard', [
@@ -65,13 +65,13 @@ export const COSMETICS: CosmeticItem[] = [
     ['hooped', 'Hooped Socks', 200, 1, 'Two hoops faster.'], ['slouch', 'Slouch Socks', 150, 0, 'Given up, stylishly.'],
   ], CLOTH_COLORS),
   ...slot('shoes', [
-    ['runner', 'Runners', 0, 0, 'Done some kilometres.'], ['futsal', 'Flat Soles', 0, 0, 'Gum sole, clean touch.'], ['hitop', 'Hi-tops', 300, 1, 'Ankles by appointment only.'],
+    ['boot', 'Turf Boots', 0, 0, 'Moulded studs. No promises.'], ['runner', 'Runners', 0, 0, 'Done some kilometres.'], ['futsal', 'Flat Soles', 0, 0, 'Gum sole, clean touch.'], ['hitop', 'Hi-tops', 300, 1, 'Ankles by appointment only.'],
     ['chunky', 'Chunky Dads', 350, 1, 'Four soles in one.'], ['slipon', 'Slip-ons', 150, 0, 'No laces, no worries.'], ['workboot', 'Work Boots', 350, 1, 'Steel cap. Shins beware.'],
     ['jandal', 'Jandals', 200, 1, 'Formal ones.'], ['gumboot', 'Gumboots', 600, 2, 'Paddock not included.'], ['moon', 'Moon Runners', 900, 3, 'Air in the sole, ideas in the head.'], ['barefoot', 'Bare Feet', 0, 0, 'Supermarket approved.'],
   ], CLOTH_COLORS),
   ...slot('wrist', [
     ['none', 'Nothing', 0, 0], ['band', 'Sweatband', 50, 0], ['bands', 'Two Sweatbands', 100, 0, 'Symmetry.'], ['watch', 'Digital Watch', 200, 1, 'Beeps on the hour, every hour.'],
-    ['tape', 'Wrist Tape', 100, 0, 'Nothing is injured.'], ['beads', 'Beads', 100, 0, 'From the market.'],
+    ['tape', 'Wrist Tape', 100, 0, 'Nothing is injured.'], ['beads', 'Beads', 100, 0, 'From the market.'], ['gloves', 'Keeper Gloves', 400, 1, 'Nobody will pass to you. Good.'],
   ], CLOTH_COLORS),
   ...slot('neck', [
     ['none', 'Nothing', 0, 0], ['chain', 'Chain', 400, 2, 'Real, according to Tony.'], ['cord', 'Cord and Bead', 100, 0], ['scarf', 'Wool Scarf', 300, 1, 'A Dave original.'], ['whistle', 'Whistle', 200, 1, 'Has never been the referee.'],
@@ -100,7 +100,8 @@ export const cosmetic = (s: CosmeticSlot, id: string) => bySlot.get(s)?.get(id);
 export const cosmeticsFor = (s: CosmeticSlot) => [...(bySlot.get(s)?.values() ?? [])];
 
 export const BODIES: Appearance['body'][] = ['slim', 'athletic', 'stocky', 'tall', 'curvy'];
-export const HEAD_SHAPES = ['Oval', 'Square', 'Round', 'Long', 'Heart', 'Heavy Jaw', 'Diamond', 'Weathered'];
+/** Face shapes, in the order of FACES_LIB in tools/bake/builds.ts. The first eight keep the numbers old saves use. */
+export const HEAD_SHAPES = ['Oval', 'Square', 'Round', 'Long', 'Heart', 'Heavy Jaw', 'Diamond', 'Weathered', 'Lean', 'Broad', 'Chiselled', 'Soft', 'High Cheek', 'Sharp', 'Rugged', 'Narrow'];
 export const PATTERNS: Kit['pattern'][] = ['plain', 'hoops', 'stripes', 'sash', 'halves', 'checks', 'fade', 'splat'];
 const MOODS: NonNullable<Appearance['mood']>[] = ['easy', 'cocky', 'sleepy', 'focused', 'delighted', 'warm', 'gruff', 'wry', 'fierce', 'weary'];
 const SPECIES: Appearance['species'][] = ['human', 'crab', 'dave'];
@@ -109,8 +110,8 @@ export function defaultLook(): Appearance {
   return {
     species: 'human', body: 'athletic', height: 1, skin: '#cf9468', head: 0, eyes: 'almond', eyeColor: '#4a2c17', brows: 'natural', nose: 'straight', mouth: 'neutral',
     hair: 'crop', hairColor: '#2c1d14', hairTip: '#2c1d14', beard: 'none', hat: 'none', glasses: 'none', mask: 'none',
-    top: 'jersey', topColor: '#e2472e', topColor2: '#f3efe4', topPattern: 'plain', bottom: 'shorts', bottomColor: '#1d1f24', socks: 'crew', sockColor: '#f3efe4',
-    shoes: 'runner', shoeColor: '#f3efe4', shoeColor2: '#e2472e', wrist: 'none', neck: 'none', tattoo: 'none', useKit: true, number: 10,
+    top: 'jersey', topColor: '#e2472e', topColor2: '#f3efe4', topPattern: 'plain', bottom: 'shorts', bottomColor: '#1d1f24', socks: 'knee', sockColor: '#f3efe4',
+    shoes: 'boot', shoeColor: '#f3efe4', shoeColor2: '#e2472e', wrist: 'none', neck: 'none', tattoo: 'none', useKit: true, number: 10,
   };
 }
 
@@ -124,7 +125,7 @@ export function validateLook(x: unknown): Appearance {
   if (!x || typeof x !== 'object') return out;
   // Own properties only, read once each, so neither prototypes nor getters can surprise us.
   const src: Record<string, unknown> = {};
-  try { for (const k of [...Object.keys(out), 'mood', 'age', 'freckles']) if (Object.prototype.hasOwnProperty.call(x, k)) src[k] = (x as Record<string, unknown>)[k]; } catch { return out; }
+  try { for (const k of [...Object.keys(out), 'sex', 'mood', 'age', 'freckles']) if (Object.prototype.hasOwnProperty.call(x, k)) src[k] = (x as Record<string, unknown>)[k]; } catch { return out; }
   const pick = <T>(v: unknown, list: readonly T[], d: T) => (list.includes(v as T) ? (v as T) : d);
   const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
   out.species = pick(src.species, SPECIES, out.species);
@@ -136,6 +137,7 @@ export function validateLook(x: unknown): Appearance {
   // Optional face details: only present when given and sane.
   if (MOODS.includes(src.mood as NonNullable<Appearance['mood']>)) out.mood = src.mood as Appearance['mood'];
   for (const k of ['age', 'freckles'] as const) if (typeof src[k] === 'number') { const v = Math.round(num(src[k], 0, 1, 0) * 100) / 100; if (v > 0) out[k] = v; }
+  if (src.sex === 'm' || src.sex === 'f') out.sex = src.sex;
   if (typeof src.useKit === 'boolean') out.useKit = src.useKit;
   for (const k of ID_KEYS) { const v = src[k]; if (typeof v === 'string' && bySlot.get(k)!.has(v)) o[k] = v; }
   for (const k of COLOR_KEYS) { const v = src[k]; if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) o[k] = v.toLowerCase(); }
@@ -152,13 +154,13 @@ export function randomLook(rng: () => number): Appearance {
     for (let i = 0; i < items.length; i++) if ((r -= w[i]) <= 0 && w[i]) return items[i].id;
     return items[0].id;
   };
-  const skinI = Math.floor(rng() * SKIN_TONES.length), natural = HAIR_COLORS.slice(0, skinI > 5 ? 3 : 9);
+  const sex = rng() < 0.5 ? 'f' as const : 'm' as const, skinI = Math.floor(rng() * SKIN_TONES.length), natural = HAIR_COLORS.slice(0, skinI > 5 ? 3 : 9);
   const hairColor = rng() < 0.12 ? any(HAIR_COLORS.slice(9)) : any(natural), top = any(CLOTH_COLORS), accent = any(CLOTH_COLORS);
   return validateLook({
-    ...defaultLook(), body: any(BODIES), height: 0.92 + rng() * 0.16, skin: SKIN_TONES[skinI], head: Math.floor(rng() * HEAD_SHAPES.length),
+    ...defaultLook(), sex, body: any(BODIES), height: 0.95 + rng() * 0.09, skin: SKIN_TONES[skinI], head: Math.floor(rng() * HEAD_SHAPES.length),
     eyes: id('eyes'), eyeColor: any(skinI > 4 ? EYE_COLORS.slice(0, 3) : EYE_COLORS), brows: id('brows'), nose: id('nose'), mouth: id('mouth'),
-    hair: id('hair'), hairColor, hairTip: rng() < 0.15 ? any(HAIR_COLORS) : hairColor, beard: id('beard', 0.72), hat: id('hat', 0.7), glasses: id('glasses', 0.82), mask: id('mask', 0.95), mood: any(MOODS), freckles: rng() < 0.2 && skinI < 6 ? 0.8 : 0,
-    top: id('top'), topColor: top, topColor2: accent, topPattern: any(PATTERNS), bottom: id('bottom'), bottomColor: any(CLOTH_COLORS), socks: id('socks', 0.1), sockColor: any([CLOTH_COLORS[0], CLOTH_COLORS[1], top]),
-    shoes: id('shoes'), shoeColor: any(CLOTH_COLORS), shoeColor2: accent, wrist: id('wrist', 0.6), neck: id('neck', 0.75), tattoo: id('tattoo', 0.7), number: 1 + Math.floor(rng() * 98),
+    hair: id('hair'), hairColor, hairTip: rng() < 0.15 ? any(HAIR_COLORS) : hairColor, beard: sex === 'f' ? 'none' : id('beard', 0.55), hat: id('hat', 0.85), glasses: id('glasses', 0.92), mask: id('mask', 0.95), mood: any(MOODS), freckles: rng() < 0.2 && skinI < 6 ? 0.8 : 0,
+    top: rng() < 0.75 ? 'jersey' : 'longsleeve', topColor: top, topColor2: accent, topPattern: any(PATTERNS), bottom: 'shorts', bottomColor: any(CLOTH_COLORS), socks: any(['knee', 'knee', 'hooped', 'crew']), sockColor: any([CLOTH_COLORS[0], CLOTH_COLORS[1], top]),
+    shoes: 'boot', shoeColor: any(CLOTH_COLORS), shoeColor2: accent, wrist: id('wrist', 0.6), neck: id('neck', 0.75), tattoo: id('tattoo', 0.7), number: 1 + Math.floor(rng() * 98),
   });
 }

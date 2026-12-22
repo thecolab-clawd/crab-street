@@ -24,7 +24,9 @@ export interface MeshPiece {
   tint?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number]; // paint y and z
   keep?: number;                      // weight of the edge-distance field: stitching stays parallel to hems
 }
-export interface Baked { rest: Float32Array; pos: Float32Array; nor: Float32Array; ao: Float32Array; mat: Uint8Array; paint: Uint8Array; bi: Uint8Array; bw: Uint8Array; lods: Uint32Array[] }
+export interface Baked { rest: Float32Array; pos: Float32Array; nor: Float32Array; ao: Float32Array; mat: Uint8Array; paint: Uint8Array; bi: Uint8Array; bw: Uint8Array; lods: Uint32Array[]; dir?: Uint16Array /* hair: the way each strand runs, octahedral */ }
+/** Something that builds its own vertices (hair). */
+export interface RawPiece { raw: () => Baked | Promise<Baked> }
 
 export function nets(p: Piece) {
   const { sdf, lo, cell: c } = p, N = 8, n = [0, 1, 2].map(i => Math.ceil((p.hi[i] - lo[i]) / c / N)), [nx, ny, nz] = n, half = c * N * 0.5, reach = half * 1.7321 * (p.slack ?? 1.25) + c;
@@ -105,7 +107,7 @@ export async function bakeMesh(p: MeshPiece): Promise<Baked> {
   const s = p.solid(), n = s.pos.length / 3, pos = new Float32Array(s.pos), idx = new Uint32Array(s.idx), at = new Float32Array(n * 5); if (!idx.length) throw new Error('empty mesh');
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) at[i * 5 + k] = s.nor[i * 3 + k]; at[i * 5 + 3] = Math.min(s.edge[i], 0.03) / 0.03; at[i * 5 + 4] = p.tint?.(s.rest[i * 3], s.rest[i * 3 + 1], s.rest[i * 3 + 2], at[i * 5], at[i * 5 + 1], at[i * 5 + 2])[0] ?? 0; }
   const scale = MeshoptSimplifier.getScale(pos, 3), w = 0.0065 / scale, e = (p.keep ?? 0.004) / scale, simp = (src: Uint32Array, tris: number, err: number) => MeshoptSimplifier.simplifyWithAttributes(src, pos, 3, at, 5, [w, w, w, e, e * 0.7], null, Math.min(src.length, Math.floor(tris) * 3), err / scale, ['Regularize'])[0];
-  const [f1, f2] = p.lod ?? [0.36, 0.12], l0 = simp(idx, p.tris * THRIFT, p.err ?? 0.006), l1 = simp(l0, p.tris * THRIFT * f1, (p.err ?? 0.006) * 2), l2 = simp(l1, p.tris * 0.62 * f2, 0.05);
+  const [f1, f2] = p.lod ?? [0.36, 0.12], l0 = simp(idx, p.tris * THRIFT, p.err ?? 0.006), l1 = simp(l0, p.tris * THRIFT * f1, Math.max(0.009, (p.err ?? 0.006) * 2)), l2 = simp(l1, p.tris * 0.62 * f2, 0.05);
   const [remap, count] = MeshoptEncoder.reorderMesh(l0, true, true), re = (a: Uint32Array) => a.map(v => remap[v]), ml = p.minLod ?? 2;
   const out: Baked = { rest: new Float32Array(count * 3), pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), ao: new Float32Array(count).fill(1), mat: new Uint8Array(count), paint: new Uint8Array(count * 3), bi: new Uint8Array(count * 4), bw: new Uint8Array(count * 4), lods: [l0, ml >= 1 ? re(l1) : new Uint32Array(0), ml >= 2 ? re(l2) : new Uint32Array(0)] };
   for (let i = 0; i < n; i++) {
@@ -115,8 +117,8 @@ export async function bakeMesh(p: MeshPiece): Promise<Baked> {
   return out;
 }
 export function join(a: Baked[]): Baked {
-  const n = a.reduce((s, b) => s + b.ao.length, 0), o: Baked = { rest: new Float32Array(n * 3), pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Uint8Array(n), paint: new Uint8Array(n * 3), bi: new Uint8Array(n * 4), bw: new Uint8Array(n * 4), lods: [] };
+  const n = a.reduce((s, b) => s + b.ao.length, 0), o: Baked = { rest: new Float32Array(n * 3), pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Uint8Array(n), paint: new Uint8Array(n * 3), bi: new Uint8Array(n * 4), bw: new Uint8Array(n * 4), lods: [], ...(a.some(b => b.dir) ? { dir: new Uint16Array(n) } : {}) };
   let v = 0; const L: number[][] = [[], [], []];
-  for (const b of a) { o.pos.set(b.pos, v * 3); o.rest.set(b.rest, v * 3); o.nor.set(b.nor, v * 3); o.ao.set(b.ao, v); o.mat.set(b.mat, v); o.paint.set(b.paint, v * 3); o.bi.set(b.bi, v * 4); o.bw.set(b.bw, v * 4); b.lods.forEach((l, i) => { for (const q of l) L[i].push(q + v); }); v += b.ao.length; }
+  for (const b of a) { o.pos.set(b.pos, v * 3); o.rest.set(b.rest, v * 3); o.nor.set(b.nor, v * 3); o.ao.set(b.ao, v); o.mat.set(b.mat, v); o.paint.set(b.paint, v * 3); o.bi.set(b.bi, v * 4); o.bw.set(b.bw, v * 4); if (b.dir) o.dir!.set(b.dir, v); b.lods.forEach((l, i) => { for (const q of l) L[i].push(q + v); }); v += b.ao.length; }
   o.lods = L.map(l => new Uint32Array(l)); return o;
 }

@@ -169,6 +169,7 @@ export interface Appearance {
   shoes: string; shoeColor: string; shoeColor2: string;
   wrist: string; neck: string; tattoo: string;
   useKit: boolean; number: number;
+  sex?: 'm' | 'f';            // whose build and face; without it, 'curvy' is a woman and the rest are men
   mood?: Mood; age?: number; freckles?: number; // face at rest, 0..1 years, 0..1 freckles; all optional
 }
 export type Mood = 'easy' | 'cocky' | 'sleepy' | 'focused' | 'delighted' | 'warm' | 'gruff' | 'wry' | 'fierce' | 'weary';

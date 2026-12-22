@@ -1,12 +1,12 @@
 // One footballer: reads the sim, decides what to perform, and keeps every change of mind smooth.
 import * as THREE from 'three';
 import type { Appearance, BallState, CharacterView, Kit, PlayerState, Quality } from '../../shared/types.ts';
-import { build, partsFor, prop, release, type Built } from './assemble.ts';
+import { build, prop, release, type Built } from './assemble.ts';
 import { characterMaterial, Look } from './material.ts';
 import { PK, ss, type Pose } from './pose.ts';
 import { Skeleton } from './solve.ts';
-import { B, BONES } from './rig.ts';
-import { EYES } from './warp.ts';
+import { B } from './rig.ts';
+import { partsFor } from './wear.ts';
 import { Actor } from './actor.ts';
 import { poseBall } from './props.ts';
 import { poseCrab, poseFace } from './face.ts';
@@ -26,12 +26,12 @@ export class Character implements CharacterView {
     this.root.add(this.mesh); this.mesh.add(this.rig.root); this.setLook(look, kit); this.solve(null, 0);
   }
   get pose(): Pose { return this.actor.pose; } get feet() { return this.actor.feet; }
-  private solve(target: THREE.Vector3 | null, blink: number) { const l = this.look, crab = l.species === 'crab', e = crab ? EYES.round : EYES[l.eyes] ?? EYES.almond; this.rig.solve(this.pose, target, blink, e.open, e.low); if (crab) poseCrab(this.rig, this.pose, blink); else poseFace(this.rig, this.pose, l.mood ?? 'easy', e, blink, this.actor.seed > 0.5 ? 1 : -1); }
+  private solve(target: THREE.Vector3 | null, blink: number) { const l = this.look; this.rig.solve(this.pose, target); if (l.species === 'crab') poseCrab(this.rig, this.pose, blink); else poseFace(this.rig, this.pose, l.mood ?? 'easy', blink, this.actor.seed > 0.5 ? 1 : -1, this.surface.u.uFx.value, this.surface.u.uLid.value); }
   /** Freeze an expression and a blink amount on the current pose (contact sheets). */
   hold(f: Face | null, blink: number) { if (f) face(this.pose, f); this.solve(null, blink); }
   setLook(look: Appearance, kit: Kit | null) {
     this.look = look; this.surface.apply(look, kit); const old = this.built; this.built = build(look); if (old) release(old);
-    if (old !== this.built) { this.rig.fit(this.built.warp, this.built.inverses); this.setLod(this.lod); this.mesh.bind(this.rig.skeleton, new THREE.Matrix4()); this.springs.fit(partsFor(look)); }
+    if (old !== this.built) { this.rig.fit(this.built.joints, this.built.inverses); this.surface.wear(this.built.person); this.setLod(this.lod); this.mesh.bind(this.rig.skeleton, new THREE.Matrix4()); this.springs.fit(partsFor(look)); }
     this.actor.fit(look, kit, this.built, hash(look.hair + look.skin + look.top + look.number + look.body + look.head)); this.mesh.scale.setScalar(look.height);
   }
   setLod(level: 0 | 1 | 2) { this.lod = level; this.mesh.geometry = this.built.lods[level]; }
@@ -50,7 +50,7 @@ export class Character implements CharacterView {
   /** The ball he poses with, if he is posing with one. */
   private poser(time: number) {
     const o = this.actor.m.prop; if (!o) { if (this.ball) this.ball.visible = false; return; } if (!this.ball) { this.ball = new THREE.Mesh(poseBall(), this.mat); this.ball.castShadow = true; this.ball.matrixAutoUpdate = false; this.mesh.add(this.ball); }
-    const R = 0.13 / this.look.height; this.ball.visible = true; v.set(o.x, o.y, o.z); if (o.tip) { this.mesh.updateWorldMatrix(true, true); const b = this.rig.bones[B['idx2' + o.tip]], e = BONES[B['idx2' + o.tip]].pos, f = BONES[B['idx1' + o.tip]].pos; v.set(e[0] - f[0], e[1] - f[1], e[2] - f[2]).multiplyScalar(0.75).applyMatrix4(b.matrixWorld).applyMatrix4(m4.copy(this.mesh.matrixWorld).invert()); v.y += R + 0.006; }
+    const R = 0.13 / this.look.height; this.ball.visible = true; v.set(o.x, o.y, o.z); if (o.tip) { this.mesh.updateWorldMatrix(true, true); const b = this.rig.bones[B['idx2' + o.tip]]; v.copy(b.position).multiplyScalar(0.75).applyMatrix4(b.matrixWorld).applyMatrix4(m4.copy(this.mesh.matrixWorld).invert()); v.y += R + 0.006; }
     qa.setFromAxisAngle(X, o.roll ?? 0.5); if (o.spin) qa.premultiply(qb.setFromAxisAngle(Y, time * o.spin)); this.ball.matrix.compose(v, qa, w.setScalar(R)); this.ball.matrixWorldNeedsUpdate = true;
   }
   /** Shell-shaped people hold their arms out, and the spare legs paddle along. */
@@ -62,7 +62,7 @@ export class Character implements CharacterView {
     if (t < 0) { if (this.cup) for (const c of this.cup) c.visible = false; return; }
     if (!this.cup) { const g = prop(); if (!g) return; this.cup = g.map(x => { const o = new THREE.Mesh(x, this.mat); o.castShadow = true; o.matrixAutoUpdate = false; this.mesh.add(o); return o; }); }
     // Both hands are placed by the pose; the china simply stays level in them.
-    this.mesh.updateWorldMatrix(true, true); const inv = m4.copy(this.mesh.matrixWorld).invert(), b = this.rig.bones, palm = (s: 'L' | 'R', out: THREE.Vector3) => { const f = BONES[B['fin1' + s]].pos, hd = BONES[B['hand' + s]].pos, n = s === 'L' ? 1 : -1; return out.set((f[0] - hd[0]) * 1.05 - 0.02 * n, (f[1] - hd[1]) * 1.05 - 0.02, 0.012).applyMatrix4(b[B['hand' + s]].matrixWorld).applyMatrix4(inv); };
+    this.mesh.updateWorldMatrix(true, true); const inv = m4.copy(this.mesh.matrixWorld).invert(), b = this.rig.bones, palm = (s: 'L' | 'R', out: THREE.Vector3) => { const f = b[B['fin1' + s]].position, n = s === 'L' ? 1 : -1; return out.set(f.x * 1.05 - 0.02 * n, f.y * 1.05 - 0.02, 0.012).applyMatrix4(b[B['hand' + s]].matrixWorld).applyMatrix4(inv); };
     const k = sip(t), [saucer, cup] = this.cup; saucer.visible = cup.visible = true; palm('L', v); v.y += 0.034; qa.setFromAxisAngle(Y, -0.3); saucer.matrix.compose(v, qa, one); palm('R', w); w.x += 0.05; w.y -= 0.035; w.lerp(v, 1 - ss(0, 0.25, k)); qa.multiply(qb.setFromAxisAngle(X, -0.6 * ss(0.75, 1, k))); cup.matrix.compose(w, qa, one);
   }
   anchor(name: keyof typeof ANCHOR, out: THREE.Vector3) { const b = this.rig.bones[B[ANCHOR[name]]]; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }

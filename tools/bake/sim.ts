@@ -22,7 +22,7 @@ export interface Drape {
   pull?: (x: number, y: number, z: number) => [number, number, number];  // gravity where this bit of cloth will really hang
   ease?: (x: number, y: number, z: number) => { t: [number, number, number]; along: number; round: number }; // extra cloth: along the limb, and round it
   pin?: (x: number, y: number, z: number) => number;              // 0 free .. 1 fixed where it was cut
-  bend?: number; steps?: number; grip?: number; keep?: number; split?: boolean;
+  bend?: number; steps?: number; grip?: number; keep?: number; split?: number; // split: below this height each leg stays on its own side
 }
 export function drape(s: Sheet, o: Drape): Sheet {
   const n = s.p.length / 3, r = s.r, p = s.p.slice(), v = new Float64Array(n * 3), prev = new Float64Array(n * 3), G = new Float64Array(n * 3), pin = new Float64Array(n), gap = new Float64Array(n), side = new Int8Array(n);
@@ -50,7 +50,7 @@ export function drape(s: Sheet, o: Drape): Sheet {
       if (it % 3 === 0 || it === 13) for (let i = 0; i < n; i++) {
         const q = i * 3, d = o.body.g(p[q], p[q + 1], p[q + 2], nrm) - gap[i];
         if (d < 0) { p[q] -= nrm[0] * d; p[q + 1] -= nrm[1] * d; p[q + 2] -= nrm[2] * d; if (it === 13) { const mx = p[q] - prev[q], my = p[q + 1] - prev[q + 1], mz = p[q + 2] - prev[q + 2], k = mx * nrm[0] + my * nrm[1] + mz * nrm[2]; p[q] -= (mx - k * nrm[0]) * grip; p[q + 1] -= (my - k * nrm[1]) * grip; p[q + 2] -= (mz - k * nrm[2]) * grip; } }
-        if (o.split && side[i] && r[q + 1] < 0.8 && p[q] * side[i] < 0.004) p[q] = 0.004 * side[i];
+        if (o.split && side[i] && r[q + 1] < o.split && p[q] * side[i] < 0.004) p[q] = 0.004 * side[i];
       }
       for (let i = 0; i < n; i++) if (pin[i] > 0) for (let k = 0; k < 3; k++) p[i * 3 + k] += (r[i * 3 + k] - p[i * 3 + k]) * pin[i];
     }

@@ -47,7 +47,7 @@ export const clip = (p: Pose, c: Clip, t: number, side = 1, w = 1) => playClip(p
 export const touchAt = (m: Motion, i: number, s: Surface, at: readonly number[], pitch = 0, yaw = 0, roll = 0) => onBall(m.shoe, i, s, at[0], at[1], at[2], m.R, pitch, yaw, roll);
 /** Legs are only so long: sink and shift the hips until this foot can be where it must. */
 export function stretch(m: Motion, i: number, f: { x: number; y: number; z: number; pitch: number }, w: number, sink = 0.17) {
-  if (w <= 0.001) return; const { p } = m, side = i ? -1 : 1, hx = p[PK.hipX] + p[PK.rootX] + side * m.hipW, hy = m.hipH + p[PK.hipY] + p[PK.rootY], hz = p[PK.hipZ] + p[PK.rootZ], back = 0.105 * Math.cos(f.pitch), ay = f.y + 0.07 + 0.105 * Math.sin(Math.max(0, f.pitch)), dx = f.x - hx, dz = f.z - back - hz, r = Math.hypot(dx, dz) || 1e-3, L = m.leg * 0.985, dy = Math.max(0.1, hy - ay);
+  if (w <= 0.001) return; const { p } = m, side = i ? -1 : 1, hx = p[PK.hipX] + p[PK.rootX] + side * m.hipW, hy = m.hipH + p[PK.hipY] + p[PK.rootY], hz = p[PK.hipZ] + p[PK.rootZ], back = 0.128 * Math.cos(f.pitch), ay = f.y + 0.07 + 0.105 * Math.sin(Math.max(0, f.pitch)), dx = f.x - hx, dz = f.z - back - hz, r = Math.hypot(dx, dz) || 1e-3, L = m.leg * 0.985, dy = Math.max(0.1, hy - ay);
   const can = Math.sqrt(Math.max(0.01, L * L - dy * dy)), need = r - can; if (need <= 0) return; const drop = Math.min(sink, need * 0.75) * w, can2 = Math.sqrt(Math.max(0.01, L * L - (dy - drop) ** 2)), go = clamp(r - can2, 0, 0.34) * w;
   p[PK.hipY] -= drop; p[PK.hipX] += (dx / r) * go; p[PK.hipZ] += (dz / r) * go; p[PK.hipRY] -= side * 0.22 * w * clamp(need * 4) * (dz / r); p[PK.spRX] += 0.12 * w * clamp(need * 4);
 }
@@ -59,7 +59,7 @@ export function carry(m: Motion) {
   const { p, feet, S } = m, sp = m.speed, amp = ss(0.2, 1.5, sp), run = feet.run, sprint = ss(5.4, 7.2, sp) * run, fwd = feet.fwd, odd = feet.odd, on = feet.moving ? amp : 0, still = 1 - on, ball = m.hold;
   const b = feet.beat, mid = Math.PI * feet.stance, cl = clamp(feet.scissor * lerp(1.5, 1, run), -1.1, 1.1), sl = Math.cos(b - mid), bob = -Math.cos(2 * (b - mid)), late = -Math.cos(2 * (b - mid) - 0.9), t = m.time + m.seed * 7, br = Math.sin(t * 1.75), sway = Math.sin(t * 0.63 + m.seed * 5), rd = m.ready;
   // Walking, the body is highest over the planted leg; running, it sinks onto it and is thrown up off it.
-  const rise = lerp(-0.013, lerp(0.036, 0.034, sprint), run) * S.bounce, low = S.low + lerp(0.014 + 0.07 * rd, lerp(0.045, lerp(0.05, 0.062, sprint), run) + 0.075 * odd + 0.035 * ball, on);
+  const rise = lerp(-0.013, lerp(0.036, 0.034, sprint), run) * S.bounce, low = S.low + lerp(0.004 + 0.074 * rd, lerp(0.045, lerp(0.05, 0.062, sprint), run) + 0.075 * odd + 0.035 * ball, on);
   const hipYaw = -(lerp(0.14, 0.24, run) + 0.08 * sprint) * S.twist * cl * on * fwd, chest = (lerp(0.12, 0.27, run) + 0.1 * sprint) * S.twist * cl * on * fwd, drop = (0.05 + 0.055 * run) * S.sway * sl * on, tilt = on * (lerp(0.035, 0.11, run) + 0.09 * sprint + S.lean) * fwd + 0.09 * odd * on;
   set(p, {
     hipY: -low + on * bob * rise + still * br * 0.0025, hipX: on * sl * lerp(0.028, 0.016, run) * S.sway * (1 - odd) + still * sway * 0.024, hipZ: still * (0.012 + 0.02 * rd) + on * run * 0.02,

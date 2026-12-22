@@ -16,7 +16,8 @@ const LAYERS: ((u: number, v: number) => number)[] = [
   (u, v) => { const t = (u * 24 + v * 24) % 1, w = Math.pow(Math.sin(Math.PI * t), 0.7); return w * 0.8 + 0.2 * vn(u, v, 64, 16, 3); },
   (u, v) => fbm(u + 0.03 * vn(u, v, 9, 9, 4), v, 12, 5) * 0.6 + 0.4 * vn(u, v, 48, 20, 6),
   (u, v) => { const [a, b] = cells(u, v, 18, 7); return Math.min(1, (b - a) * 2.4) * 0.8 + 0.2 * fbm(u, v, 10, 8); },
-  (u, v) => { const [a] = cells(u, v, 22, 11); return 0.7 * Math.min(1, a * 1.5) + 0.3 * fbm(u, v, 12, 12); },
+  // Skin: pores of uneven depth in a faintly uneven surface.
+  (u, v) => { const pit = (f: number, s: number, r: number) => { const [a] = cells(u, v, f, s); return Math.exp(-((a / r) ** 2)) * (0.35 + 0.65 * vn(u, v, f, f, s + 3)); }; return Math.max(0, 0.86 - 0.62 * pit(20, 11, 0.24) - 0.4 * pit(31, 61, 0.22)) - 0.16 * fbm(u, v, 9, 12); },
   (u, v) => { const a = fbm(u, v, 5, 13); return Math.abs(a - 0.5) * 2 * 0.7 + 0.3 * ((u * 32) % 1 > 0.5 !== (v * 32) % 1 > 0.5 ? 1 : 0.6); },
   (u, v) => vn(u, v, 32, 2, 14) * 0.5 + vn(u, v, 64, 3, 15) * 0.5,
   (u, v) => knit(u, v, 5, 6) * 0.86 + 0.14 * vn(u, v, 50, 50, 16),

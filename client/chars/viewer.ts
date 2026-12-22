@@ -4,6 +4,7 @@ import { loadPack, partNames } from './pack.ts';
 import { Character } from './character.ts';
 import { ROSTER, DAVE_LOOK } from '../../shared/content/roster.ts';
 import { COSMETICS, defaultLook, validateLook } from '../../shared/content/cosmetics.ts';
+import { B, EXPR } from './rig.ts';
 import { createCrowd } from './crowd.ts';
 import { scenario } from './viewsim.ts';
 import type { Face } from './motion.ts';
@@ -42,6 +43,15 @@ const api = {
       c.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h); label(c, s.label ?? s.id ?? '', (i % cols) * w + 4, Math.floor(i / cols) * h + 4); info.push({ ...ch.info, calls: renderer.info.render.calls });
     });
     (window as any).out = out; return info;
+  },
+  /** Portraits: the camera finds each person's own eyes. One row a look (or a look and an expression), one column a yaw. */
+  heads(looks: (string | Partial<Appearance>)[], yaws: number[], d: number, faces: string[], blink: number | undefined, w: number, lod: 0 | 1 | 2) {
+    const h = Math.round(w * 1.2), rows = looks.flatMap(l => (faces.length ? faces : ['']).map(f => [l, f] as const)), per = faces.length ? Math.max(1, Math.floor(8 / yaws.length)) : Math.max(1, Math.floor(Math.max(1, Math.min(looks.length, 2400 / w / yaws.length)))), cols = yaws.length * per, out = document.createElement('canvas'); out.width = cols * w; out.height = Math.ceil(rows.length / per) * h; const c = out.getContext('2d')!; renderer.setPixelRatio(1); renderer.setSize(w, h); cam.aspect = w / h; const eye = new THREE.Vector3(), info: unknown[] = [];
+    rows.forEach(([l, f], r) => {
+      last.forEach(q => q.dispose()); const ch = new Character(lookOf((typeof l === 'string' ? { id: l } : { look: l }) as Shot), null, 'high'); last = [ch]; scene.add(ch.root); ch.setLod(lod); for (let t = 0; t < 1; t += 1 / 60) ch.play("idle", 1 / 60, t); info.push({ ...ch.info, fx: Object.fromEntries(EXPR.map((n, i) => [n, +ch.surface.u.uFx.value[i].toFixed(2)]).filter(e => e[1])), gaze: [ch.rig.gx, ch.rig.gy] });
+      yaws.forEach((y, j) => { ch.root.rotation.y = y; ch.root.updateMatrixWorld(true); ch.play('idle', 1e-4, 1); if (f.startsWith('x:')) { const u = ch.surface.u.uFx.value.fill(0); for (const q of f.slice(2).split('+').filter(Boolean)) { const [n, v] = q.split('='); for (const e of n === 'smile' || n === 'blink' || n === 'browUp' ? [n + 'L', n + 'R'] : [n]) u[EXPR.indexOf(e as 'open')] = +(v ?? 1); } } else if (f || blink !== undefined) ch.hold((f || null) as Face | null, blink ?? 0); ch.root.updateMatrixWorld(true); eye.setFromMatrixPosition(ch.rig.bones[B.head].matrixWorld); span(0, 0, 1.2); cam.fov = 21; cam.position.set(eye.x, eye.y + 0.03, eye.z + d + 0.1); cam.lookAt(eye.x, eye.y + 0.035, eye.z); cam.updateProjectionMatrix(); renderer.render(scene, cam);
+        const X = ((r % per) * yaws.length + j) * w, Y = Math.floor(r / per) * h; c.drawImage(canvas, X, Y, w, h); label(c, `${typeof l === 'string' ? l : Object.values(l).join(' ').slice(0, 40)} ${f}`, X + 4, Y + 4); });
+    }); (window as any).out = out; return info;
   },
   lineup(ids: string[], gap: number, w: number, h: number, camera: number[], fov: number, play = 'idle', kit: Kit | null = null, lod: 0 | 1 | 2 = 0) {
     last.forEach(l => l.dispose()); last = ids.map((id, i) => { const ch = new Character(lookOf({ id } as Shot), kit, 'high'); ch.root.position.x = (i - (ids.length - 1) / 2) * gap; ch.setLod(lod); scene.add(ch.root); for (let t = 0; t < 1 + i * 0.37; t += 1 / 60) ch.play(play, 1 / 60, t); return ch; });

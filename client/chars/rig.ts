@@ -1,4 +1,5 @@
 // The skeleton, shared by the bake (skin weights) and the runtime (posing).
+// The positions below are Clawd's. Each human build brings its own joints in the pack (see people.ts); names, order and axes are the same for all.
 // Model space: y up, facing +z, the character's own left is +x. Every bone's bind rotation is identity,
 // so a bone's local rotation reads directly as "rotate about model axes".
 export type V3 = [number, number, number];
@@ -44,6 +45,9 @@ face('lipU', 0, 1.578, 0.112); face('lipD', 0, 1.564, 0.11);
 defs.push(['hairB1', 'head', 0, 1.64, -0.11], ['hairB2', 'hairB1', 0, 1.5, -0.13], ['hairB3', 'hairB2', 0, 1.36, -0.14], ['hairL', 'head', 0.105, 1.66, 0], ['hairR', 'head', -0.105, 1.66, 0], ['hairT', 'head', 0, 1.78, -0.01],
   ['strL', 'chest', 0.035, 1.4, 0.115], ['strR', 'chest', -0.035, 1.4, 0.115], ['tailL', 'hips', 0.08, 0.98, -0.12], ['tailR', 'hips', -0.08, 0.98, -0.12], ['hem', 'hips', 0, 1.0, 0], ['pend', 'chest', 0, 1.37, 0.1]);
 
+// Bones turned half way between their neighbours: they carry the skin where a limb folds or twists. solve.ts sets them last.
+for (const s of ['L', 'R']) for (const [n, p, at] of [['dlt', 'clav', 'uarm'], ['elb', 'uarm', 'farm'], ['ftw', 'farm', 'farm'], ['grn', 'hips', 'thigh'], ['kne', 'thigh', 'shin']]) { const d = defs.find(q => q[0] === at + s)!; defs.push([n + s, p === 'hips' ? p : p + s, d[2], d[3], d[4]]); }
+
 const names = defs.map(d => d[0]);
 export const BONES: BoneDef[] = defs.map(([name, p, x, y, z]) => ({ name, parent: p ? names.indexOf(p) : -1, pos: [x, y, z] }));
 export const B: Record<string, number> = Object.fromEntries(names.map((n, i) => [n, i]));
@@ -68,7 +72,11 @@ export const MAT = {
   bottom: 16, bottomRib: 17, bottomTrim: 18, legging: 19, sock: 20, sock2: 21,
   shoe: 22, shoe2: 23, sole: 24, sole2: 25, lace: 26,
   hat: 27, hat2: 28, frame: 29, lens: 30, mask: 31, wrist: 32, neck: 33,
-  shell: 34, shell2: 35, black: 36, white: 37, glove: 38, china: 39, reflect: 40, tea: 41, sleeve: 42, lid: 43, coil: 44,
+  shell: 34, shell2: 35, black: 36, white: 37, glove: 38, china: 39, reflect: 40, tea: 41, sleeve: 42, lid: 43, coil: 44, lash: 45, strand: 46,
 } as const;
 export type MatName = keyof typeof MAT;
-export const NMAT = 45;
+export const NMAT = 47;
+/** What a human face can do: small moves of the skin, blended on the GPU. The bake writes them in this order (part_human.ts). */
+export const EXPR = ['blinkL', 'blinkR', 'wide', 'squint', 'browUpL', 'browUpR', 'browSad', 'browDown', 'smileL', 'smileR', 'frown', 'open', 'purse', 'press', 'snarl', 'stretch', 'part', 'nose'] as const;
+export const NX = EXPR.length;
+export const FX = Object.fromEntries(EXPR.map((n, i) => [n, i])) as Record<(typeof EXPR)[number], number>;
