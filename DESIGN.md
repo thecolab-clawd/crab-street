@@ -42,3 +42,14 @@ Wheat-pasted gig posters on a K Road wall. Torn paper edges, one-colour halftone
 - Launch Chrome only through `tools/chrome.mjs` (it queues; close it promptly). Screenshots go in `shots/` (ignored).
 - Dev servers: pick a random high port, bind 127.0.0.1, stop it when done. Build test bundles to `.tmp/<yourname>/`, not `dist/`.
 - Keep modules under about 600 lines; comment the why, not the what.
+
+## Module entry points and owners
+| Owner | Paths | Exports (signatures fixed) |
+|---|---|---|
+| SIM | `shared/sim/`, `shared/setup.ts`, `test/sim*.ts` | `createMatch(config): MatchState`, `step(state, config, inputs: PlayerInput[]): SimEvent[]` (mutates state), `createBrain(config, i): Brain`, `think(state, config, i, brain): PlayerInput`, `cloneState(s, into?)`, `lerpState(a, b, t, out)`, `emptyInput()`; `makeConfig(opts: Partial<MatchConfig> & {...}): MatchConfig`; `createLocalSession(config, localSlots): MatchSession` |
+| CHARS | `client/chars/`, `tools/bake*`, `shared/content/roster.ts`, `shared/content/cosmetics.ts` | `loadCharacters(onProgress?): Promise<void>`, `createCharacter(look, kit, {quality}): CharacterView`, `PLAYS: string[]` (names for `play`), `ROSTER`, `COSMETICS`, `defaultLook()`, `randomLook(rng)`, `validateLook(x: unknown): Appearance` |
+| STAGE | `client/render/`, `client/courts/` | `createStage(canvas, settings): Stage` (`scene`, `camera`, `renderer`, `setCourt(view, look)`, `applySettings(s)`, `resize()`, `render(dt)`, `quality`, `flash(color, amount)`, `setFocus(dist)`), `createCourt(id, time, stage): Promise<CourtView>`, `createBall(id, stage): BallView` |
+| AUDIO | `client/audio/` | `audio.unlock()`, `.applySettings(s)`, `.menuMusic()`, `.matchMusic(courtId)`, `.stopMusic()`, `.setIntensity(0..1)`, `.onEvent(e, s, config, listener)`, `.update(dt, s, excitement)`, `.ui(name)`, `.jingle(name)`, `TRACKS` (id, title, blurb, bpm), `.preview(trackId)` |
+| UI | `client/ui/`, `client/input/`, `client/profile.ts`, `public/index.html`, `public/style.css`, fonts | `createUI(app: AppApi)`, `createInput(getSettings): InputManager` (see its file), `profile` |
+| NET | `server/`, `shared/net/`, `client/net/`, `test/net*.ts` | `encodeSnapshot/decodeSnapshot`, `createOnline(url): OnlineClient` with lobby events and `session: MatchSession` |
+| GAME | `client/game/`, `client/main.ts` | `createRunner(stage, deps)`: plays a MatchSession with cameras, HUD hooks, replays, celebrations, effects |
