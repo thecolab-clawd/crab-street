@@ -16,7 +16,9 @@
 - **Solo, whole team:** one human runs their whole side against bots, FIFA-style: one active player at a time, clear marker plus a hint of who is next, manual switch, auto-switch to the receiver of a pass, sensible auto-switch in defence. Quick Play and The Tour. (Option: lock to one player.)
 - **Same screen:** two or more controllers on one machine, ONE shared camera, never split screen. Default 1v1 with each human running a whole team; also co-op on the same team against bots. Side-select screen where each pad slides left / centre / right, press to join, mixed PlayStation and Xbox pads with their own prompts, keyboard plus one pad works. Each human has a distinct marker colour. A pad dropping out pauses the match and asks to reconnect.
 - **Online:** up to six humans, each locked to one body for the whole match, bots fill the rest.
+- **Online Duel (1v1, whole team each):** two humans on two devices, each a scope 'team' controller with the same switching as Solo. Same server, room, prediction and lobby code as 3v3, just different ControllerDefs: room format 'duel' (2 seats) versus 'crew' (6 seats). Separate quick-match queues; private links work for both. On a disconnect the bots hold the team for a short reconnect window, then the other player may claim the win or play on. Rematch. The client predicts switching locally.
 - **Training.**
+- **Facecam (extra, client/rtc):** opt-in webcam and voice between players in a room, peer to peer, off by default. The game never depends on it.
 
 ## Tone
 Dry New Zealand humour, affectionate. Swagger without meanness. No real people, players, clubs, brands or logos. No EA/FIFA words ("Gamebreaker" included). Te reo Maori place names are fine; do not use tikanga, ta moko, taonga patterns or haka as decoration.
@@ -59,4 +61,5 @@ Wheat-pasted gig posters on a K Road wall. Torn paper edges, one-colour halftone
 | AUDIO | `client/audio/` | `audio.unlock()`, `.applySettings(s)`, `.menuMusic()`, `.matchMusic(courtId)`, `.stopMusic()`, `.setIntensity(0..1)`, `.onEvent(e, s, config, listener)`, `.update(dt, s, excitement)`, `.ui(name)`, `.jingle(name)`, `TRACKS` (id, title, blurb, bpm), `.preview(trackId)` |
 | UI | `client/ui/`, `client/input/`, `client/profile.ts`, `public/index.html`, `public/style.css`, fonts | `createUI(app: AppApi)`, `createInput(getSettings): InputManager` (see its file), `profile` |
 | NET | `server/`, `shared/net/`, `client/net/`, `test/net*.ts` | `encodeSnapshot/decodeSnapshot`, `createOnline(url): OnlineClient` with lobby events and `session: MatchSession` |
+| RTC | `client/rtc/`, `server/signal.ts`, `shared/net/signal.ts` | `createFacecam(...)`: opt-in camera and voice, per-peer consent, mute and hide; server only relays validated signalling |
 | GAME | `client/game/`, `client/main.ts` | `createRunner(stage, deps)`: plays a MatchSession with cameras, HUD hooks, replays, celebrations, effects |
