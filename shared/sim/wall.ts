@@ -38,6 +38,6 @@ export function wallBall(x: Ctx, i: number): void {
 }
 export function wallTick(x: Ctx, i: number): void {
   const p = x.s.players[i], own = x.s.ball.owner === i; if (own && p.actT < p.actDur) return;
-  p.act = Act.Run; p.actT = p.actDur = 0; p.hit = 0; p.cool = 8; p.touch = 0; if (!own) return;
+  p.act = Act.Run; p.actT = p.actDur = 0; p.hit = 0; p.cool = 8; p.touch = 4; if (!own) return;
   p.combo = p.comboT > 0 ? Math.min(p.combo + 1, 20) : 1; p.comboT = HEAT.comboTicks; p.burst = Math.max(p.burst, WALL.burst); x.s.stats[i].tricks++; reward(x, i, HEAT.wallrun / p.combo); emit(x, 'wallpass', i, i, .6);
 }

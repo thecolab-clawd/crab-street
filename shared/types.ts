@@ -57,7 +57,7 @@ export const enum Act {
 export interface PlayerState {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   face: number;               // yaw, radians. 0 looks along +x, PI/2 looks along +z
-  act: Act; actT: number; actDur: number; // ticks in, total ticks (0 = open-ended)
+  act: Act; actT: number; actDur: number; // ticks in, total ticks (0 = open-ended). A first-time Pass, Lob, Shoot, Volley, Header or Bicycle starts below 0 and strikes on CONTACT[act], like any other kick
   actA: number;               // act parameter: kick/skill direction (yaw), the way a Stumble lurches (yaw), WallRun direction (yaw), or dive reach 0..1
   skill: number;              // index into SKILLS while act === Skill, else -1
   foot: number;               // 0 left, 1 right: foot that will strike
@@ -78,7 +78,7 @@ export interface PlayerState {
   touch: number;              // 0..60: ticks until the next dribble touch
   seen: number;               // 0..2^32-1: two bits per skill, how often it paid heat since the last kick-off
   comboT: number;             // 0..600: ticks until the combo lapses
-  react: number;              // 0..255: keepers, ticks since a shot was spotted
+  react: number;              // 0..255: keepers, ticks since a shot was spotted. Outfielders: 1 while on the way to a first-time strike
   hit: number;                // 0..1: this tackle, skill or kick has already had its effect
   burst: number;              // 0..60: ticks left of the change of pace a finished trick earns
   meetT: number;              // 0..60: ticks until this body is next due to play the ball, 1 on the last tick before contact. 0 = nothing planned

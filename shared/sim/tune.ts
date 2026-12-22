@@ -6,7 +6,7 @@ export const MOVE = {
   jog: 5.3, sprint: 7.6, jockey: 3.9, close: 3.7, paceScale: .11,   // pace stat moves top speed by +-11%
   ballSlow: .93, chargeSlow: .84,
   accLow: 38, accHigh: 16,        // m/s2 available at a standstill and at sprint: this is where momentum lives
-  brake: 26, turnLow: 17, turnHigh: 9.5,                             // rad/s the body can yaw
+  brake: 26, change: 24, turnLow: 17, turnHigh: 9.5,                             // rad/s the body can yaw
   drain: 1 / 9, regen: 1 / 6.5, tired: .2,                           // stamina per second; below `tired` sprint fades out
   burst: 1.16, burstAcc: 1.6,     // the change of pace after a trick that came off
   receiveAssist: .55,             // how much a pass receiver is steered onto the ball when the stick disagrees
@@ -16,13 +16,14 @@ export const DRIB = {
   close: [15, .42], jog: [18, .55], sprint: [20, 1], still: [10, .42],
   drag: 3.4, dragSprint: 2.4,                      // the push fades like this, so the ball darts ahead then the runner catches it
   reach: 1.05, stretch: 1.5, lose: 2.1, minGap: .3, maxPush: 15,
+  turn: 4.4, turnSkill: 1.2, turnClose: 1, hook: .7,         // asked to turn or stop, the ball carries on for this many ticks while a foot gets round it
   poke: .37, pokeEdge: .3,        // a defender this near the ball, and this much nearer than its owner, just takes it
 };
 export const BALL = {
   bounce: .6, wall: .74, cage: .38, post: .7, body: .32, roll0: 1.15, rollK: .32, air: .07, magnus: .0105, spinAir: .55, spinRoll: 3.5,
   stepLen: .07, settle: .9,
 };
-export const TOUCH = { reach: .62, receiver: .85, opp: .46, height: 1.45, heightOpp: 1.1, heightHung: .5, window: 2.4, hard: 17, hardOpp: 13.5, strike: 1.0, grace: 30, block: .42, strikeH: 2.35, moonH: 3.7, wallH: 3, assist: .95, buffer: 8, bufferTarget: 22 };
+export const TOUCH = { reach: .62, receiver: .85, opp: .46, height: 1.45, heightOpp: 1.1, heightHung: .5, window: 2.4, hard: 17, hardOpp: 13.5, take: .5, grace: 30, block: .42, strikeH: 2.35, moonH: 3.7, wallH: 3, buffer: 8, bufferTarget: 40 };
 export const PASS = {
   arrive: 7, arriveHard: 12.5, minSpeed: 7, maxSpeed: 21, chargeTicks: 24, contact: 2, dur: 14, lobContact: 3, lobDur: 18,
   stickPull: .16, maxPull: .16, cone: 1.25, lead: .92, err: .035,
@@ -60,8 +61,17 @@ export const POWER = {
 export const CTRL = { manualHold: 60, tackleHold: 36, autoHold: 50, cycle: 55, defMargin: 3, defFar: 4.4, want: 12, wantBusy: 34, wantLost: 5, coast: 14 };
 export const FLOW = { intro: 240, kickoff: 54, goal: 300, goalTraining: 90, stuckLoose: 170, stuckOwned: 600 };
 
-/** Ticks from the start of an act to the moment the ball is struck. The animator reads this too. */
-export const CONTACT: Record<number, number> = { [Act.Pass]: PASS.contact, [Act.Lob]: PASS.lobContact, [Act.Shoot]: SHOT.contact, [Act.FullSend]: SEND.windup };
+/** Ticks from the start of an act to the moment the ball is struck. The animator reads this too. A first-time strike starts below zero and arrives here on the tick. */
+export const CONTACT: Record<number, number> = { [Act.Pass]: PASS.contact, [Act.Lob]: PASS.lobContact, [Act.Shoot]: SHOT.contact, [Act.Volley]: SHOT.contact, [Act.Header]: SHOT.contact, [Act.Bicycle]: SHOT.contact, [Act.FullSend]: SEND.windup };
+/** Hitting it without stopping it. Spots are where the ball should be: metres ahead of the body and out to the side of the foot. */
+export const STRIKE = {
+  shot: [.66, .12], volley: [.66, .12], pass: [.42, .12], head: [.38, 0], bike: [.4, .1], brow: 1.66, low: .42, over: 1.15, back: 1.75,   // measured on the animated foot, not guessed
+  min: { [Act.Pass]: 4, [Act.Lob]: 5, [Act.Shoot]: 6, [Act.Volley]: 10, [Act.Header]: 10, [Act.Bicycle]: 18 } as Record<number, number>,   // shortest wind-up, ticks. Later than that he traps it instead
+  max: { [Act.Pass]: 8, [Act.Lob]: 9, [Act.Shoot]: 12, [Act.Volley]: 16, [Act.Header]: 16, [Act.Bicycle]: 24 } as Record<number, number>,
+  dur: { [Act.Pass]: PASS.dur, [Act.Lob]: PASS.lobDur, [Act.Shoot]: SHOT.dur, [Act.Volley]: SHOT.dur, [Act.Header]: SHOT.dur, [Act.Bicycle]: 44 } as Record<number, number>,
+  spring: 6, springy: 7.8,        // m/s he can leave the ground at, and in moon boots
+  acc: 24, slack: .16, bend: 8, tol: .4, nudge: .6,   // m/s2 of adjusting, metres forgiven, and how much the ball helps at the end
+};
 
 export interface Level {
   react: number;      // ticks to notice that the ball changed hands

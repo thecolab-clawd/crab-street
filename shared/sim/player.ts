@@ -12,6 +12,7 @@ import { angDiff, atan2, clamp, cos, exp, hyp, ipow, lerp, sin, st, turnTo, wrap
 import { usePower } from './powers.ts';
 import { FAKE, finishSkill, pickSkill, skillBall, skillBody, skillTick, startSkill } from './skills.ts';
 import { emit, type Ctx } from './state.ts';
+import { committed, planStrike, strikeSteer, strikeTick } from './strike.ts';
 import { CHAIN, DRIB, MOVE, PASS, POWER, SEND, SHOT, TACKLE, TOUCH } from './tune.ts';
 
 const COFFEE = powerIndex('flatwhite'), KICKS = BTN.PASS | BTN.LOB | BTN.SHOOT;
@@ -24,10 +25,11 @@ export function tickTimers(p: PlayerState): void {
   if (p.comboT > 0 && --p.comboT === 0) p.combo = 0; if (p.fxT > 0 && --p.fxT === 0) p.fx = -1;
 }
 function startKick(x: Ctx, i: number, bit: number, charge: number): void {
-  const p = x.s.players[i]; p.buf = 0; p.bufT = 0; p.chargeBtn = 0; p.charge = charge;
+  const p = x.s.players[i]; p.buf = 0; p.bufT = 0; p.react = 0; p.chargeBtn = 0; p.charge = charge;
   setAct(p, bit === BTN.SHOOT ? Act.Shoot : bit === BTN.LOB ? Act.Lob : Act.Pass, bit === BTN.SHOOT ? SHOT.dur : bit === BTN.LOB ? PASS.lobDur : PASS.dur);
   p.actA = bit === BTN.SHOOT ? (attackDir(teamOf(i)) > 0 ? 0 : Math.PI) : askYaw(p); 
-  const b = x.s.ball, off = -(b.x - p.x) * sin(p.face) + (b.z - p.z) * cos(p.face); p.foot = Math.abs(off) > .14 ? (off > 0 ? 1 : 0) : angDiff(p.face, p.actA) > 0 ? 0 : 1; // the near foot, else the one that opens the body that way
+  const b = x.s.ball, off = -(b.x - p.x) * sin(p.face) + (b.z - p.z) * cos(p.face), on = (b.x - p.x) * cos(p.face) + (b.z - p.z) * sin(p.face); if (on < .05 || Math.abs(off) > .6) { p.actT = -3; p.touch = Math.min(p.touch, 1); }   // it is behind him: a moment to get round it
+  p.foot = Math.abs(off) > .14 ? (off > 0 ? 1 : 0) : angDiff(p.face, p.actA) > 0 ? 0 : 1; // the near foot, else the one that opens the body that way
 }
 
 export function actPlayer(x: Ctx, i: number): void {
@@ -35,7 +37,8 @@ export function actPlayer(x: Ctx, i: number): void {
   p.prevButtons = btn; tickTimers(p);
   if (p.act !== Act.Run) {
     p.actT++;
-    if (isKick(p.act) && !p.hit) {
+    if (committed(p)) { strikeTick(x, i); if (committed(p)) { if (!live) { p.act = Act.Run; p.react = 0; } return; } }
+    else if (isKick(p.act) && !p.hit) {
       if (!has) { p.act = Act.Run; p.actT = p.actDur = 0; p.charge = 0; }
       else if (p.actT >= (p.act === Act.Shoot ? SHOT.contact : p.act === Act.Lob ? PASS.lobContact : PASS.contact)) {
         const ch = p.charge; p.charge = 0; p.hit = 1; if (p.act === Act.Shoot) strikeShot(x, i, ch, b.y > .5 ? 2 : 0); else strikePass(x, i, p.act === Act.Lob, ch, false, p.actA);   // aimed where the stick was at release, not where it has wandered since
@@ -77,6 +80,7 @@ export function actPlayer(x: Ctx, i: number): void {
   }
   if (!free && p.act !== Act.FullSend) { if (down & (BTN.SKILL | BTN.TACKLE | BTN.SUPER)) { p.buf = down & BTN.SUPER || (down & BTN.SKILL) || BTN.TACKLE; p.bufT = TOUCH.buffer; } return; }
   if (!free) return;
+  if (!has && (p.bufT > 0 || p.chargeBtn === BTN.SHOOT) && p.act !== Act.Emote && planStrike(x, i)) return;
   const want = down | (p.bufT > 0 ? p.buf : 0), used = () => { p.buf = 0; p.bufT = 0; };
   if (has) {
     if (p.bufT > 0 && p.buf & KICKS && b.y < 1.3) { startKick(x, i, p.buf, p.bufC); return; }
@@ -127,6 +131,7 @@ export function movePlayer(x: Ctx, i: number): void {
     case Act.Pass: case Act.Lob: case Act.Shoot: case Act.Volley: case Act.Header: case Act.Bicycle: steer = p.act === Act.Bicycle ? .05 : p.hit ? .6 : .4; break;
   }
   if (drag) { const k = exp(-drag * DT); p.vx *= k; p.vz *= k; }
+  if (committed(p)) { strikeSteer(x, i); steer = 0; } else if (has && hooking(p, b)) steer *= DRIB.hook;
   if (steer > 0) {
     // a ball played to you is worth meeting: a person's receiver drifts onto its line unless they clearly insist otherwise
     if (p.slot >= 0 && b.target === i && b.owner < 0 && b.kind === 1) {
@@ -143,7 +148,7 @@ export function movePlayer(x: Ctx, i: number): void {
     if (isKick(p.act) && !p.hit) p.face = turnTo(p.face, p.actA, turn * 1.2);
     else if (p.act === Act.FullSend) p.face = turnTo(p.face, p.actA, turn);
     else if (n.buttons & BTN.CLOSE && !has) p.face = turnTo(p.face, atan2(b.z - p.z, b.x - p.x), turn);       // jockey: eyes on the ball
-    else if (m > .1) p.face = turnTo(p.face, atan2(mz, mx), turn);
+    else if (m > .1) p.face = turnTo(p.face, atan2(mz, mx), has && hooking(p, b) ? turn * .35 : turn);          // hook the ball round first, then follow it
     else if (!has && v < .6 && s.phase === Phase.Play && p.act === Act.Run) p.face = turnTo(p.face, atan2(b.z - p.z, b.x - p.x), turn * .3);
   }
   p.x += p.vx * DT; p.z += p.vz * DT;
@@ -156,6 +161,22 @@ function lunge(p: PlayerState, v: number): void {
   const dx = cos(p.actA) * v - p.vx, dz = sin(p.actA) * v - p.vz, d = hyp(dx, dz), k = d > TACKLE.gain ? TACKLE.gain / d : 1; p.vx += dx * k; p.vz += dz * k;
 }
 
+/** One touch: sends the ball to where the runner will want it `every` ticks from now. */
+function push(x: Ctx, i: number, dx: number, dz: number, every: number, lead: number, drag: number, go: number): void {
+  const b = x.s.ball, p = x.s.players[i], T = every * DT, top = topSpeed(x, i) * go, wx = dx * top, wz = dz * top, ease = Math.min(T, hyp(wx - p.vx, wz - p.vz) / MOVE.change) / 2, fx = p.x + wx * T - (wx - p.vx) * ease, fz = p.z + wz * T - (wz - p.vz) * ease;   // he is up to the new speed after 2 * ease
+  const q = exp(-drag * DT), k = (1 - q) / (DT * q * (1 - ipow(q, every))); let vx = (fx + dx * lead - b.x) * k, vz = (fz + dz * lead - b.z) * k; const sp = hyp(vx, vz);
+  if (sp > DRIB.maxPush) { vx *= DRIB.maxPush / sp; vz *= DRIB.maxPush / sp; }
+  if (hyp(vx - b.vx, vz - b.vz) > 1.4 && hyp(p.vx, p.vz) > 1) emit(x, 'touch', i, -1, clamp(sp / 16, .05, .5));
+  b.vx = vx; b.vz = vz; p.touch = every; p.foot = p.foot ? 0 : 1; if (b.last !== i) { b.prev = b.last; b.last = i; }
+}
+/** Taking a ball down is a touch like any other: it goes into his stride, not to a dead stop. */
+export function firstTouch(x: Ctx, i: number): void {
+  const p = x.s.players[i], n = p.input, m = hyp(n.mx, n.mz), v = hyp(p.vx, p.vz), go = m > .2, yaw = go ? atan2(n.mz, n.mx) : v > 1.5 ? atan2(p.vz, p.vx) : p.face, mode = go || v > 1.5 ? DRIB.jog : DRIB.still; push(x, i, cos(yaw), sin(yaw), mode[0], mode[1], DRIB.drag, go ? Math.min(1, m) : 0);
+}
+/** The stick has turned but the ball has not been told yet. */
+function hooking(p: PlayerState, b: { vx: number; vz: number }): boolean {
+  const n = p.input, m = hyp(n.mx, n.mz), bs = hyp(b.vx, b.vz); return m > .2 && bs > 1.2 && p.touch > 0 && (p.act === Act.Run || p.act === Act.Trap) && (b.vx * n.mx + b.vz * n.mz) / (bs * m) < .8;
+}
 /** The owned ball: pushed ahead by separate touches, rolling free in between. */
 export function dribble(x: Ctx): void {
   const { s } = x, b = s.ball, i = b.owner, p = s.players[i]; if (i < 0 || i >= OUTFIELD) return;
@@ -166,12 +187,11 @@ export function dribble(x: Ctx): void {
   const every = wired ? 7 : wind ? 5 : mode[0], lead = wired ? .36 : wind ? .42 : mode[1] * (1 - .12 * st(x.c.lineup[i].stats.skill));
   const d = hyp(b.x - p.x, b.z - p.z), bs = hyp(b.vx, b.vz), turned = moving ? bs > 1.2 && (b.vx * dx + b.vz * dz) / bs < .8 : bs > 2.5 && v < 5.5; // changing direction or stopping: reach out a foot
   if (b.y > BALL_R + .01 || b.vy > 0) { b.vy -= GRAVITY * DT; b.y += b.vy * DT; if (b.y < BALL_R) { b.y = BALL_R; b.vy = b.vy < -3 ? -b.vy * .25 : 0; } }
-  if ((d < (turned ? DRIB.stretch : DRIB.reach) || wired) && b.y < 1.2 && (p.touch <= 0 || (turned && p.touch < every - 4))) {
-    const T = every * DT, top = topSpeed(x, i) * (moving ? Math.min(1, m) : 0), fx = p.x + (p.vx * .55 + dx * top * .45) * T, fz = p.z + (p.vz * .55 + dz * top * .45) * T;
-    const q = exp(-drag * DT), k = (1 - q) / (DT * q * (1 - ipow(q, every))); let vx = (fx + dx * lead - b.x) * k, vz = (fz + dz * lead - b.z) * k; const sp = hyp(vx, vz);
-    if (sp > DRIB.maxPush) { vx *= DRIB.maxPush / sp; vz *= DRIB.maxPush / sp; }
-    if (hyp(vx - b.vx, vz - b.vz) > 1.4 && v > 1) emit(x, 'touch', i, -1, clamp(sp / 16, .05, .5));
-    b.vx = vx; b.vz = vz; p.touch = every; p.foot = p.foot ? 0 : 1; if (b.last !== i) { b.prev = b.last; b.last = i; }
+  // a new direction does not move the ball by itself: the next touch is brought forward, and the ball rolls on until the foot is there
+  if (turned && p.act === Act.Trap && p.actT > 3) { p.act = Act.Run; p.actT = p.actDur = 0; }
+  if (((turned && p.act !== Act.Trap && p.touch < every - 2) || (moving && mode !== DRIB.still && bs < 1.2 && v < 2)) && !wired) p.touch = Math.min(p.touch, Math.max(2, Math.round(DRIB.turn - DRIB.turnSkill * st(x.c.lineup[i].stats.skill) - (mode === DRIB.close ? DRIB.turnClose : 0))));
+  if ((d < (turned ? DRIB.stretch : DRIB.reach) || wired) && b.y < .5 && p.touch <= 0 && p.act !== Act.Stumble && !(p.act === Act.FullSend && SEND.windup - p.actT < 8)) {
+    push(x, i, dx, dz, every, lead, drag, moving ? Math.min(1, m) : 0);
   }
   const k = exp(-drag * DT); b.vx *= k; b.vz *= k; b.x += b.vx * DT; b.z += b.vz * DT;
   // never inside the body: it is shepherded round the feet when turning

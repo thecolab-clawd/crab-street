@@ -3,7 +3,7 @@ import { DT, OUTFIELD, PITCH, TEAM_SIZE, attackDir, isKeeper, teamOf } from '../
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN, Phase } from '../types.ts';
 import type { Difficulty, MatchConfig, MatchState, PlayerInput } from '../types.ts';
-import { onBall } from './aiball.ts';
+import { heading, onBall } from './aiball.ts';
 import { angDiff, atan2, clamp, cos, hyp, quant, rand, segDist, sin } from './math.ts';
 import { emptyInput, levelOf } from './state.ts';
 import { LEVELS, type Level } from './tune.ts';
@@ -70,7 +70,7 @@ export function think(s: MatchState, c: MatchConfig, i: number, br: Brain): Play
   if (b.owner >= 0) br.saw = false; else if (b.kind === 1 && b.target >= 0 && teamOf(b.target) === team && b.target !== i && !br.saw) { br.saw = true; runBeyond(m); }
   if (br.dash > 0) br.dash--;
   if (b.owner === i) { br.dash = 0; br.got++; onBall(m); } else {
-    br.got = 0; br.yaw = p.face; if (br.btn & (BTN.PASS | BTN.LOB) && b.target !== i) br.btn = 0; if (!down(p.act)) { if (lazy) relaxed(m); else offBall(m); }
+    br.got = 0; if (p.meetT < 1 || p.meetT > 2) br.yaw = p.face; if (br.btn & (BTN.PASS | BTN.LOB) && b.target !== i) br.btn = 0; if (!down(p.act)) { if (lazy) relaxed(m); else offBall(m); }
   }
   if (br.btnT > 0) {
     br.btnT--; out.buttons |= br.btn;
@@ -103,7 +103,7 @@ function offBall(m: Mind): void {
   if (!first) { if (b.last >= 0 && teamOf(b.last) === team && b.target >= 0) support(m, b.target); else if (b.last >= 0 && teamOf(b.last) === team) support(m, -1); else defend(m, -1, goer); return; }
   const drop = b.target === i && b.kind === 1 && (b.y > 1.3 || b.vy > 1); if (drop && hyp(b.tx - mx, b.tz - mz) > .4) { goTo(m, b.tx, b.tz, true, .25); if (mt > 34) return; }
   br.goT = 12; const dist = drop ? dist2(m, b.tx, b.tz) : goTo(m, mx, mz, b.target !== i || dist2(m, mx, mz) > 1.5, .08);
-  const p = s.players[i], gd = hyp(m.d * PITCH.halfL - p.x, p.z);
+  const p = s.players[i], gd = hyp(m.d * PITCH.halfL - p.x, p.z); if (p.meetT > 0 && p.meetT <= 2) { br.yaw = heading(m, openness(m, p.x, p.z, 6)); m.out.mx = cos(br.yaw); m.out.mz = sin(br.yaw); }   // the first touch goes where the stick points
   // a ball dropping in front of goal is an invitation
   if ((my > .55 || (b.target === i && b.y > .8)) && gd < 9.5 && mt < 34 && dist < 2.4 && br.btnT === 0 && rand(br) < .1 + .45 * L.trick) { press(m, BTN.SHOOT, 16, shotYaw(m)); }
   else if (b.target === i && gd < 8 && mt < 10 && br.btnT === 0 && openness(m, p.x, p.z, 3) < 2 && rand(br) < .06) press(m, BTN.SHOOT, 6, shotYaw(m));

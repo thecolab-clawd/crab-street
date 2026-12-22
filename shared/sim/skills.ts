@@ -141,7 +141,7 @@ export function skillTick(x: Ctx, i: number): void {
 /** Hand control back, paid and with a change of pace. Returns the way he comes out of it. */
 export function finishSkill(x: Ctx, i: number): number {
   const p = x.s.players[i], e = specs[p.skill], id = p.skill, sd = sideOf(p), a = wrap(p.actA + e.m.turn * sd), own = x.s.ball.owner === i || (id === PANNA && x.s.ball.target === i), watched = nearest(x, i, 3.6) >= 0;
-  p.act = Act.Run; p.actT = 0; p.actDur = 0; p.skill = -1; p.cool = 4; p.touch = 0; p.hit = 0;
+  p.act = Act.Run; p.actT = 0; p.actDur = 0; p.skill = -1; p.cool = 4; p.touch = 4; p.hit = 0;
   if (id !== FAKE || p.input.buttons & BTN.SPRINT || hyp(p.input.mx, p.input.mz) > .3) { const dx = cos(a) * e.m.exit - p.vx, dz = sin(a) * e.m.exit - p.vz, d = hyp(dx, dz), k = d > 2.2 ? 2.2 / d : 1; p.vx += dx * k; p.vz += dz * k; }
   if (own) { payTrick(x, i, id, watched); if (watched && e.m.bite > 0) p.burst = Math.max(p.burst, CHAIN.burst); }
   return a;

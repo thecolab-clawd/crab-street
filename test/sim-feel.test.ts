@@ -40,7 +40,25 @@ test('off the boards: SKILL into the wall runs along it and keeps the ball', () 
 test('the contact plan tells the truth: kicks, first-time strikes and touches land on the tick it promised', () => {
   const r = stage(); put(r, 0, 0, 0); give(r, 0); let due = -1; for (let t = 0; t < 20; t++) { drive(r, 1, () => ({ 0: pad(1, 0, t > 2 && t < 6 ? BTN.SHOOT : 0) })); const p = r.s.players[0]; if (p.act === Act.Shoot && !p.hit) { assert.ok(p.meetT > 0); due = r.s.tick + p.meetT; } if (p.hit && due > 0) { assert.equal(r.s.tick, due); due = 0; break; } } assert.equal(due, 0);
   const g = stage(); put(g, 0, 0, 0); give(g, 0); let want = -1, hits = 0; for (let t = 0; t < 120; t++) { drive(g, 1, () => ({ 0: pad(1, 0) })); const p = g.s.players[0]; if (want === g.s.tick) { hits++; assert.ok(p.touch > 10, 'a touch was promised'); } if (p.meetT > 0 && t > 20) want = g.s.tick + p.meetT; } assert.ok(hits >= 4, `${hits}`);
-  let good = 0; for (let n = 0; n < 20; n++) { const v = stage({ seed: n + 1 }); put(v, 0, 7, 0); loose(v, 7, 1.2, -5, 0, 5.6, 6, 1); Object.assign(v.s.ball, { target: 0, kind: 1, tx: 7, tz: 0 }); let plan = -1; for (let t = 0; t < 80; t++) { const p = v.s.players[0]; if (p.meetT === 6) plan = v.s.tick + 6; if (drive(v, 1, () => ({ 0: pad(0, 0, BTN.SHOOT) })).some(e => e.k === 'shot')) { if (Math.abs(v.s.tick - plan) <= 3) good++; break; } } } assert.ok(good >= 16, `strikes near the plan ${good}/20`);
+});
+test('a strike out of the air is wound up for, keeps its promise and meets the ball where the foot is', () => {
+  // [name, act, ball: x z height and speeds, facing, shortest wind-up]
+  const cases = [['volley', Act.Volley, 7, -5, 1.2, 0, 5.6, 6, 0, 10], ['header', Act.Header, 7, -5, 1.9, 0, 6.4, 7, 0, 10], ['bicycle', Act.Bicycle, 3, .3, 1.4, 6, 4.6, 0, Math.PI, 18]] as const;
+  for (const [name, act, bx, bz, by, vx, vy, vz, face, least] of cases) for (let n = 0; n < 12; n++) {
+    const v = stage({ seed: n + 1 }); put(v, 0, 6.6 + n * .06, (n % 5) * .1 - .2, face); loose(v, bx, by, bz, vx, vy, vz, 1); let from = -1, promise = -1, struck = -1, gap = 9;
+    for (let t = 0; t < 80 && struck < 0; t++) {
+      const p = v.s.players[0], b = v.s.ball, near = Math.hypot(b.x - p.x, b.z - p.z), ev = drive(v, 1, () => ({ 0: pad(0, 0, BTN.SHOOT) }));
+      if (ev.some(e => e.k === 'shot')) { struck = v.s.tick; gap = near; assert.ok(p.act === act || (act === Act.Volley && p.act === Act.Bicycle), `${name} ${n} became act ${p.act}`); }   // he watches it all the way: with his back turned by then, overhead is right
+      else if (p.react === 1) { if (from < 0) { from = v.s.tick; promise = v.s.tick + p.meetT; } assert.equal(v.s.tick + p.meetT, promise, `${name}: the promise moved`); assert.ok(p.meetFoot === (act === Act.Header ? 2 : p.foot)); }
+    }
+    assert.ok(struck > 0, `${name} ${n} never struck`); assert.equal(struck, promise); assert.ok(struck - from >= least - 1, `${name}: ${struck - from} ticks of wind-up`); assert.ok(gap > .2 && gap < .85, `${name}: ball ${gap.toFixed(2)} m from the body`);
+  }
+});
+test('the ball does not turn on the tick the stick does: a foot gets there first, and soon', () => {
+  for (const mod of [0, BTN.CLOSE, BTN.SPRINT]) { let quick = 0; for (let at = 30; at < 50; at++) {
+    const r = stage(); put(r, 0, -8, 0); give(r, 0); drive(r, at, () => ({ 0: pad(1, 0, mod) })); let due = 0; const b = r.s.ball; for (let t = 1; t < 30 && !due; t++) { const vz = b.vz, meet = r.s.players[0].meetT; drive(r, 1, () => ({ 0: pad(0, 1, mod) })); if (b.vz > vz + 1) { due = t; assert.equal(meet, 1, 'the touch was announced'); } }
+    if (due < 2) quick++; assert.ok(due >= 1 && due <= 8, `touched after ${due} ticks`);
+  } assert.ok(quick <= 3, `${quick}/20 at once`); }   // only when a touch was due there and then
 });
 test('4-4 in first to five is next goal wins, and says so', () => { const r = stage(); r.s.score = [4, 3]; for (let i = 0; i < 6; i++) put(r, i, 0, 6 - i * 2); put(r, 6, -14, 4); loose(r, -13, .3, 0, -20, 0, 0, 3); drive(r, 20, () => ({})); assert.deepEqual(r.s.score, [4, 4]); assert.equal(r.s.golden, true); });
 void cloneState; void teamOf;

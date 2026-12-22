@@ -18,7 +18,7 @@ test('a skill beats a tackle at the right moment and loses to one at the wrong m
   const report: string[] = []; SKILLS.forEach((d, id) => {
     if (d.id === 'panna') return; let best = 1, worst = 0;
     for (let start = 0; start < d.dur + 8; start += 3) {
-      let lost = 0; const N = 24; for (let n = 0; n < N; n++) { const r = stage({ seed: 60 + n }); put(r, 0, 0, 0); put(r, 3, 1.75, .1); give(r, 0); const f = perform(id, r); drive(r, 60, t => ({ 0: f(t), 3: t === start + 3 ? pad(-1, 0, BTN.TACKLE) : pad() })); if (r.s.ball.owner === 3 || r.s.ball.last === 3) lost++; }
+      let lost = 0; const N = 24; for (let n = 0; n < N; n++) { const r = stage({ seed: 60 + n }); put(r, 0, 0, 0); put(r, 3, 1.75, .1); give(r, 0); const f = perform(id, r), ev = drive(r, 60, t => ({ 0: f(t), 3: t === start + 3 ? pad(-1, 0, BTN.TACKLE) : pad() })); if (ev.some(e => e.k === 'tackle' && e.p === 3 && e.q === 0 && e.v > .5) || r.s.ball.owner === 3) lost++; }   // winning it counts, even if he then stands there and is robbed
       best = Math.min(best, lost / N); worst = Math.max(worst, lost / N);
     }
     report.push(`${d.id} ${(worst * 100).toFixed(0)}/${(best * 100).toFixed(0)}`); assert.ok(worst > .35, `${d.id} can never be tackled (${worst})`); if (d.id !== 'atw') assert.ok(best < .2, `${d.id} never beats a tackle (${best})`);
@@ -57,7 +57,7 @@ test('all eight power-ups do their thing and finish', () => {
 test('ball height and facing choose the strike', () => {
   const hit = (y: number, vy: number, face: number) => { const r = stage(), back = face > 1; put(r, 0, 6, 0, face); loose(r, back ? 3 : 6, y, back ? 0 : -3, back ? 6 : 0, vy, back ? 0 : 6, 1); const e = drive(r, 40, t => ({ 0: pad(0, 0, t > 1 ? BTN.SHOOT : 0) })).find(q => q.k === 'shot'); return e?.id; };
   assert.equal(hit(1, 3.2, 0), 2); assert.equal(hit(1.6, 4, 0), 3); assert.equal(hit(1.4, 3.9, Math.PI), 4);
-  const r = stage(); put(r, 0, 4, 0); loose(r, 0, .13, 0, 11, 0, 0, 1); r.s.ball.target = 0; r.s.ball.kind = 1; assert.equal(drive(r, 40, t => ({ 0: pad(1, .4, t > 4 && t < 9 ? BTN.SHOOT : 0) })).find(q => q.k === 'shot')?.id, 1, 'pressed early, struck first time');
+  const r = stage(); put(r, 0, 4, 0); loose(r, 0, .13, 0, 11, 0, 0, 1); r.s.ball.target = 0; r.s.ball.kind = 1; assert.equal(drive(r, 60, t => ({ 0: pad(1, .4, t > 4 && t < 9 ? BTN.SHOOT : 0) })).find(q => q.k === 'shot')?.id, 1, 'pressed early, struck first time');
 });
 test('shots go where the stick says and keepers earn their tea', () => {
   let left = 0, right = 0; for (let n = 0; n < 30; n++) for (const z of [-1, 1]) { const r = stage({ seed: 800 + n }); r.s.players[7].fx = 5; r.s.players[7].fxT = 300; put(r, 4, 12, 7); put(r, 0, 6, 0); give(r, 0); drive(r, 60, t => ({ 0: pad(.5, z * .87, t < 14 ? BTN.SHOOT : 0) })); if (r.s.phase === Phase.Goal || r.s.score[0]) { if (z < 0) left++; else right++; } } console.log(`placed shots in an open goal: ${left}, ${right} of 30`); assert.ok(left > 22 && right > 22);

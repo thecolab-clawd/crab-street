@@ -1,8 +1,8 @@
 // The fixed 60 Hz tick: phases around the outside, one round of play inside.
-import { DT, GRAVITY, HEAT_MAX, OUTFIELD, PITCH, PLAYERS, PLAYER_R, attackDir, isKeeper, teamOf } from '../constants.ts';
+import { HEAT_MAX, OUTFIELD, PITCH, PLAYERS, PLAYER_R, teamOf } from '../constants.ts';
 import { Act, Phase } from '../types.ts';
 import type { MatchConfig, MatchState, PlayerInput, SimEvent, Team } from '../types.ts';
-import { HIT, flyBall, hit, inGoal } from './ball.ts';
+import { HIT, flyBall, hang, hit, inGoal } from './ball.ts';
 import { blockSend, bumpBodies, meetBall, pokeSteal } from './contest.ts';
 import { autoSwitch, route } from './control.ts';
 import { addHeat } from './heat.ts';
@@ -11,9 +11,10 @@ import { flySend } from './kick.ts';
 import { atan2, clamp, cos, hyp, rand, sin } from './math.ts';
 import { actPlayer, dribble, movePlayer, settleBody } from './player.ts';
 import { plan } from './plan.ts';
+import { guide } from './strike.ts';
 import { tickPowers } from './powers.ts';
 import { emit, toKickoff, type Ctx } from './state.ts';
-import { DRIB, FLOW, HEAT, SHOT } from './tune.ts';
+import { DRIB, FLOW, HEAT } from './tune.ts';
 
 export function step(s: MatchState, c: MatchConfig, human: (PlayerInput | undefined)[], bots: (PlayerInput | undefined)[]): SimEvent[] {
   const x: Ctx = { s, c, ev: [] }; s.tick++; s.phaseT++;
@@ -37,12 +38,13 @@ function play(x: Ctx): void {
   for (let i = 0; i < OUTFIELD; i++) movePlayer(x, i);
   for (let i = OUTFIELD; i < PLAYERS; i++) stepKeeper(x, i);
   bumpBodies(x); for (let i = 0; i < PLAYERS; i++) settleBody(s.players[i], PLAYER_R);
+  if (live) guide(x);
   if (b.wall < 600) b.wall++;
   if (b.owner >= OUTFIELD) holdBall(x, b.owner);
   else if (b.owner >= 0) { dribble(x); if (live) pokeSteal(x, DRIB.poke, DRIB.pokeEdge); }
   else {
     const px = b.x, py = b.y, pz = b.z; hit.bits = 0; hit.v = 0;
-    if (b.superT > 0) { flySend(x); if (live) blockSend(x, px, pz); } else { hang(x); flyBall(b); }
+    if (b.superT > 0) { flySend(x); if (live) blockSend(x, px, pz); } else { hang(b); flyBall(b); }
     if (live) { for (let i = OUTFIELD; i < PLAYERS; i++) keeperMeets(x, i, px, py, pz); meetBall(x, px, pz); }
     if (hit.bits) {
       const v = clamp(hit.v / 20, .03, 1);
@@ -53,12 +55,6 @@ function play(x: Ctx): void {
   if (live) tickPowers(x);
 }
 
-/** A cross for someone in shooting range sits up as it reaches him: time to see it, set yourself and hit it. */
-function hang(x: Ctx): void {
-  const b = x.s.ball; if (b.kind !== 1 || b.target < 0 || b.target >= OUTFIELD || b.y < .9 || b.vy > 1.5) return;
-  const q = x.s.players[b.target]; if (Math.abs(attackDir(teamOf(b.target)) * PITCH.halfL - q.x) > 9.5 || hyp(b.x - q.x, b.z - q.z) > SHOT.hangR) return;
-  b.vy += GRAVITY * SHOT.hang * DT; const k = 1 - 1.6 * DT; b.vx *= k; b.vz *= k;
-}
 /** Goals, clocks and anything that has gone nowhere for too long. */
 function referee(x: Ctx): void {
   const { s, c } = x, b = s.ball; s.clock++;

@@ -62,17 +62,23 @@ export function onBall(m: Mind): void {
     if (trick(m, near)) return;
   }
   /* where to take it */
-  let best = -99, yaw = br.yaw; const speed = near < 1.7 ? 1.3 : 2.4;
+  const yaw = heading(m, near);
+  br.yaw = br.got < 2 ? yaw : turnTo(br.yaw, yaw, .11);                                                     // knows where he is off to as it arrives; after that, no wriggling
+  out.mx = cos(br.yaw); out.mz = sin(br.yaw);
+  const ahead = openness(m, p.x + out.mx * 3, p.z + out.mz * 3, 4); if (near > 2 && ahead > 2.4 && p.stamina > .3 && gd > 5 && L.sprint > .3) out.buttons |= BTN.SPRINT; else if (near < 1.7) out.buttons |= BTN.CLOSE;
+}
+
+/** The best way to run with the ball from here: goalwards, into room, not through your own people, and no needless changes of mind. */
+export function heading(m: Mind, near: number): number {
+  const { s, br, i, team, d } = m, p = s.players[i]; let best = -99, yaw = br.yaw; const speed = near < 1.7 ? 1.3 : 2.4;
   for (let k = 0; k < 14; k++) {
     const a = k / 14 * Math.PI * 2, c = cos(a), z = sin(a), x1 = p.x + c * speed, z1 = p.z + z * speed; if (Math.abs(x1) > 14.2 || Math.abs(z1) > 7.8) continue;
     const goalward = cos(angDiff(a, atan2(-p.z * .9, d * PITCH.halfL - p.x))), o = Math.min(openness(m, x1, z1, 3), openness(m, p.x + c * speed * .5, p.z + z * speed * .5, 3) + .3);
     let crowd = 0; for (let j = team * TEAM_SIZE; j < (team + 1) * TEAM_SIZE; j++) if (j !== i) crowd += Math.max(0, 2.6 - hyp(s.players[j].x - x1, s.players[j].z - z1)); // not through your own people
     const v = goalward * .95 - crowd * .5 + o * (near < 2 ? 1.15 : .75) + cos(angDiff(a, br.yaw)) * .55 - Math.max(0, Math.abs(z1) - 6.2) * .5 - Math.max(0, Math.abs(x1) - 12) * .7; if (v > best) { best = v; yaw = a; }
   }
-  br.yaw = turnTo(br.yaw, yaw, .16); out.mx = cos(br.yaw); out.mz = sin(br.yaw);
-  const ahead = openness(m, p.x + out.mx * 3, p.z + out.mz * 3, 4); if (near > 2 && ahead > 2.4 && p.stamina > .3 && gd > 5 && L.sprint > .3) out.buttons |= BTN.SPRINT; else if (near < 1.7) out.buttons |= BTN.CLOSE;
+  return yaw;
 }
-
 const d2yaw = (m: Mind) => (m.d > 0 ? 0 : Math.PI);
 const MENU: [number, 'f' | 'b' | 'none' | 'side', '' | 'sprint' | 'close'][] = [
   [.17, 'side', ''], [.17, 'side', 'close'], [.16, 'side', 'sprint'], [.12, 'b', 'sprint'], [.09, 'b', ''], [.07, 'b', 'close'], [.07, 'f', 'sprint'], [.07, 'f', 'close'], [.04, 'none', ''], [.04, 'none', 'sprint'],

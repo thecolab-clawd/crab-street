@@ -4,6 +4,7 @@ import { Act, BTN, Phase } from '../types.ts';
 import type { ControlState, ControllerDef, MatchState, PlayerInput, PlayerState } from '../types.ts';
 import { angDiff, atan2, clamp, hyp, quant } from './math.ts';
 import { emit, type Ctx } from './state.ts';
+import { committed } from './strike.ts';
 import { CTRL } from './tune.ts';
 
 const CARRY = BTN.SPRINT | BTN.CLOSE;
@@ -32,12 +33,12 @@ function put(p: PlayerState, n: PlayerInput, btn: number): void { const o = p.in
 function move(x: Ctx, k: ControlState, j: number, coast = 0): void {
   const n = x.s.players[k.body].input; k.coast = coast; k.hx = quant(n.mx); k.hz = quant(n.mz);
   const { s } = x, a = s.players[k.body], b = s.players[j], held = k.prevButtons;
-  a.slot = -1; a.charge = isStriking(a) ? a.charge : 0; a.chargeBtn = 0; a.buf = 0; a.bufT = 0; a.input.buttons &= CARRY;
-  b.slot = k.slot; if (!isStriking(b)) b.charge = 0; b.chargeBtn = 0; b.buf = 0; b.bufT = 0;
+  a.slot = -1; a.charge = isStriking(a) ? a.charge : 0; a.chargeBtn = 0; if (!committed(a)) { a.buf = 0; a.bufT = 0; } a.input.buttons &= CARRY;
+  b.slot = k.slot; if (!isStriking(b)) b.charge = 0; b.chargeBtn = 0; if (!committed(b)) { b.buf = 0; b.bufT = 0; }
   k.mute = held & ~CARRY; b.input.mx = a.input.mx; b.input.mz = a.input.mz; b.input.ax = a.input.ax; b.input.az = a.input.az; b.input.buttons = held & CARRY; b.prevButtons = held & CARRY;
   emit(x, 'swap', j, k.body, 0, k.slot, b); k.body = j; k.age = 0; k.seen = 0; k.want = 0;
 }
-const isStriking = (p: PlayerState) => p.act >= Act.Pass && p.act <= Act.Shoot && !p.hit;
+const isStriking = (p: PlayerState) => p.act >= Act.Pass && p.act <= Act.Bicycle && !p.hit;
 
 /** How useful each free team-mate would be to take over. Lower is better. */
 function worth(x: Ctx, j: number, team: number): number {

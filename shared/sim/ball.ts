@@ -1,8 +1,8 @@
 // Ball flight: gravity, bounce, roll, spin, walls with rounded corners, cage, goal frames and nets.
-import { BALL_R, DT, GRAVITY, PITCH } from '../constants.ts';
+import { BALL_R, DT, GRAVITY, OUTFIELD, PITCH, attackDir, teamOf } from '../constants.ts';
 import type { BallState } from '../types.ts';
 import { clamp, hyp } from './math.ts';
-import { BALL } from './tune.ts';
+import { BALL, SHOT } from './tune.ts';
 
 const { halfL, halfW, wallH, cageH, cornerR, goalHalfW, goalH, goalD, postR } = PITCH;
 /** Bits describing what was hit, plus the strongest impact, for events. */
@@ -91,6 +91,11 @@ export function flyBall(b: BallState): void {
     b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
     collide(b);
   }
+}
+/** A cross for someone in shooting range sits up as it gets there: time to see it, set yourself and hit it. Depends on the ball alone, so its flight can be foreseen. */
+export function hang(b: BallState): void {
+  if (b.kind !== 1 || b.target < 0 || b.target >= OUTFIELD || b.y < .9 || b.vy > 1.5 || attackDir(teamOf(b.target)) * b.tx < halfL - 9.5 || hyp(b.x - b.tx, b.z - b.tz) > SHOT.hangR) return;
+  b.vy += GRAVITY * SHOT.hang * DT; const k = 1 - 1.6 * DT; b.vx *= k; b.vz *= k;
 }
 /** Keep a body inside the court (bodies never enter the goals). */
 export function clampBody(p: { x: number; z: number; vx: number; vz: number }, r: number): boolean {
