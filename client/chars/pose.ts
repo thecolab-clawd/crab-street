@@ -12,6 +12,8 @@ const NAMES = [
   'ftXL', 'ftYL', 'ftZL', 'ftPL', 'ftWL', 'ftRL', 'kneeL', 'plantL',
   'ftXR', 'ftYR', 'ftZR', 'ftPR', 'ftWR', 'ftRR', 'kneeR', 'plantR',
   'legSpace',
+  // Hands with somewhere to be: wrist target in the character's own frame, and how much it counts (0 leaves the arm to the angles above, which then only steer the elbow).
+  'hXL', 'hYL', 'hZL', 'hIL', 'hXR', 'hYR', 'hZR', 'hIR',
   // Face.
   'jaw', 'smile', 'browUp', 'browAng', 'squint', 'look', 'gazeX', 'gazeY', 'pout',
 ] as const;
@@ -53,27 +55,54 @@ export type Clip = Partial<Record<PoseKey, readonly number[]>>;
 export const playClip = (p: Pose, c: Clip, t: number, w = 1) => { for (const k in c) { const i = PK[k as PoseKey]; p[i] += (keys(t, c[k as PoseKey]!) - p[i]) * w; } };
 /** The same clip performed on the other side. */
 const flipKey = (k: string) => (/(L|R)$/.test(k) && !/^(hip|sp|ch|hd|root)R$/.test(k) ? k.slice(0, -1) + (k.endsWith('L') ? 'R' : 'L') : k);
-const NEG = new Set(['rootX', 'rootRY', 'rootRZ', 'hipX', 'hipRY', 'hipRZ', 'spRY', 'spRZ', 'chRY', 'chRZ', 'hdRY', 'hdRZ', 'gazeX', 'ftXL', 'ftXR']);
+const NEG = new Set(['rootX', 'rootRY', 'rootRZ', 'hipX', 'hipRY', 'hipRZ', 'spRY', 'spRZ', 'chRY', 'chRZ', 'hdRY', 'hdRZ', 'gazeX', 'ftXL', 'ftXR', 'hXL', 'hXR']);
 const MIR = NAMES.map((n, i) => ({ to: PK[flipKey(n) as PoseKey] ?? i, neg: NEG.has(n) ? -1 : 1 }));
 export function mirrorPose(p: Pose, tmp: Pose) { tmp.set(p); for (let i = 0; i < NP; i++) p[MIR[i].to] = tmp[i] * MIR[i].neg; }
 
 const clipCache = new WeakMap<Clip, Clip>();
 export function mirrorClip(c: Clip): Clip { let o = clipCache.get(c); if (!o) { o = {}; for (const k in c) { const n = flipKey(k) as PoseKey, v = c[k as PoseKey]!; o[n] = NEG.has(k) ? v.map((q, i) => (i & 1 ? -q : q)) : v; } clipCache.set(c, o); } return o; }
 /** Everything but the feet: those have their own continuity in feet.ts. */
-const FEET0 = PK.ftXL, FEET1 = PK.plantR;
+const FEET0 = PK.ftXL, FEET1 = PK.plantR, HANDS = [PK.hXL, PK.hXR];
 
-/** Inertial blending: when the source of motion changes, remember the jump and let it decay instead of cross-fading two clips. */
+/** Inertial blending. When the source of motion changes, the body carries on with the speed it had and the difference dies away; the new motion plays at full strength from its first frame. */
 export class Inertia {
-  private off = new Float32Array(NP); private vel = new Float32Array(NP); private last = new Float32Array(NP); private lastV = new Float32Array(NP); private left = 0; private dur = 0.001; private primed = false;
-  /** Call when the generator switches; dur in seconds. */
-  kick(dur: number) { this.left = this.dur = dur; this.pending = true; }
-  private pending = false;
-  reset() { this.left = 0; this.pending = false; this.primed = false; }
+  private off = new Float32Array(NP); private vel = new Float32Array(NP); private last = new Float32Array(NP); private lastV = new Float32Array(NP); private raw = new Float32Array(NP); private w = 0; private t = -1; private pending = 0; private primed = false;
+  /** Call when the generator switches. dur: seconds until nothing of the old motion is left to see. */
+  kick(dur: number) { this.pending = Math.max(0.02, dur); }
+  reset() { this.t = -1; this.pending = 0; this.primed = false; }
   apply(p: Pose, dt: number) {
-    if (this.pending && this.primed) { for (let i = 0; i < NP; i++) { let d = this.last[i] - p[i]; if (ANGLES.has(i)) d = wrapPi(d); this.off[i] = d; this.vel[i] = this.lastV[i] * 0.5; } }
-    this.pending = false;
-    if (this.left > 0) { this.left = Math.max(0, this.left - dt); const u = 1 - this.left / this.dur, w = 1 - u * u * u * (u * (6 * u - 15) + 10), t = this.dur - this.left, e = t * (1 - u) * (1 - u); for (let i = 0; i < NP; i++) if (i < FEET0 || i > FEET1) p[i] += this.off[i] * w + this.vel[i] * e; }
-    if (dt > 0) for (let i = 0; i < NP; i++) { const v = (p[i] - this.last[i]) / dt; this.lastV[i] = this.primed ? clamp(v, -12, 12) : 0; }
+    if (this.pending && this.primed) {
+      for (const h of HANDS) { if (this.last[h + 3] < 0.04) for (let k = 0; k < 3; k++) { this.last[h + k] = p[h + k]; this.lastV[h + k] = 0; } else if (p[h + 3] < 0.04) for (let k = 0; k < 3; k++) p[h + k] = this.last[h + k]; }
+      this.raw.set(p); this.w = 5.5 / this.pending; this.t = 0;
+      for (let i = 0; i < NP; i++) { let d = this.last[i] + this.lastV[i] * dt - p[i]; if (ANGLES.has(i)) d = wrapPi(d); this.off[i] = d; this.vel[i] = 0; }
+    } else if (this.t >= 0 && dt > 0) {
+      // The second frame shows how fast the new motion goes; only then is the difference in speed known.
+      if (this.t === 0) for (let i = 0; i < NP; i++) this.vel[i] = this.lastV[i] - clamp((p[i] - this.raw[i]) / dt, -25, 25);
+      this.t += dt; if (this.t * this.w > 9) this.t = -1;
+    }
+    this.pending = 0;
+    if (this.t >= 0) { const t = this.t, w = this.w, e = Math.exp(-w * t); for (let i = 0; i < NP; i++) if (i < FEET0 || i > FEET1) p[i] += (this.off[i] + (this.vel[i] + w * this.off[i]) * t) * e; for (const h of HANDS) p[h + 3] = clamp(p[h + 3]); }
+    if (dt > 0) for (let i = 0; i < NP; i++) this.lastV[i] = this.primed ? clamp((p[i] - this.last[i]) / dt, -25, 25) : 0;
     this.last.set(p); this.primed = true;
   }
 }
+/** Follow-through: arms, neck and shoulders hang off the trunk on soft springs, so they start late, overshoot and settle. */
+const SOFT: [number, number][] = [...(['L', 'R'] as const).flatMap(s => ([['armF', 1], ['armA', 1], ['armT', 1], ['armE', 1.15], ['armW', 1.2], ['armH', 0.75], ['armC', 1]] as const).map(([k, f]) => [PK[`${k}${s}` as PoseKey], f] as [number, number])), [PK.hdRZ, 1.1], [PK.chRZ, 1.5], [PK.chRY, 1.7]];
+export class Follow {
+  private y = new Float32Array(SOFT.length); private v = new Float32Array(SOFT.length); private x = new Float32Array(SOFT.length); private live = false;
+  reset() { this.live = false; }
+  /** f: cycles a second of the spring; z: damping, under 1 overshoots. */
+  apply(p: Pose, dt: number, f: number, z: number) {
+    if (!this.live) { SOFT.forEach(([i], k) => { this.y[k] = this.x[k] = p[i]; this.v[k] = 0; }); this.live = true; return; }
+    if (dt <= 0) { SOFT.forEach(([i], k) => { p[i] = this.y[k]; }); return; }
+    const n = dt > 0.02 ? 3 : 1, h = Math.min(dt, 0.05) / n;
+    SOFT.forEach(([i, m], k) => {
+      const w = TAU * f * m, k1 = (2 * z) / w, k2 = Math.max(1 / (w * w), h * h * 0.5 + (h * k1) * 0.5, h * k1), k3 = 0.9 * z / w, x1 = p[i], xd = clamp((x1 - this.x[k]) / Math.min(dt, 0.05), -30, 30); this.x[k] = x1;
+      for (let j = 0; j < n; j++) { this.y[k] += h * this.v[k]; this.v[k] += (h * (x1 + k3 * xd - this.y[k] - k1 * this.v[k])) / k2; } p[i] = this.y[k];
+    });
+  }
+}
+/** Settles on 1 after going past it: s is how far past. */
+export const over = (a: number, b: number, v: number, s = 1.4) => { const t = clamp((v - a) / (b - a)) - 1; return 1 + (s + 1) * t * t * t + s * t * t; };
+/** Slow to start, then there: a whip. */
+export const snap = (a: number, b: number, v: number, k = 3) => Math.pow(clamp((v - a) / (b - a)), k);

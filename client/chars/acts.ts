@@ -1,154 +1,168 @@
-// One performance per Act. Times are sim ticks (60 a second), so contact frames land exactly on the sim's.
+// One performance per Act that is not a kick or a trick: defending, falling, keeping goal. Times are sim ticks, so contact frames land exactly on the sim's.
 import { Act, BTN, type PlayerState } from '../../shared/types.ts';
-import { PK, TAU, add, clamp, hump, keys, lerp, set, ss, wrapPi, type Clip } from './pose.ts';
-import { butler, carry, clip, coil, face, keeperReady, type Motion } from './motion.ts';
+import { PK, add, clamp, hump, keys, lerp, set, ss, wrapPi, type Clip } from './pose.ts';
+import { butler, carry, clip, coil, face, hand, jockey, keeperReady, stretch, touchAt, type Motion } from './motion.ts';
 import { skill } from './skillanim.ts';
-import { celebrate, dejected, emote } from './plays.ts';
+import { firstTime, fullSend, header, kick, windup, type Memo } from './strikes.ts';
+import { celebrate, dejected, emote, victoryRun } from './plays.ts';
 
-/** Memory that outlives a frame but not an act. */
-export interface Memo { act: Act; skill: number; start: number; cx: number; cy: number; cz: number; struck: boolean; back: boolean; handed: boolean; side: number; pick: number }
-export const newMemo = (): Memo => ({ act: Act.Run, skill: -1, start: 0, cx: 0, cy: 0.13, cz: 0.5, struck: false, back: false, handed: false, side: 1, pick: 0 });
-
-/* ---- kicks: written for the right foot, x is to the left */
-interface Kick { hit: number; back: [number, number, number]; thru: [number, number, number]; high: [number, number, number]; pitch: number[]; yaw: number; roll?: number; plant: [number, number]; done: number; body: Clip }
-const SHOT: Kick = {
-  hit: 5, back: [-0.05, 0.34, -0.55], thru: [0.03, 0.28, 0.5], high: [0.1, 0.72, 0.62], pitch: [0, 0.9, 2.2, 1.45, 5, 0.8, 8, 0.45, 13, -0.15, 22, 0.1], yaw: 0.12, plant: [0.2, -0.06], done: 14,
-  body: {
-    hipRY: [0, -0.25, 2.5, -0.5, 5, 0.05, 9, 0.45, 15, 0.38, 24, 0], spRY: [0, 0.05, 5, 0.05, 10, -0.2, 24, 0], chRY: [0, 0.25, 2.5, 0.45, 6, -0.1, 11, -0.45, 24, 0], hipRX: [0, 0.02, 3, 0.12, 6, -0.05, 11, -0.24, 24, 0.03], spRX: [0, -0.1, 3, -0.18, 6, 0.24, 11, 0.32, 24, 0.03], chRX: [0, -0.1, 3, -0.12, 7, 0.26, 12, 0.2, 24, 0], hipRZ: [0, -0.12, 5, -0.2, 11, -0.12, 24, 0],
-    hipY: [0, -0.06, 4, -0.075, 9, -0.02, 13, 0.0, 24, -0.03], hipX: [0, 0.05, 5, 0.09, 12, 0.07, 24, 0], hdRX: [0, 0.18, 6, 0.12, 12, -0.25, 24, 0],
-    armFL: [0, 0.1, 3, -0.35, 7, 0.6, 12, 1.0, 24, 0.1], armAL: [0, 1.0, 3, 1.35, 7, 0.95, 12, 0.45, 24, 0.25], armEL: [0, 0.35, 5, 0.3, 12, 0.9, 24, 0.5], armFR: [0, -0.1, 3, 0.35, 7, -0.6, 12, -0.95, 24, 0], armAR: [0, 0.5, 4, 0.55, 10, 0.75, 24, 0.25], armER: [0, 0.7, 5, 0.5, 12, 0.35, 24, 0.5], armTL: [0, 0.4, 24, 0.1], gripL: [0, 0.1, 12, 0.1, 24, 0.3], gripR: [0, 0.6, 12, 0.5, 24, 0.3],
-  },
-};
-const soft = (c: Clip, k: number): Clip => Object.fromEntries(Object.entries(c).map(([n, v]) => [n, v!.map((q, i) => (i & 1 ? q * k : q))])) as Clip;
-const retime = (c: Clip, k: number): Clip => Object.fromEntries(Object.entries(c).map(([n, v]) => [n, v!.map((q, i) => (i & 1 ? q : q * k))])) as Clip;
-const PASS: Kick = { hit: 2, back: [-0.04, 0.12, -0.34], thru: [0.05, 0.1, 0.28], high: [0.09, 0.24, 0.42], pitch: [0, 0.35, 2, 0.02, 6, -0.12, 14, 0], yaw: 1.2, roll: 0, plant: [0.2, -0.04], done: 8, body: { ...retime(soft(SHOT.body, 0.42), 0.55), hipY: [0, -0.07, 4, -0.06, 14, -0.04], hipRX: [0, 0.08, 14, 0.05] } };
-const LOB: Kick = { hit: 3, back: [-0.05, 0.22, -0.45], thru: [0.03, 0.4, 0.4], high: [0.06, 0.66, 0.5], pitch: [0, 0.8, 1.4, 0.7, 3, -0.25, 7, -0.55, 11, -0.3, 18, 0], yaw: 0.35, plant: [0.2, -0.1], done: 11, body: { ...retime(soft(SHOT.body, 0.75), 0.75), spRX: [0, 0, 3, -0.16, 8, -0.24, 18, 0.02], chRX: [0, 0, 3, -0.14, 8, -0.16, 18, 0], hipRX: [0, 0.05, 3, -0.12, 9, -0.22, 18, 0.03] } };
-
-function kick(m: Motion, s: PlayerState, M: Memo, K: Kick, scale = 1, from = 0) {
-  const t = s.actT, R = s.foot ? 1 : 0, L = 1 - R, sg = R ? 1 : -1, { feet, p } = m; carry(m);
-  if (t < K.hit && !s.hit) { M.cx = m.bx; M.cy = m.by; M.cz = m.bz; } else if (!M.struck) { M.struck = true; if (from) { M.cx = m.bx; M.cy = m.by; M.cz = m.bz; } }
-  // The ball may be anywhere round the feet; keep the strike within what a leg can do.
-  const cx = clamp(M.cx, -0.5, 0.5), cz = clamp(M.cz, 0.12, 0.7), cy = Math.max(0.13, M.cy), rel = clamp(wrapPi(s.actA - s.face), -1, 1), dx = -Math.sin(rel), dz = Math.cos(rel), at = (o: readonly [number, number, number], y0: number): [number, number, number] => [cx + dz * o[0] * sg + dx * o[2], y0 + o[1] * scale, cz + dz * o[2] - dx * o[0] * sg];
-  const C: [number, number, number] = [cx - dx * 0.17, Math.max(0.015, cy - 0.12), cz - dz * 0.17], B = at([K.back[0], K.back[1], K.back[2] * scale], Math.max(0, cy - 0.3)), T = at(K.thru, cy * 0.7), H = at(K.high, Math.min(0.3, cy * 0.5)), h = K.hit, D = K.done;
-  const track = (i: number) => keys(t, [h * 0.42, B[i], h, C[i], h + (D - h) * 0.38, T[i], D, H[i], D + 6, H[i] * (i === 1 ? 0.35 : 0.8)]);
-  clip(p, K.body, t, R, 1); face(p, 'effort', hump(-3, h, D + 6, t) * scale);
-  if (t < D && !(m.airborne > 0.25)) feet.plantAt(L, clamp(cx + K.plant[0] * sg, -0.34, 0.34), clamp(cz + K.plant[1], -0.05, 0.4), 0.05, 0.05); else if (!M.handed) { M.handed = true; feet.landNext(R, 0.72); }
-  if (t < D + 1 || (m.speed < 1 && t < D + 5)) feet.put(R, 'kick', { x: track(0), y: track(1), z: track(2), pitch: keys(t, K.pitch), yaw: K.yaw * hump(-4, h, D + 2, t), roll: 0 }, h > 3 ? 0.05 : 0.035);
-}
-/* ---- full-body moves; the feet ride with the pelvis (legSpace 1) and are given in standing coordinates */
 const two = (m: Motion, key: string, a: Partial<Record<'x' | 'y' | 'z' | 'pitch' | 'yaw' | 'roll', number>>, b: typeof a, ease = 0.1, plant = 0) => { m.feet.put(0, key, a, ease, plant); m.feet.put(1, key, { ...b, x: b.x ?? -(a.x ?? 0) }, ease, plant); };
+/** The floor in the character's own frame while he is off it. */
+const floor = (m: Motion) => -m.airborne;
 
-const BIKE: Clip = {
-  rootRX: [0, -0.9, 5, -1.75, 10, -2.35, 18, -3.5, 27, -5.1, 34, -TAU, 44, -TAU], rootY: [0, 0.25, 5, 0.5, 12, 0.62, 20, 0.52, 28, 0.2, 34, 0, 44, 0], hipY: [0, 0, 28, 0, 35, -0.3, 39, -0.22, 44, -0.04], spRX: [0, 0.2, 5, 0.5, 12, 0.35, 24, 0.6, 34, 0.35, 44, 0], chRX: [0, 0, 6, 0.35, 20, 0.3, 34, 0.2, 44, 0], hdRX: [0, 0.3, 8, 0.4, 26, 0.1, 44, 0],
-  armFL: [0, 0.4, 6, -0.3, 20, 0.9, 34, 0.7, 44, 0.1], armAL: [0, 1.2, 8, 1.4, 22, 0.5, 34, 1.1, 44, 0.25], armFR: [0, 0.4, 6, -0.3, 20, 0.9, 34, 0.7, 44, 0.1], armAR: [0, 1.2, 8, 1.4, 22, 0.5, 34, 1.1, 44, 0.25], armEL: [0, 0.4, 20, 1.2, 44, 0.4], armER: [0, 0.4, 20, 1.2, 44, 0.4], legSpace: [0, 1, 29, 1, 34, 0, 44, 0], look: [0, 1, 6, 0.8, 12, 0, 34, 0, 44, 0.8],
-};
-function bicycle(m: Motion, s: PlayerState, M: Memo) {
-  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? -1 : 1; carry(m); clip(m.p, BIKE, t); face(m.p, 'effort'); void M; m.p[PK.rootY] *= 0.6 * (1 - ss(0.1, 0.6, m.airborne)); // the sim jumps too
-  if (t > 33) { two(m, 'land', { x: 0.17, z: 0.1, yaw: 0.2 }, { z: 0.1, yaw: 0.2 }, 0.05, 1); return; }
-  const kx = 0.1 * sg; // scissor: the free leg drives up first, then the striking leg whips over it
-  m.feet.put(R, 'bike', { x: kx, y: keys(t, [0, 0.3, 5, 0.86, 9, 1.05, 16, 0.45, 26, 0.42, 33, 0.1]), z: keys(t, [0, 0.1, 5, 0.82, 9, 0.45, 16, 0.32, 26, 0.25, 33, 0.12]), pitch: keys(t, [0, 0.9, 5, 0.5, 16, 0.7, 33, 0.1]) }, 0.03);
-  m.feet.put(1 - R, 'bike', { x: -kx, y: keys(t, [0, 0.75, 5, 0.3, 12, 0.4, 26, 0.42, 33, 0.1]), z: keys(t, [0, 0.7, 5, 0.15, 12, 0.35, 26, 0.25, 33, 0.12]), pitch: keys(t, [0, 0.5, 10, 0.8, 33, 0.1]) }, 0.03);
-}
-const HEAD: Clip = { spRX: [0, -0.3, 4, -0.38, 6.5, 0.4, 10, 0.32, 20, 0.05], chRX: [0, -0.28, 4, -0.34, 7, 0.38, 11, 0.24, 20, 0], hdRX: [0, -0.35, 4, -0.42, 6.5, 0.45, 10, 0.2, 20, 0], hipRX: [0, 0.2, 5, 0.1, 8, -0.2, 20, 0.05], hipY: [0, 0, 10, 0, 16, -0.12, 24, -0.03], armFL: [0, 0.9, 4, 0.7, 8, -0.7, 14, -0.3, 24, 0], armFR: [0, 0.9, 4, 0.7, 8, -0.7, 14, -0.3, 24, 0], armAL: [0, 0.9, 6, 0.8, 24, 0.25], armAR: [0, 0.9, 6, 0.8, 24, 0.25], armEL: [0, 1.1, 8, 1.3, 24, 0.5], armER: [0, 1.1, 8, 1.3, 24, 0.5], look: [0, 0.3, 14, 0.3, 24, 0.85] };
-function header(m: Motion, s: PlayerState) { carry(m); clip(m.p, HEAD, s.actT); face(m.p, 'effort', 0.8); if (m.airborne > 0.03) two(m, 'jump', { x: 0.11, y: 0.03, z: -0.12, pitch: 0.75 }, { y: 0.09, z: -0.02, pitch: 0.7 }, 0.08); }
-
-const SEND: Clip = {
-  hipY: [0, -0.04, 8, -0.14, 20, -0.2, 30, -0.13, 36, -0.06, 41, 0.02, 50, -0.02, 58, -0.04], hipRY: [0, 0, 10, -0.45, 30, -0.85, 36, 0.05, 42, 0.75, 50, 0.6, 58, 0.1], spRY: [0, 0, 20, -0.1, 33, -0.12, 38, 0.1, 58, 0], chRY: [0, 0, 10, 0.3, 30, 0.25, 36, 0, 42, -0.55, 58, 0], hipRX: [0, 0.05, 20, 0.22, 32, 0.12, 38, -0.12, 44, -0.32, 58, 0], spRX: [0, 0.05, 14, -0.12, 30, -0.36, 37, 0.3, 44, 0.42, 58, 0.05], chRX: [0, 0, 14, -0.12, 30, -0.36, 37, 0.3, 44, 0.25, 58, 0], hipRZ: [0, 0, 30, -0.3, 38, -0.3, 46, -0.15, 58, 0], hipX: [0, 0, 30, 0.12, 40, 0.1, 58, 0], hdRX: [0, 0, 20, 0.2, 36, 0.2, 44, -0.3, 58, 0], hdRY: [0, 0, 28, 0.5, 38, 0, 58, 0],
-  armFL: [0, 0.2, 14, 0.6, 30, 0.3, 37, 0.9, 43, 1.5, 58, 0.2], armAL: [0, 0.4, 14, 1.2, 30, 1.9, 37, 1.2, 43, 0.3, 58, 0.3], armFR: [0, 0, 14, -0.5, 30, -0.7, 38, -0.4, 44, -1.1, 58, 0], armAR: [0, 0.3, 14, 0.8, 30, 1.25, 38, 0.8, 44, 0.8, 58, 0.25], armEL: [0, 0.6, 30, 0.35, 42, 0.8, 58, 0.5], armER: [0, 0.9, 16, 1.4, 30, 0.7, 42, 0.3, 58, 0.5], gripL: [0, 0.3, 20, 0, 58, 0.3], gripR: [0, 0.5, 14, 1, 40, 1, 58, 0.3], armCL: [0, 0, 30, 0.15, 44, 0, 58, 0], rootY: [0, 0, 36, 0, 41, 0.13, 47, 0, 58, 0],
-};
-function fullSend(m: Motion, s: PlayerState, M: Memo) {
-  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? 1 : -1, { p, feet } = m; carry(m); clip(p, SEND, t, R); face(p, 'effort', ss(4, 22, t)); if (t < 36) { M.cx = clamp(m.bx, -0.4, 0.4); M.cy = m.by; M.cz = clamp(m.bz, 0.2, 0.62); }
-  const buzz = ss(16, 34, t) * (t < 34 ? 1 : 0); add(p, { chRZ: Math.sin(t * 2.9) * 0.012 * buzz, hipX: Math.sin(t * 3.3) * 0.004 * buzz });
-  if (t < 46) feet.plantAt(1 - R, clamp(M.cx + 0.21 * sg, -0.36, 0.36), clamp(M.cz - 0.05, 0, 0.42), 0.02, 0.12);
-  const x = [0, -0.12 * sg, 12, -0.16 * sg, 32, -0.2 * sg, 36, M.cx, 40, M.cx + 0.05 * sg, 44, 0.12 * sg, 54, -0.1 * sg], y = [0, 0.05, 12, 0.3, 32, 0.62, 36, Math.max(0.02, M.cy - 0.12), 39, 0.5, 44, 1.0, 54, 0.06], z = [0, 0.1, 12, -0.3, 32, -0.5, 36, M.cz - 0.17, 39, M.cz + 0.32, 44, 0.66, 54, 0.3];
-  if (t < 54) feet.put(R, 'send', { x: keys(t, x), y: keys(t, y), z: keys(t, z), pitch: keys(t, [0, 0.4, 12, 1.2, 32, 1.75, 36, 0.8, 40, 0.3, 45, -0.3, 54, 0]), yaw: 0.1 }, 0.12);
-}
-const TACKLE: Clip = { hipY: [0, -0.12, 4, -0.3, 10, -0.3, 22, -0.05], hipZ: [0, 0, 5, 0.1, 22, 0], hipRX: [0, 0.2, 5, 0.08, 22, 0.05], hipRY: [0, 0.1, 5, 0.4, 12, 0.35, 22, 0], spRX: [0, 0.25, 5, 0.22, 22, 0.03], chRY: [0, -0.1, 5, -0.4, 22, 0], hdRX: [0, -0.2, 5, -0.1, 22, 0], armFL: [0, 0.4, 5, 0.9, 12, 0.7, 22, 0.1], armAL: [0, 0.8, 5, 0.9, 22, 0.25], armFR: [0, -0.2, 5, -0.8, 12, -0.5, 22, 0], armAR: [0, 0.8, 5, 0.9, 22, 0.25], armEL: [0, 0.7, 6, 0.4, 22, 0.5], armER: [0, 0.7, 6, 0.6, 22, 0.5] };
+/* ---- winning it */
+const TACKLE: Clip = { hipY: [0, -0.1, 2, -0.17, 5, -0.36, 10, -0.36, 15, -0.2, 22, -0.05], hipZ: [0, -0.04, 5, 0.17, 10, 0.17, 22, 0], hipRX: [0, 0.26, 5, 0.1, 10, 0.08, 22, 0.05], hipRY: [0, -0.2, 2, -0.25, 5, 0.5, 11, 0.48, 22, 0], spRX: [0, 0.2, 5, 0.26, 11, 0.2, 22, 0.03], chRY: [0, 0.2, 5, -0.52, 11, -0.46, 22, 0], hdRX: [0, -0.2, 5, -0.08, 22, 0], armFL: [0, -0.3, 5, 1.05, 11, 0.9, 22, 0.1], armAL: [0, 0.7, 5, 0.95, 11, 0.9, 22, 0.25], armFR: [0, 0.5, 5, -0.9, 11, -0.75, 22, 0], armAR: [0, 0.6, 5, 0.95, 11, 0.9, 22, 0.25], armEL: [0, 1.0, 6, 0.35, 22, 0.6], armER: [0, 1.0, 6, 0.4, 22, 0.6], gripL: [0, 0.2, 5, 0.05, 22, 0.3], gripR: [0, 0.2, 5, 0.05, 22, 0.3] };
 function tackle(m: Motion, s: PlayerState, M: Memo) {
-  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? -1 : 1; carry(m); clip(m.p, TACKLE, t, R); face(m.p, 'effort', 0.9); const near = m.bd < 1.1 && m.bz > 0.2 ? 1 : 0, w = hump(1, 6, 15, t) * near;
-  if (t < 15) { m.feet.put(R, 'tackle', { x: lerp(0.05 * sg, clamp(m.bx, -0.3, 0.3), w * 0.8), y: keys(t, [0, 0.1, 3, 0.07, 6, 0.04, 15, 0.02]), z: keys(t, [0, 0.25, 4, 0.72, 10, 0.74, 15, 0.45]), pitch: -0.3, yaw: 0.75 }, 0.05); m.feet.put(1 - R, 'drag', { x: -0.11 * sg, y: 0, z: keys(t, [0, -0.1, 5, -0.4, 10, -0.42, 15, -0.15]), pitch: keys(t, [0, 0.5, 6, 1.05, 15, 0.6]), yaw: 0.3 }, 0.06, 0.6); }
-  else if (!M.handed) { M.handed = true; m.feet.landNext(1 - R, 0.5); }
+  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? -1 : 1, near = m.bd < 1.25 && m.bz > 0.15; carry(m); clip(m.p, TACKLE, t, R); face(m.p, 'effort', 0.9);
+  if (t < 14) {
+    const f = near ? touchAt(m, R, 'inside', [m.bx, m.by, m.bz], -0.1, 1.0) : { x: 0.06 * sg, y: 0.03, z: 0.78, pitch: -0.28, yaw: 0.7, roll: 0 }, w = ss(0, 4, t); f.x = clamp(f.x, -0.42, 0.42); f.z = clamp(f.z, 0.3, 0.92);
+    m.feet.put(R, 'tackle', { ...f, z: lerp(0.15, f.z, w), y: f.y + 0.08 * hump(0, 2, 5, t), pitch: lerp(0.4, f.pitch, w) }, 0.05); stretch(m, R, f, w); m.feet.plantAt(1 - R, -0.13 * sg, -0.12, 0.5, 0.06, keys(t, [0, 0.2, 5, 1.1, 14, 0.9]), 'push');
+  } else if (!M.handed) { M.handed = true; m.feet.landNext(1 - R, 0.45); }
 }
-const SLIDE: Clip = { rootY: [0, -0.2, 4, -0.58, 8, -0.7, 40, -0.7], rootZ: [0, 0, 6, -0.12, 40, -0.12], hipRX: [0, -0.2, 6, -0.75, 24, -0.82, 40, -0.7], hipRZ: [0, 0, 7, -0.24, 40, -0.2], hipRY: [0, 0.1, 7, 0.35, 40, 0.3], spRX: [0, 0.2, 8, 0.24, 40, 0.3], chRX: [0, 0.1, 8, 0.2, 40, 0.24], chRY: [0, 0, 8, -0.25, 40, -0.2], hdRX: [0, 0, 8, 0.28, 40, 0.2], armFL: [0, 0.2, 6, -0.75, 40, -0.7], armAL: [0, 0.6, 6, 0.75, 40, 0.7], armEL: [0, 0.5, 7, 0.28, 40, 0.35], armFR: [0, 0.4, 7, 1.2, 40, 1.0], armAR: [0, 0.6, 7, 0.75, 40, 0.6], armER: [0, 0.6, 40, 0.5], armHL: [0, 0, 7, -0.8, 40, -0.8] };
-function slide(m: Motion, s: PlayerState) {
-  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? -1 : 1; carry(m); clip(m.p, SLIDE, t, R); face(m.p, 'effort'); const j = Math.sin(t * 1.9) * 0.008 * ss(30, 10, t);
-  m.feet.put(R, 'slide', { x: lerp(0.06 * sg, clamp(m.bx, -0.25, 0.25), m.bd < 1.2 && m.bz > 0.3 ? 0.6 : 0), y: 0.08 + j + 0.06 * hump(2, 8, 20, t), z: keys(t, [0, 0.3, 5, 0.72, 40, 0.7]), pitch: -0.95, yaw: 0.15 }, 0.06);
-  m.feet.put(1 - R, 'slide', { x: -0.05 * sg, y: 0.04 + j, z: keys(t, [0, 0.0, 6, 0.22, 40, 0.24]), pitch: -0.25, yaw: 0.9, roll: 0.5 }, 0.06); m.p[R ? PK.kneeL : PK.kneeR] = 0.7;
-}
-const DOWN_F: Clip = { rootRX: [0, 0.3, 8, 1.1, 14, 1.5, 46, 1.5], rootY: [0, 0, 6, -0.12, 13, -0.76, 16, -0.72, 20, -0.79, 46, -0.79], spRX: [0, 0.2, 10, -0.05, 15, -0.12, 20, 0, 46, 0], chRX: [0, 0, 13, -0.22, 20, -0.06, 46, -0.05], hdRX: [0, -0.4, 13, -0.75, 20, -0.35, 30, -0.1, 46, -0.35], hdRY: [0, 0, 22, 0.5, 46, 0.2], armFL: [0, 1.2, 9, 1.9, 14, 2.5, 22, 2.75, 46, 2.3], armFR: [0, 1.0, 9, 1.7, 14, 2.4, 22, 2.6, 46, 2.2], armAL: [0, 0.6, 14, 0.6, 46, 0.7], armAR: [0, 0.7, 14, 0.9, 46, 0.8], armEL: [0, 0.7, 14, 0.6, 22, 0.35, 46, 0.7], armER: [0, 0.6, 14, 0.7, 22, 0.5, 46, 0.8], legSpace: [0, 0.3, 6, 1, 46, 1], look: [0, 0, 46, 0] };
-const DOWN_B: Clip = { rootRX: [0, -0.3, 8, -1.0, 14, -1.5, 46, -1.45], rootY: [0, 0, 6, -0.2, 12, -0.8, 15, -0.75, 19, -0.8, 46, -0.8], spRX: [0, 0.3, 10, 0.5, 15, 0.1, 19, 0.2, 28, 0.02, 46, 0.1], chRX: [0, 0.1, 10, 0.4, 15, 0, 46, 0.05], hdRX: [0, 0.4, 12, 0.6, 15, 0.1, 19, 0.3, 28, 0.02, 46, 0.25], hdRY: [0, 0, 24, -0.4, 40, 0.3, 46, 0], armFL: [0, 0.9, 10, 0.4, 15, -0.1, 46, 0.3], armFR: [0, 0.9, 10, 0.4, 15, -0.1, 34, 0.0, 46, 0.5], armAL: [0, 1.1, 15, 1.35, 46, 1.0], armAR: [0, 1.1, 15, 1.2, 46, 0.9], armEL: [0, 0.6, 15, 0.3, 46, 0.6], armER: [0, 0.6, 15, 0.4, 46, 1.0], legSpace: [0, 0.3, 6, 1, 46, 1], look: [0, 0, 46, 0] };
-function fall(m: Motion, s: PlayerState, M: Memo) {
-  const t = Math.min(s.actT, 46), b = M.back, k = Math.sin(t * 0.5) * 0.02 * ss(16, 24, t) * ss(46, 34, t); carry(m); clip(m.p, b ? DOWN_B : DOWN_F, t); face(m.p, t < 14 ? 'shock' : 'gutted');
-  if (b) { const up = keys(t, [0, 0.2, 9, 0.5, 15, 0.42, 22, 0.05, 46, 0.12]); m.feet.put(0, 'fall', { x: 0.17, y: up + 0.02, z: keys(t, [0, 0.3, 9, 0.6, 15, 0.5, 22, 0.15, 46, 0.22]), pitch: 0.3, yaw: 0.3 }, 0.12); m.feet.put(1, 'fall', { x: -0.16, y: up * 1.3 + k, z: keys(t, [0, 0.2, 9, 0.55, 15, 0.4, 22, 0.28, 46, 0.3]), pitch: 0.35, yaw: 0.25 }, 0.12); }
-  else { const up = keys(t, [0, 0.1, 10, 0.3, 14, 0.42, 20, 0.0, 26, -0.03, 46, -0.03]); m.feet.put(0, 'fall', { x: 0.14, y: up, z: keys(t, [0, -0.2, 10, -0.35, 14, -0.4, 20, -0.12, 46, -0.1]), pitch: 1.1, yaw: 0.2 }, 0.12); m.feet.put(1, 'fall', { x: -0.17, y: up * 0.7 + Math.abs(k), z: keys(t, [0, -0.1, 10, -0.2, 14, -0.25, 22, -0.08, 46, -0.06]), pitch: 1.1, yaw: 0.3 }, 0.12); }
-}
-function getUp(m: Motion, s: PlayerState, M: Memo) {
-  const u = clamp(s.actT / Math.max(1, s.actDur)), low = M.pick === 1; carry(m); const p = m.p; face(p, 'effort', 0.6 * (1 - u));
-  const start = low ? SLIDE_END : M.back ? BACK_END : FRONT_END, w = 1 - ss(0, 0.5, u); set(p, { rootRX: start.rx * (1 - ss(0, 0.55, u)), rootY: start.y * (1 - ss(0.12, 0.8, u)), hipRX: lerp(start.hrx, 0.5, ss(0, 0.45, u)) * (1 - ss(0.6, 1, u)), spRX: 0.45 * hump(0.05, 0.45, 1, u), hipY: -0.2 * hump(0.2, 0.6, 1, u), legSpace: start.sp * (1 - ss(0, 0.4, u)), armFL: lerp(0.1, start.back ? -0.9 : 1.2, w), armFR: lerp(0.1, start.back ? -0.7 : 1.3, w), armAL: 0.4 + 0.3 * w, armAR: 0.4 + 0.3 * w, armEL: 0.5, armER: 0.6 + 0.5 * w, hdRX: -0.3 * (1 - u) });
-  const e = ss(0.1, 0.55, u), a = start.back ? 0.35 : -0.25; if (u < 0.86) { m.feet.put(0, 'up', { x: 0.17, y: 0.05 * (1 - e), z: lerp(a, 0.2, e), pitch: lerp(0.4, 0, e), yaw: 0.2 }, 0.14, e); m.feet.put(1, 'up', { x: -0.16, y: 0.1 * hump(0, 0.35, 0.7, u), z: lerp(a - 0.05, -0.12, ss(0.2, 0.75, u)), pitch: lerp(0.8, 0.35, u), yaw: 0.25 }, 0.14, e); }
-}
-const SLIDE_END = { rx: 0, y: -0.7, hrx: -0.7, sp: 0, back: true }, BACK_END = { rx: -1.45, y: -0.8, hrx: 0, sp: 1, back: true }, FRONT_END = { rx: 1.5, y: -0.79, hrx: 0, sp: 1, back: false };
-function stumble(m: Motion, s: PlayerState) {
-  const t = s.actT, w = hump(-6, Math.min(8, s.actDur * 0.4), s.actDur + 4, t), a = t * 0.42 + m.seed * 6; carry(m); face(m.p, 'shock', w);
-  add(m.p, { hipY: -0.09 * w, hipRX: 0.22 * w, spRX: (0.3 + 0.12 * Math.sin(a * 0.8)) * w, spRZ: 0.28 * Math.sin(a) * w, hipRZ: -0.2 * Math.sin(a) * w, hdRX: -0.25 * w, chRY: 0.35 * Math.cos(a) * w }); set(m.p, { armAL: 1.25 + 0.4 * Math.sin(a * 1.6), armAR: 1.25 - 0.4 * Math.sin(a * 1.6), armFL: 0.9 * Math.cos(a * 1.6), armFR: -0.9 * Math.cos(a * 1.6), armEL: 0.5, armER: 0.5, gripL: 0, gripR: 0 }, w); m.gait.width = 0.24;
-}
-function shove(m: Motion, s: PlayerState) { const w = hump(-2, 6, 16, s.actT), R = s.foot ? 1 : 0; carry(m); face(m.p, 'effort', w); clip(m.p, { hipRY: [0, -0.2, 6, 0.55, 16, 0], chRY: [0, -0.3, 6, 0.4, 16, 0], hipZ: [0, -0.02, 6, 0.12, 16, 0], hipRX: [0, 0, 6, 0.24, 16, 0], spRX: [0, 0, 6, 0.12, 16, 0], hipY: [0, -0.08, 6, -0.1, 16, -0.04], armFR: [0, 0.5, 6, 0.55, 16, 0.1], armAR: [0, 0.6, 6, 0.95, 16, 0.3], armER: [0, 1.9, 6, 1.9, 16, 0.6], armTR: [0, 0.3, 6, 0.6, 16, 0], gripR: [0, 1, 16, 0.4], armFL: [0, 0, 6, -0.4, 16, 0], armAL: [0, 0.5, 16, 0.3], armEL: [0, 1, 16, 0.6], hdRY: [0, 0, 6, -0.6, 16, 0] }, s.actT, R); }
-function trap(m: Motion, s: PlayerState) {
-  carry(m); const w = hump(-3, 3, 10, s.actT), R = m.bx > 0 ? 0 : 1, sg = R ? -1 : 1; add(m.p, { hipY: -0.05 * w, spRX: 0.14 * w, hipRZ: 0.12 * sg * w, armAL: 0.55 * w, armAR: 0.55 * w, hdRX: 0.1 * w }); face(m.p, 'focus', w);
-  if (m.by > 0.55) { add(m.p, { spRX: -0.35 * w, chRX: -0.2 * w }); return; }
-  if (s.actT < 7 && m.bd < 0.95 && m.speed < 4.5) { m.feet.hold(1 - R); const d = m.bd || 1; m.feet.put(R, 'trap', { x: m.bx - (m.bx / d) * 0.13, y: m.by + 0.03, z: m.bz - (m.bz / d) * 0.13, pitch: -0.35, yaw: 0.25 }, 0.05); }
-}
-/* ---- keeper */
-const DIVE: Clip = { // to his right; the left version mirrors
-  rootRZ: [0, 0.15, 5, 0.75, 12, 1.42, 18, 1.52, 44, 1.5], rootX: [0, 0, 12, -0.1, 44, -0.12], hipY: [0, -0.18, 3, -0.2, 7, 0, 44, 0], spRZ: [0, 0.2, 8, 0.12, 14, -0.2, 20, -0.08, 44, 0.05], chRZ: [0, 0.1, 10, 0.1, 16, -0.14, 44, 0], hipRX: [0, 0.2, 8, 0, 44, 0.12], spRX: [0, 0.1, 10, -0.1, 24, 0.15, 44, 0.3], hdRZ: [0, -0.2, 14, -0.35, 44, -0.3], legSpace: [0, 0.1, 6, 1, 44, 1], look: [0, 0.8, 44, 0.6],
-  armFR: [0, 0.6, 7, 2.6, 24, 2.7, 44, 1.6], armFL: [0, 0.6, 7, 2.5, 24, 2.55, 44, 1.3], armAR: [0, 0.6, 7, 0.25, 44, 0.3], armAL: [0, 0.4, 7, 0.1, 44, 0.2], armER: [0, 0.9, 6, 0.25, 20, 0.15, 44, 0.8], armEL: [0, 0.9, 6, 0.35, 20, 0.25, 44, 0.9], armWL: [0, 0.6, 44, 0.6], armWR: [0, 0.6, 44, 0.6], gripL: [0, 0, 44, 0.2], gripR: [0, 0, 44, 0.2], armTL: [0, 0, 44, 0], armTR: [0, 0, 44, 0],
+const SLIDE: Clip = { // hip and thigh on the floor, tackling leg long and low, the other folded under, one hand back to steer
+  rootY: [0, -0.14, 3, -0.5, 6, -0.74, 40, -0.74], rootZ: [0, 0, 6, -0.16, 40, -0.12], hipRX: [0, -0.15, 5, -0.8, 14, -0.92, 30, -0.78, 40, -0.6], hipRZ: [0, 0, 6, -0.36, 30, -0.3, 40, -0.2], hipRY: [0, 0.1, 6, 0.42, 40, 0.34], spRX: [0, 0.24, 7, 0.2, 14, 0.3, 40, 0.36], spRZ: [0, 0, 7, 0.24, 40, 0.16], chRX: [0, 0.1, 8, 0.24, 40, 0.28], chRY: [0, 0, 7, -0.34, 40, -0.24], hdRX: [0, 0, 8, 0.26, 40, 0.16], hdRZ: [0, 0, 8, 0.14, 40, 0.06],
+  armFL: [0, 0.1, 5, -0.8, 40, -0.8], armAL: [0, 0.6, 5, 0.8, 40, 0.7], armEL: [0, 0.5, 6, 0.25, 40, 0.3], armFR: [0, 0.6, 5, 1.35, 14, 1.2, 40, 0.8], armAR: [0, 0.6, 6, 0.95, 40, 0.75], armER: [0, 0.8, 6, 0.4, 40, 0.6], armHL: [0, 0, 6, -1.0, 40, -1.0], gripL: [0, 0.1, 40, 0.0], gripR: [0, 0.2, 6, 0.05, 40, 0.1],
 };
-function dive(m: Motion, s: PlayerState) {
-  const t = s.actT, R = s.act === Act.KeeperDiveR ? 1 : 0, sg = R ? 1 : -1, reach = clamp(s.actA), low = 1 - ss(0.15, 0.5, m.airborne); carry(m); clip(m.p, DIVE, t, R, 1); face(m.p, 'haughty', 0.6);
-  // On his side the hip is all that keeps the pelvis off the ground.
-  const tip = Math.abs(m.p[PK.rootRZ]) / 1.5; m.p[PK.rootY] = -tip * 0.77 * lerp(1, low, ss(0, 10, t) * 0.4) + 0.05 * hump(2, 9, 18, t); m.p[PK.rootRZ] *= lerp(0.8, 1, reach);
-  m.feet.put(R, 'dive', { x: -0.11 * sg, y: keys(t, [0, 0, 6, 0.12, 16, 0.22, 44, 0.16]), z: keys(t, [0, 0.1, 8, 0.12, 18, 0.22, 44, 0.2]), pitch: 0.4 }, 0.08); m.feet.put(1 - R, 'dive', { x: 0.14 * sg, y: keys(t, [0, 0, 5, 0.02, 12, 0.24, 20, 0.12, 44, 0.05]), z: keys(t, [0, 0.05, 6, -0.12, 14, 0.05, 44, 0.1]), pitch: 0.7 }, 0.08);
+function slide(m: Motion, s: PlayerState) {
+  const t = s.actT, R = s.foot ? 1 : 0, sg = R ? -1 : 1, on = m.bd < 1.3 && m.bz > 0.3 ? 1 : 0; carry(m); clip(m.p, SLIDE, t, R); face(m.p, 'effort'); const j = Math.abs(Math.sin(t * 1.9)) * 0.01 * ss(26, 8, t) * ss(4, 8, t);
+  m.feet.put(R, 'slide', { x: lerp(0.07 * sg, clamp(m.bx, -0.3, 0.3), 0.7 * on), y: 0.07 + j + 0.1 * hump(2, 7, 16, t), z: keys(t, [0, 0.25, 4, 0.8, 30, 0.78, 40, 0.62]), pitch: -0.95, yaw: 0.12 }, 0.05);
+  m.feet.put(1 - R, 'slide', { x: 0.02 * sg, y: 0.05 + j, z: keys(t, [0, -0.1, 5, 0.12, 30, 0.14, 40, 0.1]), pitch: 0.2, yaw: 1.0, roll: 0.6 }, 0.06); m.p[R ? PK.kneeL : PK.kneeR] = 0.85;
+  hand(m.p, R ? 'L' : 'R', -0.42 * sg, 0.05 + j, -0.5, ss(3, 7, t));
 }
-function keeperJump(m: Motion, s: PlayerState) { const t = s.actT, w = ss(0, 4, t) * ss(26, 18, t); carry(m); set(m.p, { armFL: 2.85, armFR: 2.85, armAL: 0.12, armAR: 0.12, armEL: 0.12, armER: 0.12, armCL: 0.25, armCR: 0.25, spRX: -0.12, chRX: -0.1, hdRX: -0.3, gripL: 0, gripR: 0, hipY: 0 }, w); m.p[PK.hipY] -= 0.2 * hump(16, 20, 26, t); face(m.p, 'effort', 0.5); if (m.airborne > 0.03) two(m, 'kj', { x: 0.11, y: 0.02, z: 0.0, pitch: 0.8 }, { y: 0.22, z: 0.14, pitch: 0.6 }, 0.07); }
-/** Both gloves round the ball. The sim keeps it 0.38 m ahead at 1.1 m. */
-const cradle = { armFL: 0.2, armFR: 0.2, armAL: -0.02, armAR: -0.02, armTL: -0.32, armTR: -0.32, armEL: 1.42, armER: 1.42, armWL: 0.5, armWR: 0.5, armHL: 0.05, armHR: 0.05, gripL: 0.18, gripR: 0.18 };
-function keeperCatch(m: Motion, s: PlayerState) { const w = ss(0, 5, s.actT); carry(m); set(m.p, cradle, w); add(m.p, { spRX: 0.2 * hump(-1, 4, 16, s.actT), hipY: -0.07 * hump(-1, 5, 20, s.actT) }); face(m.p, 'haughty'); m.p[PK.look] = lerp(0.9, 0.25, ss(8, 20, s.actT)); }
-const THROW: Clip = { hipRY: [0, 0, 4, -0.5, 8, 0.25, 14, 0.4, 24, 0], chRY: [0, 0, 4, -0.35, 8, 0.2, 14, 0.35, 24, 0], hipRX: [0, 0.05, 4, 0.05, 8, 0.28, 14, 0.3, 24, 0.03], hipY: [0, -0.02, 5, -0.05, 9, -0.17, 15, -0.14, 24, -0.02], spRX: [0, 0, 8, 0.18, 24, 0.03], armFR: [0, 0.2, 3, -0.3, 4.5, -0.75, 7, 0.75, 11, 1.7, 16, 1.5, 24, 0.1], armAR: [0, 0.05, 5, 0.35, 8, 0.15, 24, 0.2], armER: [0, 1.4, 4, 0.5, 7, 0.2, 12, 0.35, 24, 0.4], armTR: [0, -0.3, 5, 0, 24, 0], gripR: [0, 0.2, 7, 0, 24, 0.3], armFL: [0, 0.3, 4, 0.9, 9, 0.3, 14, -0.5, 24, 0], armAL: [0, 0, 5, 0.5, 14, 0.5, 24, 0.2], armEL: [0, 1.3, 5, 0.4, 24, 0.4], armTL: [0, -0.3, 5, 0, 24, 0] };
-function keeperThrow(m: Motion, s: PlayerState) { carry(m); clip(m.p, THROW, s.actT); face(m.p, 'haughty'); if (s.actT < 18) { m.feet.put(0, 'lunge', { x: 0.12, y: 0.08 * hump(1, 4, 8, s.actT), z: keys(s.actT, [0, 0.1, 8, 0.42, 18, 0.4]) }, 0.08, 1); m.feet.put(1, 'lunge', { x: -0.13, y: 0, z: keys(s.actT, [0, 0, 8, -0.28, 18, -0.25]), pitch: keys(s.actT, [0, 0, 9, 0.8, 18, 0.7]) }, 0.08, 0.7); } }
+function shove(m: Motion, s: PlayerState) {
+  const t = s.actT, R = s.foot ? 1 : 0; carry(m); face(m.p, 'effort', hump(-2, 5, 16, t));
+  clip(m.p, { hipRY: [0, -0.35, 2, -0.4, 5, 0.6, 9, 0.6, 16, 0], chRY: [0, -0.35, 5, 0.42, 9, 0.4, 16, 0], hipZ: [0, -0.08, 2, -0.1, 5, 0.2, 9, 0.18, 16, 0], hipRZ: [0, 0, 5, 0.2, 9, 0.18, 16, 0], hipRX: [0, 0.05, 5, 0.26, 16, 0.02], spRX: [0, 0.1, 5, 0.08, 16, 0], hipY: [0, -0.12, 2, -0.17, 5, -0.12, 16, -0.04], armFR: [0, 0.3, 5, 0.6, 16, 0.1], armAR: [0, 0.4, 5, 1.05, 9, 1.0, 16, 0.3], armER: [0, 1.7, 5, 1.95, 16, 0.6], armTR: [0, 0.3, 5, 0.6, 16, 0], gripR: [0, 1, 16, 0.4], armFL: [0, 0.4, 5, -0.5, 16, 0], armAL: [0, 0.5, 5, 0.75, 16, 0.3], armEL: [0, 1, 16, 0.6], hdRY: [0, 0.2, 5, -0.7, 16, 0], hdRZ: [0, 0, 5, -0.15, 16, 0] }, t, R);
+}
+
+/* ---- going down and getting up */
+const DOWN_F: Clip = { // hands first, then chest, then the legs fold over behind and drop
+  rootRX: [0, 0.25, 5, 0.75, 9, 1.25, 13, 1.56, 17, 1.68, 23, 1.52, 46, 1.52], rootY: [0, 0, 5, -0.1, 9, -0.48, 13, -0.79, 17, -0.7, 22, -0.8, 46, -0.8], spRX: [0, 0.3, 6, 0.1, 12, -0.1, 16, -0.34, 23, -0.04, 36, 0, 42, -0.2, 46, -0.26], chRX: [0, 0.1, 13, -0.2, 17, -0.3, 23, -0.06, 38, -0.04, 46, -0.25], hdRX: [0, -0.5, 9, -0.75, 14, -0.5, 18, -0.8, 24, 0.1, 34, 0.12, 40, -0.3, 46, -0.5], hdRY: [0, 0, 18, 0, 25, 0.75, 34, 0.7, 41, -0.2, 46, 0],
+  armFL: [0, 1.3, 7, 1.8, 14, 2.3, 24, 2.5, 46, 2.0], armFR: [0, 1.1, 7, 1.6, 14, 2.1, 24, 2.7, 46, 2.0], armAL: [0, 0.8, 14, 0.7, 24, 0.9, 46, 0.7], armAR: [0, 0.9, 14, 0.9, 24, 0.6, 46, 0.7], armEL: [0, 0.4, 9, 0.35, 14, 1.2, 24, 0.7, 46, 1.6], armER: [0, 0.4, 9, 0.35, 14, 1.1, 24, 1.0, 46, 1.6], gripL: [0, 0, 14, 0, 26, 0.35, 40, 0.1], gripR: [0, 0, 14, 0, 26, 0.35, 40, 0.1], legSpace: [0, 0.4, 5, 1, 46, 1], look: [0, 0.3, 6, 0, 46, 0] };
+const DOWN_B: Clip = { // feet gone from under him: seat, back, head, and the heels last
+  rootRX: [0, -0.2, 6, -0.85, 10, -1.2, 14, -1.55, 18, -1.72, 24, -1.5, 36, -1.48, 46, -1.15], rootY: [0, 0.02, 5, -0.1, 10, -0.8, 14, -0.76, 17, -0.8, 46, -0.8], spRX: [0, 0.35, 9, 0.6, 14, 0.15, 18, 0.3, 26, 0.02, 38, 0.1, 46, 0.35], chRX: [0, 0.15, 9, 0.45, 14, 0, 26, 0, 40, 0.15, 46, 0.3], hdRX: [0, 0.4, 9, 0.7, 14, 0.2, 18, 0.45, 25, -0.05, 36, 0, 42, 0.45, 46, 0.3], hdRY: [0, 0, 24, -0.4, 38, 0.3, 46, 0],
+  armFL: [0, 1.2, 5, 0.9, 11, -0.5, 46, -0.6], armFR: [0, 1.4, 5, 1.0, 11, -0.4, 30, 0.1, 40, 0.8, 46, -0.4], armAL: [0, 1.2, 14, 1.2, 46, 0.7], armAR: [0, 1.3, 14, 1.3, 46, 0.7], armEL: [0, 0.4, 14, 0.2, 38, 0.5, 46, 1.3], armER: [0, 0.4, 14, 0.2, 38, 1.2, 46, 1.3], gripL: [0, 0, 46, 0.1], gripR: [0, 0, 46, 0.1], legSpace: [0, 0.3, 5, 1, 46, 1], look: [0, 0, 46, 0] };
+function fall(m: Motion, s: PlayerState, M: Memo) {
+  const t = Math.min(s.actT, 46), b = M.back, y0 = floor(m), fly = ss(0.02, 0.35, m.airborne); carry(m); clip(m.p, b ? DOWN_B : DOWN_F, t); face(m.p, t < 14 ? 'shock' : 'gutted'); m.p[PK.rootRZ] = (M.side * (b ? 0.12 : 0.18)) * hump(4, 16, 34, t); m.p[PK.rootY] = lerp(m.p[PK.rootY], Math.max(m.p[PK.rootY], -0.42), fly);
+  if (b) { m.feet.put(0, 'fall', { x: 0.17, y: keys(t, [0, 0.25, 7, 0.55, 14, 0.62, 20, 0.12, 23, 0.16, 27, 0.06, 40, 0.08, 46, 0.3]), z: keys(t, [0, 0.4, 7, 0.68, 14, 0.42, 20, 0.2, 40, 0.22, 46, 0.42]), pitch: keys(t, [0, -0.3, 14, 0.2, 24, 0.5, 46, 0.1]), yaw: 0.35 }, 0.1); m.feet.put(1, 'fall', { x: -0.17, y: keys(t, [0, 0.2, 7, 0.65, 16, 0.75, 23, 0.36, 38, 0.38, 46, 0.4]), z: keys(t, [0, 0.35, 7, 0.6, 16, 0.4, 23, 0.36, 46, 0.45]), pitch: keys(t, [0, -0.3, 16, 0.2, 24, 0.05, 46, 0.05]), yaw: 0.25 }, 0.1); }
+  else {
+    m.feet.put(0, 'fall', { x: 0.13, y: keys(t, [0, 0.12, 8, 0.2, 14, 0.42, 18, 0.62, 24, 0.12, 27, 0.02, 46, 0.0]), z: keys(t, [0, -0.25, 8, -0.35, 14, -0.42, 18, -0.36, 24, -0.2, 46, -0.12]), pitch: 1.2, yaw: 0.25 }, 0.1); m.feet.put(1, 'fall', { x: -0.17, y: keys(t, [0, 0.05, 8, 0.14, 14, 0.3, 19, 0.42, 26, 0.03, 46, 0.0]), z: keys(t, [0, -0.1, 8, -0.25, 14, -0.32, 19, -0.3, 26, -0.1, 46, -0.05]), pitch: 1.1, yaw: 0.35 }, 0.1);
+    const w = ss(5, 9, t) * (1 - fly * 0.7), k = ss(20, 27, t) * (1 - ss(38, 44, t)); hand(m.p, 'L', lerp(0.3, 0.4, k), y0 + 0.05, lerp(0.5, 0.66, k), w); hand(m.p, 'R', lerp(-0.32, -0.22, k), y0 + 0.05, lerp(0.46, 0.7, k), w);
+  }
+}
+/** Up again, always by way of a hand on the floor: push, one foot through, stand. */
+function getUp(m: Motion, s: PlayerState, M: Memo) {
+  if (M.pick === 3) { carry(m); if (m.airborne > 0.03) for (const i of [0, 1]) m.feet.put(i, 'kj', { x: i ? -0.14 : 0.14, y: 0, z: 0.05, pitch: 0.6 }, 0.1); return; } // he only jumped
+  const u = clamp(s.actT / Math.max(1, s.actDur)), from = M.pick === 1 ? 'slide' : M.pick === 2 ? 'side' : M.back ? 'back' : 'front', p = m.p, sg = M.side, L = sg > 0; carry(m); face(p, 'effort', 0.7 * (1 - u)); const y0 = floor(m), rise = keys(u, [0, 0, 0.18, 0.06, 0.5, 0.5, 0.78, 0.92, 1, 1]), low = -0.8 * (1 - rise);
+  const push = 1 - ss(0.42, 0.7, u), tip = 1 - ss(0.05, 0.6, u), one = L ? 'L' : 'R', far = L ? 'R' : 'L', a = L ? 0 : 1;
+  if (from === 'front') {
+    set(p, { rootRX: 1.5 * (1 - ss(0.08, 0.62, u)), rootY: low, hipRX: 0.55 * hump(0.1, 0.5, 1, u), spRX: 0.4 * hump(0.15, 0.55, 1, u), chRX: 0, hdRX: -0.55 * tip - 0.1, legSpace: 1 - ss(0.12, 0.42, u), hipRZ: 0.12 * sg * hump(0.2, 0.5, 0.9, u), look: ss(0.5, 1, u) * 0.8 });
+    hand(p, 'L', 0.26, y0 + 0.05, 0.46, push); hand(p, 'R', -0.26, y0 + 0.05, 0.46, push); if (u < 0.88) { m.feet.put(a, 'up', { x: 0.13 * sg, y: 0.05 * hump(0.15, 0.35, 0.55, u), z: lerp(-0.4, 0.3, ss(0.12, 0.5, u)), pitch: lerp(1.1, 0, ss(0.15, 0.5, u)), yaw: 0.2 }, 0.1, ss(0.4, 0.6, u)); m.feet.put(1 - a, 'up', { x: -0.14 * sg, y: 0, z: lerp(-0.5, -0.14, ss(0.1, 0.7, u)), pitch: lerp(1.2, 0.55, ss(0.4, 0.9, u)), yaw: 0.25 }, 0.1, ss(0.35, 0.6, u)); }
+  } else {
+    // From the seat, the back or the side: roll onto one hand, tuck a shin, swing up over it.
+    const rx = from === 'back' ? -1.15 : from === 'side' ? 0 : -0.1; set(p, { rootRX: rx * (1 - ss(0, 0.42, u)), rootRZ: from === 'side' ? -1.45 * sg * (1 - ss(0, 0.5, u)) : -0.38 * sg * hump(0, 0.35, 0.75, u), rootY: low, rootZ: -0.12 * tip, hipRX: lerp(from === 'slide' ? -0.6 : -0.1, 0.5, ss(0.05, 0.5, u)) * (1 - ss(0.6, 1, u)), spRX: 0.42 * hump(0, 0.45, 1, u) + 0.2 * tip, chRY: 0.35 * sg * push, hdRX: -0.2 * hump(0.1, 0.5, 1, u), legSpace: from === 'slide' ? 0 : 1 - ss(0.05, 0.35, u), look: ss(0.35, 0.8, u) * 0.85, [`armF${far}`]: 0.9, [`armA${far}`]: 0.5, [`armE${far}`]: 1.1 } as never);
+    hand(p, one, 0.44 * sg, y0 + 0.05, -0.3 + 0.2 * u, push); if (u < 0.88) { m.feet.put(1 - a, 'up', { x: -0.16 * sg, y: 0.03 * hump(0, 0.2, 0.4, u), z: lerp(0.5, 0.2, ss(0, 0.6, u)), pitch: lerp(-0.4, 0, ss(0, 0.3, u)), yaw: 0.2 }, 0.1, ss(0.25, 0.5, u)); m.feet.put(a, 'up', { x: 0.13 * sg, y: 0.02, z: lerp(0.12, -0.2, ss(0.2, 0.7, u)), pitch: lerp(0.6, 0.75, u), yaw: 0.35 }, 0.1, ss(0.35, 0.6, u)); }
+  }
+}
+/** Sent the wrong way. A knock is a stagger; being properly done costs him his ankles, a hand on the floor and some dignity. */
+function stumble(m: Motion, s: PlayerState, M: Memo) {
+  const t = s.actT, D = Math.max(1, s.actDur), u = clamp(t / D), done = ss(20, 26, D), w = hump(-0.12, 0.22, 1.12, u), rel = wrapPi(s.actA - m.face), dx = done ? -Math.sin(rel) : M.side * 0.8, dz = done ? Math.cos(rel) : 0.4, sg = dx >= 0 ? 1 : -1, a = t * 0.5 + m.seed * 6, { p } = m; carry(m); face(p, 'shock', ss(0, 0.12, u) * (1 - ss(0.75, 1, u)));
+  const dip = hump(0.08, 0.42, 0.95, u) * done; add(p, { hipY: -0.1 * w - 0.3 * dip, hipX: dx * (0.1 * w + 0.16 * dip), hipZ: dz * 0.1 * w - 0.06 * dip, hipRX: 0.16 * w + 0.22 * dip, spRX: 0.2 * w + 0.2 * dip, hipRZ: -dx * (0.18 * w + 0.4 * dip), spRZ: -dx * 0.2 * w + dx * 0.1 * dip, chRY: -sg * 0.35 * dip + 0.25 * Math.cos(a) * w * (1 - done), hdRX: -0.3 * w - 0.2 * dip, hdRZ: dx * 0.3 * dip });
+  const o = sg > 0 ? 'L' : 'R', f = sg > 0 ? 'R' : 'L', wheel = Math.sin(a * 1.5); set(p, { [`armA${f}`]: 1.5 + 0.35 * wheel, [`armF${f}`]: -0.5 * wheel, [`armE${f}`]: 0.35, [`armA${o}`]: 1.1 - 0.4 * wheel * (1 - done), [`armF${o}`]: 0.5 * Math.cos(a * 1.5), [`armE${o}`]: 0.4, gripL: 0, gripR: 0 } as never, w);
+  hand(p, o, sg * 0.56, floor(m) + 0.05, 0.22 + 0.1 * dz, hump(0.14, 0.42, 0.8, u) * done); m.gait.width = 0.24; m.gait.wide = 0.08 * w;
+  if (done && u < 0.62) { m.feet.plantAt(sg > 0 ? 0 : 1, sg * 0.4, 0.12 + 0.12 * dz, 0.5, 0.09, 0, 'lurch'); m.feet.put(sg > 0 ? 1 : 0, 'drag', { x: -sg * lerp(0.2, 0.34, ss(0, 0.4, u)), y: 0.0, z: -0.12 - 0.1 * dip, pitch: 0.7 + 0.3 * dip, yaw: 0.5, roll: -0.5 * dip }, 0.1, 0.8); } // the ankle that went
+}
+
+/* ---- bringing it down */
+/** Whatever part suits the height: sole, inside, thigh, chest. t counts from contact, negative before; w is how much of it to do. */
+function cushion(m: Motion, M: Memo, t: number, foot: number) {
+  const { p } = m; if (t <= 0 || !M.con) { M.at = m.ahead(Math.max(0, -t)); M.con = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }; } const [x, y, z] = t > 0 ? [m.bx, m.by, m.bz] : M.at, w = ss(-8, 0, t) * (1 - ss(2, 9, t)) * ss(1.3, 0.95, Math.hypot(x, z)), side = foot ? -1 : 1; face(p, 'focus', w); p[PK.look] = lerp(p[PK.look], 1, w);
+  // Settle on a part and stay with it: the forecast wobbles, he should not.
+  // The chest only for what falls on it; a high ball in front or out to the side is picked out of the air with the foot.
+  const own = (k: string) => (M.kind === k ? 0.12 : -0.04), r = Math.hypot(x, z), kind = y > 0.98 - own('chest') && (r < 0.5 + own('chest') || y > 1.5) ? 'chest' : y > 0.62 - own('thigh') && y < 1.05 && r < 0.5 + own('thigh') ? 'thigh' : 'foot'; M.kind = kind; M.plan = M.plan && 'take' + kind;
+  if (kind === 'chest') { const give = ss(0, 4, t); add(p, { hipRX: -0.1 * w, spRX: (-0.34 + 0.3 * give) * w, chRX: (-0.32 + 0.34 * give) * w, hdRX: 0.35 * w, hipZ: clamp(z - m.R - 0.2, -0.3, 0.3) * w, hipX: clamp(x, -0.35, 0.35) * w, hipY: clamp(y - 1.3, -0.25, 0.1) * w, armAL: 0.9 * w, armAR: 0.9 * w, armFL: -0.3 * w, armFR: -0.3 * w }); return; }
+  add(p, { hipY: -0.06 * w, spRX: 0.12 * w, hipRZ: 0.12 * side * w, armAL: 0.55 * w, armAR: 0.55 * w, armFL: 0.15 * w, armFR: 0.15 * w, chRY: 0.15 * side * w }); if (t < -5 || t > 5 || Math.hypot(x, z) > 1.15) return;
+  if (kind === 'thigh') { m.feet.put(foot, 'thigh', { x: clamp(x, -0.3, 0.3), y: clamp(y - 0.42, 0.2, 0.5), z: clamp(z - 0.1, -0.05, 0.3), pitch: 0.5, yaw: 0.05 }, 0.07); add(p, { hipX: clamp(x - side * 0.09, -0.25, 0.25) * 0.7 * w, hipZ: clamp(z - 0.38, -0.25, 0.3) * w }); return; }
+  const high = ss(0.55, 1.15, y) * w; if (high > 0) add(p, { hipRX: -0.3 * high, spRX: -0.12 * high, hdRX: 0.3 * high, armAL: 0.35 * high, armAR: 0.35 * high, hipRY: -side * 0.2 * high });
+  const slow = m.speed < 3.4 && y < 0.3, f = slow ? touchAt(m, foot, 'sole', [x, y, z], -0.42, 0.1) : touchAt(m, foot, 'inside', [x, y, z], -0.05, 1.0); m.feet.put(foot, slow ? 'sole' : 'inside', f, 0.075); stretch(m, foot, f, ss(-6, 0, t) * (1 - ss(1, 6, t)), high ? 0.02 : 0.08);
+}
+
+/** On the move or on the spot. Two thresholds, so a man drifting to a halt does not sit down and stand up again; each stop starts the performance afresh. */
+function onMove(m: Motion, M: Memo, t: number, go: number, stop: number) {
+  const walk = m.speed > (M.kind === 'walk' ? stop : go); if (!walk && M.kind === 'walk') M.start = t; M.kind = walk ? 'walk' : 'pose'; M.plan = M.kind; return walk;
+}
+
+/* ---- keeper */
+const DIVE: Clip = { // to his right; the left version mirrors. Load, near hip leads, far leg drives, one long line, then hands, shoulder, hip.
+  rootRZ: [0, 0.1, 3, 0.36, 6, 0.86, 10, 1.32, 15, 1.5, 44, 1.5], rootX: [0, 0, 5, -0.12, 12, -0.14, 44, -0.12], hipY: [0, -0.26, 2, -0.24, 5, -0.03, 8, 0, 44, 0], spRZ: [0, -0.16, 3, 0.1, 7, 0.2, 13, -0.12, 17, -0.24, 24, -0.05, 44, 0.05], chRZ: [0, -0.1, 4, 0.12, 9, 0.14, 15, -0.16, 24, 0, 44, 0], hipRX: [0, 0.3, 6, 0.0, 14, -0.12, 26, 0.12, 44, 0.42], spRX: [0, 0.2, 7, -0.12, 14, -0.18, 24, 0.12, 44, 0.42], chRX: [0, 0.05, 7, -0.1, 14, -0.1, 28, 0.15, 44, 0.25], hdRZ: [0, -0.1, 6, -0.3, 14, -0.42, 26, -0.25, 44, -0.2], chRY: [0, 0, 6, 0.18, 14, 0.1, 44, 0], legSpace: [0, 0, 3, 0.35, 7, 1, 44, 1], look: [0, 0.9, 20, 0.8, 44, 0.6],
+  armFR: [0, 0.4, 3, 1.2, 7, 2.55, 18, 2.75, 30, 1.9, 44, 1.2], armFL: [0, 0.4, 3, 0.9, 7, 2.4, 18, 2.6, 30, 1.7, 44, 1.1], armAR: [0, 0.6, 7, 0.2, 44, 0.3], armAL: [0, 0.8, 7, 0.2, 44, 0.25], armER: [0, 1.2, 3, 0.9, 7, 0.12, 18, 0.12, 30, 0.9, 44, 1.5], armEL: [0, 1.2, 3, 1.0, 8, 0.15, 18, 0.2, 30, 1.0, 44, 1.6], armWL: [0, 0.6, 44, 0.6], armWR: [0, 0.6, 44, 0.6], gripL: [0, 0, 44, 0.12], gripR: [0, 0, 44, 0.12], armTL: [0, 0.3, 7, 0, 44, 0], armTR: [0, 0.3, 7, 0, 44, 0],
+};
+/** Gloves to the ball, wherever this body is pointing. fists: too hot to hold. */
+function gloves(m: Motion, w: number, fists = false) { const { p } = m, d = Math.hypot(m.bx, m.by - 1.1, m.bz); if (d > 1.7) return 0; const k = w * ss(1.7, 1.15, d), g = m.R + (fists ? 0.1 : 0.045), l = Math.hypot(m.bx, m.bz) || 1; hand(p, 'L', m.bx + 0.1, m.by - (fists ? 0.02 : 0.05), m.bz - (m.bz / l) * g * 0.6 - 0.04, k); hand(p, 'R', m.bx - 0.1, m.by - (fists ? 0.02 : 0.05), m.bz - (m.bz / l) * g * 0.6 - 0.04, k); if (fists) set(p, { gripL: 1, gripR: 1 }, k); return k; }
+function dive(m: Motion, s: PlayerState) {
+  const t = s.actT, R = s.act === Act.KeeperDiveR ? 1 : 0, sg = R ? -1 : 1, reach = clamp(s.actA), p = m.p, g = m.airborne, live = s.noBall === 0 && t < 24; carry(m); clip(p, DIVE, t, R, 1); face(p, t < 16 ? 'effort' : 'haughty', 0.7);
+  const tip = Math.abs(p[PK.rootRZ]) / 1.5, h = keys(t, [0, 0, 5, -0.2, 12, -0.52, 17, -0.78, 44, -0.78]); p[PK.rootY] = Math.max(h * lerp(1, 0.75, ss(0.1, 0.45, g)), -0.8) - (t > 15 ? g * 0.4 : 0) - tip * 0.02; p[PK.rootRZ] *= lerp(0.88, 1, reach);
+  if (t < 4) m.feet.plantAt(1 - R, 0.3 * -sg, 0.02, 0.3, 0.05, 0.5 * ss(1, 4, t), 'drive'); else m.feet.put(1 - R, 'dive', { x: 0.13 * -sg, y: keys(t, [4, 0.0, 9, 0.08, 14, 0.3, 19, 0.1, 44, 0.12]), z: keys(t, [4, 0.0, 9, -0.12, 14, -0.05, 22, 0.1, 44, 0.3]), pitch: keys(t, [4, 0.9, 14, 0.95, 44, 0.5]) }, 0.08);
+  if (t < 3) m.feet.plantAt(R, 0.34 * sg, 0.08, 0.7, 0.06, 0, 'step'); else m.feet.put(R, 'dive', { x: 0.1 * sg, y: keys(t, [3, 0.05, 7, 0.34, 14, 0.36, 22, 0.24, 44, 0.24]), z: keys(t, [3, 0.1, 7, 0.32, 14, 0.24, 22, 0.24, 44, 0.42]), pitch: 0.55 }, 0.08);
+  if (live) gloves(m, ss(2, 7, t));
+}
+function keeperJump(m: Motion, s: PlayerState, hot: boolean) {
+  const t = s.actT, w = ss(0, 4, t) * ss(26, 17, t), p = m.p; carry(m); set(p, { armFL: 2.8, armFR: 2.8, armAL: 0.14, armAR: 0.14, armEL: 0.2, armER: 0.2, armCL: 0.25, armCR: 0.25, spRX: -0.16, chRX: -0.14, hdRX: -0.35, gripL: 0, gripR: 0, hipY: 0.02 }, w); p[PK.hipY] -= 0.28 * hump(16, 20, 27, t); p[PK.spRX] += 0.25 * hump(15, 20, 27, t); face(p, 'effort', 0.5);
+  if (m.airborne > 0.03) { m.feet.put(0, 'kj', { x: 0.11, y: 0.03, z: -0.08, pitch: 0.95 }, 0.07); m.feet.put(1, 'kj', { x: -0.13, y: 0.34, z: 0.24, pitch: 0.6 }, 0.09); } if (s.noBall === 0) gloves(m, w, hot);
+}
+function keeperCatch(m: Motion, s: PlayerState, M: Memo) {
+  const t = s.actT, low = M.pick === 2 ? 1 : 0, give = hump(-1, 4, 15, t), sink = low * (1 - ss(5, 17, t)), p = m.p; carry(m); face(p, 'haughty');
+  add(p, { spRX: 0.26 * give + 0.35 * sink, chRX: 0.12 * give, hipRX: 0.1 * give + 0.4 * sink, hipY: -0.1 * give - 0.42 * sink, chRY: 0.25 * Math.sin(t * 0.09) * ss(16, 26, t), hdRY: 0.5 * Math.sin(t * 0.09) * ss(16, 26, t) }); set(p, { armFL: 0.25, armFR: 0.25, armAL: 0.32, armAR: 0.32, armTL: 0.2, armTR: 0.2, armEL: 1.5, armER: 1.5, armWL: 0.5, armWR: 0.5, gripL: 0.15, gripR: 0.15 }, 1); clasp(m, 1); p[PK.look] = lerp(0.95, 0.2, ss(6, 18, t)); m.gait.width = lerp(0.14, 0.24, sink);
+}
+/** Both hands round it: heels of the hands behind and below, as taught. */
+function clasp(m: Motion, w: number) { const r = m.R + 0.015; hand(m.p, 'L', m.bx + r * 0.86, m.by - 0.05, m.bz - 0.1, w); hand(m.p, 'R', m.bx - r * 0.86, m.by - 0.05, m.bz - 0.1, w); }
+const THROW: Clip = { // the ball stays in the crook of the hands until the 7th tick; the body does the winding up
+  hipRY: [0, 0, 3, -0.42, 5, -0.4, 8, 0.3, 14, 0.42, 24, 0], chRY: [0, 0, 3, -0.4, 5, -0.36, 8, 0.3, 14, 0.42, 24, 0], hipRX: [0, 0.05, 4, -0.08, 8, 0.24, 14, 0.34, 24, 0.03], hipY: [0, -0.02, 4, -0.1, 8, -0.13, 14, -0.18, 24, -0.02], spRX: [0, 0, 4, -0.12, 8, 0.2, 13, 0.26, 24, 0.03], hipZ: [0, 0, 4, -0.08, 9, 0.14, 16, 0.12, 24, 0], hdRY: [0, 0, 4, 0.7, 8, -0.4, 16, -0.4, 24, 0],
+  armFR: [0, 0.3, 6, 0.8, 8, 1.6, 11, 1.75, 16, 0.9, 24, 0.1], armAR: [0, 0.2, 6, 0.4, 9, 0.1, 24, 0.2], armER: [0, 1.4, 6, 1.1, 8.5, 0.1, 13, 0.15, 24, 0.4], armWR: [0, 0.4, 9, 0.9, 24, 0], gripR: [0, 0.2, 7, 0, 24, 0.3], armFL: [0, 0.3, 5, 0.9, 9, 0.2, 13, -0.6, 24, 0], armAL: [0, 0.2, 8, 0.7, 14, 0.6, 24, 0.2], armEL: [0, 1.3, 8, 0.8, 24, 0.4] };
+function keeperThrow(m: Motion, s: PlayerState, M: Memo) {
+  const t = s.actT; carry(m); clip(m.p, THROW, t); face(m.p, 'haughty'); if (t < 7) clasp(m, 1); if (t < 18) { m.feet.put(0, 'lunge', { x: 0.13, y: 0.1 * hump(1, 4, 7.5, t), z: keys(t, [0, 0.1, 7, 0.46, 18, 0.44]), pitch: -0.25 * hump(3, 6, 9, t) }, 0.07, ss(5, 8, t)); m.feet.plantAt(1, -0.14, -0.16, 0.5, 0.07, keys(t, [0, 0, 6, 0.2, 10, 0.95, 18, 0.8]), 'back'); } void M;
+}
 /** Tea break: saucer at the breastbone, cup up for a sip every few seconds, eyes elsewhere. 0..1 = how high the cup is. */
 export const sip = (t: number) => { const u = t % 4.2; return ss(1.0, 1.65, u) * (1 - ss(2.7, 3.35, u)); };
 export function tea(m: Motion, t: number) {
-  const k = sip(t); butler(m); set(m.p, { armFL: 0.42, armAL: 0.06, armTL: -0.42, armEL: 1.42, armWL: 1.6, armHL: -0.2, gripL: 0.12, armFR: lerp(0.5, 0.98, k), armAR: lerp(0.1, 0.32, k), armTR: lerp(-0.42, -0.3, k), armER: lerp(1.5, 2.2, k), armWR: 0.2, armHR: 0, gripR: 0.72, hdRX: lerp(-0.02, -0.2, k), look: 0.12 * (1 - k), gazeY: -0.05 }); face(m.p, 'haughty'); m.p[PK.squint] = lerp(0.55, 1.6, k); m.p[PK.pout] = 0.3 + 0.7 * k;
+  const k = sip(t), lap = Math.floor(t / 4.2), u = t % 4.2, { p } = m; m.tea = t; butler(m); set(p, { hIL: 0, armFL: 0.42, armAL: 0.06, armTL: -0.42, armEL: 1.42, armWL: 1.6, armHL: -0.2, gripL: 0.12, armFR: lerp(0.5, 0.98, k), armAR: lerp(0.1, 0.42, k), armTR: lerp(-0.42, -0.24, k), armER: lerp(1.5, 2.2, k), armWR: 0.2, armHR: 0, gripR: 0.72, pointR: 0.55 * k, hdRX: lerp(-0.02, -0.22, k), look: 0.12 * (1 - k), gazeY: -0.05 }); face(p, 'haughty'); p[PK.squint] = lerp(0.55, 1.6, k); p[PK.pout] = 0.3 + 0.7 * k;
+  // Between sips: a satisfied rock on the heels, or a slow look at whoever is making that noise.
+  const after = ss(3.35, 3.6, u) * (1 - ss(4.0, 4.2, u)) + ss(0.1, 0.3, u) * (1 - ss(0.7, 1.0, u)); add(p, { chRX: -0.07 * after, hipY: 0.012 * after }); if (lap % 2) { add(p, { hdRY: 0.7 * after, hdRX: 0.08 * after }); p[PK.look] = 0; } else { p[PK.smile] += 0.7 * after; add(p, { hdRZ: 0.12 * after }); }
 }
-
-export function perform(m: Motion, s: PlayerState, M: Memo, name: string) {
-  const { p } = m;
+function wallRun(m: Motion, s: PlayerState) {
+  const t = s.actT, sg = s.foot ? -1 : 1, up = ss(1, 6, t) * (1 - ss(21, 28, t)), { p } = m; carry(m); face(p, 'joy', 0.8); add(p, { rootRZ: sg * 0.62 * up, spRZ: -sg * 0.22 * up, hdRZ: -sg * 0.3 * up, hipRX: 0.12 * up }); set(p, { armAL: 1.3, armAR: 1.3, armFL: 0.2, armFR: 0.2, armEL: 0.4, armER: 0.4, gripL: 0, gripR: 0 }, 0.9 * up);
+  if (t < 23) for (const i of [0, 1]) { const w = (t - (i === s.foot ? 2 : 8)) / 12, u = w - Math.floor(w), on = u < 0.55, a = on ? u / 0.55 : (u - 0.55) / 0.45; m.feet.put(i, 'wall', { x: sg * lerp(0.1, i === s.foot ? 0.42 : 0.3, up), y: on ? 0.2 : 0.2 + 0.24 * Math.sin(Math.PI * a), z: on ? lerp(0.36, -0.36, a) : lerp(-0.36, 0.36, ss(0, 1, a)), pitch: on ? 0.7 * a : 0.9 * (1 - a), roll: 0.4 * up }, 0.09); }
+}
+/** Which way he means to go decides who is really being tackled; the rest is legs. */
+export function perform(m: Motion, s: PlayerState, M: Memo, name: string, headY: number, dir: number) {
+  M.plan = '';
   switch (s.act) {
-    case Act.Pass: return kick(m, s, M, PASS, 0.75 + 0.35 * s.charge);
-    case Act.Lob: return kick(m, s, M, LOB);
-    case Act.Shoot: return kick(m, s, M, SHOT, 1);
-    case Act.Volley: kick(m, s, M, SHOT, 1, 1); { const w = hump(0, 7, 18, s.actT), g = s.foot ? 1 : -1; add(p, { hipRZ: -0.35 * g * w, spRZ: -0.15 * g * w }); } return;
-    case Act.Header: return header(m, s);
-    case Act.Bicycle: return bicycle(m, s, M);
+    case Act.Pass: case Act.Lob: case Act.Shoot: return kick(m, s, M);
+    case Act.Volley: case Act.Bicycle: return firstTime(m, s, M, headY);
+    case Act.Header: return header(m, M, s.actT - 4, headY);
     case Act.FullSend: return fullSend(m, s, M);
     case Act.Tackle: return tackle(m, s, M);
     case Act.Slide: return slide(m, s);
-    case Act.Stumble: return stumble(m, s);
+    case Act.Stumble: return stumble(m, s, M);
     case Act.Fall: return fall(m, s, M);
     case Act.GetUp: return getUp(m, s, M);
     case Act.Skill: return skill(m, s, M);
-    case Act.Trap: return trap(m, s);
+    case Act.Trap: carry(m); return cushion(m, M, s.actT + 1, M.roll);
     case Act.Shove: return shove(m, s);
-    case Act.KeeperReady: return keeperReady(m);
+    case Act.KeeperReady: return keeperReady(m, M.root, s.react);
     case Act.KeeperDiveL: case Act.KeeperDiveR: return dive(m, s);
-    case Act.KeeperJump: return keeperJump(m, s);
-    case Act.KeeperCatch: return keeperCatch(m, s);
-    case Act.KeeperThrow: return keeperThrow(m, s);
+    case Act.KeeperJump: return keeperJump(m, s, M.charge > 16);
+    case Act.KeeperCatch: return keeperCatch(m, s, M);
+    case Act.KeeperThrow: return keeperThrow(m, s, M);
     case Act.KeeperTea: if (m.speed > 0.5) return butler(m); return tea(m, s.actT / 60);
-    case Act.Celebrate: if (m.speed > 1.2) { carry(m); face(p, 'joy'); set(p, { armAL: 1.5, armAR: 1.5, armFL: 0, armFR: 0, armEL: 0.3, armER: 0.3, gripL: 0, gripR: 0 }); return; } return celebrate(m, name, (s.actT - M.start) / 60);
-    case Act.Dejected: return dejected(m, s.actT / 60);
+    case Act.Celebrate: if (onMove(m, M, s.actT, 1.2, 0.9)) return victoryRun(m); return celebrate(m, name, (s.actT - M.start) / 60);
+    case Act.Dejected: { const walk = onMove(m, M, s.actT, 0.35, 0.2); return dejected(m, (s.actT - M.start) / 60, walk); }
     case Act.Emote: return emote(m, m.seed > 0.66 ? 'wave' : m.seed > 0.33 ? 'taunt' : 'shrug', s.actT / 60);
-    case Act.WallRun: carry(m); add(p, { rootRZ: (m.bx > 0 ? 1 : -1) * 0.5, legSpace: 1 }); return;
-    default: carry(m); if (s.chargeBtn && m.has) coil(m, 0.25 + 0.75 * s.charge * (s.chargeBtn === BTN.SHOOT ? 1 : 0.5), s.foot, s.chargeBtn === BTN.LOB); else if (s.input.buttons & BTN.CLOSE && !m.has) { m.gait.width = 0.22; add(p, { hipY: -0.075, hipRX: 0.14, spRX: 0.08, hdRX: -0.15, armAL: 0.4, armAR: 0.4 }); }
+    case Act.WallRun: return wallRun(m, s);
+    default: {
+      if (!m.has && windup(m, s, M, headY, dir)) return; carry(m);
+      if (m.airborne > 0.07) { M.plan = 'air'; m.feet.put(0, 'fall', { x: 0.13, y: -Math.min(0.05, m.airborne * 0.4), z: 0.06, pitch: 0.75, yaw: 0.1 }, 0.12); m.feet.put(1, 'fall', { x: -0.13, y: 0, z: 0.13, pitch: 0.65, yaw: 0.1 }, 0.12); add(m.p, { armAL: 0.45, armAR: 0.45, armFL: 0.2, armFR: 0.2 }); return; } // coming down: toes feel for the floor if (!m.has) M.con = null;
+      if (s.chargeBtn && m.has) coil(m, 0.3 + 0.7 * s.charge, s.foot, s.chargeBtn === BTN.SHOOT); else if (m.guard > 0.01) jockey(m, m.guard);
+      if (!m.has && s.meetT > 0 && s.meetT <= 9 && m.hold < 0.5) { if (s.meetT > 6) M.roll = -m.ahead(s.meetT - 1)[0] > 0 ? 1 : 0; M.plan = 'take'; cushion(m, M, 1 - s.meetT, M.roll); } else M.kind = '';
+    }
   }
 }

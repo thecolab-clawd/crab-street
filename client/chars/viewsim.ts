@@ -12,7 +12,7 @@ function match(): { s: MatchState; c: MatchConfig } {
   s.phase = Phase.Play; s.phaseT = 0; s.players.forEach((p, i) => { p.x = i < 6 ? -13 + i : p.x; p.z = 7.5; }); return { s, c };
 }
 export interface Scenario { state: MatchState; body: number; yaw: number; step(k: number): void }
-const ACTS: Record<string, [Act, number]> = { stumble: [Act.Stumble, 24], shove: [Act.Shove, 16], celebrate: [Act.Celebrate, 0], dejected: [Act.Dejected, 0], header: [Act.Header, 24], bicycle: [Act.Bicycle, 44], volley: [Act.Volley, 24], wallrun: [Act.WallRun, 40] };
+const ACTS: Record<string, [Act, number]> = { stumble: [Act.Stumble, 24], shove: [Act.Shove, 16], celebrate: [Act.Celebrate, 0], dejected: [Act.Dejected, 0], wallrun: [Act.WallRun, 40] };
 export function scenario(name: string): Scenario {
   const { s, c } = match(), inputs: PlayerInput[] = Array.from({ length: 8 }, emptyInput), [base, arg] = name.split('+'), keeper = base.startsWith('k-'), body = keeper ? 6 : 0, p = s.players[body], b = s.ball, me = inputs[body];
   s.players.forEach((q, i) => { if (i !== body) { q.x = 13.5; q.z = i - 3; } }); Object.assign(p, { x: keeper ? -13.6 : -4, z: 0, face: 0 }); const own = (on: boolean) => { b.owner = on ? body : -1; b.last = body; b.x = p.x + (on ? 0.45 : 6); b.z = 0; b.y = 0.13; b.vx = b.vy = b.vz = 0; };
@@ -31,11 +31,15 @@ export function scenario(name: string): Scenario {
     case 'tackle': b.x = p.x + 5; run = k => go(1, 0, k === 20 ? BTN.TACKLE : 0); break; case 'slide': run = k => go(1, 0, BTN.SPRINT | (k === 20 ? BTN.TACKLE : 0)); break;
     case 'fall': run = k => { go(1); if (k === 20) { Object.assign(p, { act: Act.Fall, actT: 0, actDur: 46, vy: 2, vx: arg ? -3 : 5 }); } }; break;
     case 'trap': run = k => { go(0); if (k === 6) { b.x = p.x + 4; b.vx = -12; b.vz = 0.4; } }; break;
+    case 'volley': case 'header': case 'bicycle': case 'halfvolley': { // a real cross, a real button, and whatever the sim makes of it
+      const back = base === 'bicycle', y = { volley: 0.75, header: 1.95, bicycle: 1.55, halfvolley: 0.32 }[base]!, d = back ? -1 : 1, T = 26 / 60; if (back) p.face = Math.PI;
+      run = k => { go(0, 0, k > 20 && k < 34 ? BTN.SHOOT : 0); if (back && k < 40) p.face = Math.PI; if (k !== 18) return; b.x = p.x + d * 5; b.z = -1.2; b.y = 1.1; b.vx = (p.x + d * 0.38 - b.x) / T; b.vz = (0.12 - b.z) / T; b.vy = (y - b.y) / T + 7.5 * T; b.owner = -1; b.target = body; b.kind = 1; b.last = 1; }; break;
+    }
     case 'k-ready': run = k => { b.x = p.x + 7; b.z = Math.sin(k * 0.05) * 4; b.vx = 0; }; break;
     case 'k-diveL': case 'k-diveR': case 'k-jump': run = k => { if (k !== 20) return; const j = base === 'k-jump', q = base === 'k-diveR' ? 1 : -1; Object.assign(p, { act: j ? Act.KeeperJump : q > 0 ? Act.KeeperDiveR : Act.KeeperDiveL, actT: 0, actDur: j ? 26 : 44, actA: 0.8, vz: j ? 0 : q * 5.2, vy: j ? 4.4 : arg ? 1.5 : 3.4 }); }; break;
     case 'k-catch': run = k => { if (k === 20) { b.owner = 6; b.x = p.x + 0.6; b.z = 0; b.y = 1; Object.assign(s.players[1], { x: -6, z: 2 }); } }; break;
     case 'k-tea': run = k => { if (k === 10) { p.act = Act.KeeperTea; p.actT = 0; p.actDur = 900; p.fx = 0; p.fxT = 900; } }; break;
-    default: { const a = ACTS[base]; if (!a) throw new Error('no scenario ' + base); run = k => { if (k < 20) go(arg ? 0 : 0.7); if (k !== 20) return; if (a[0] !== Act.WallRun) me.mx = 0; const strike = a[0] === Act.Volley || a[0] === Act.Bicycle || a[0] === Act.Header; if (strike) { p.noBall = 20; b.x = p.x + 0.35; b.y = a[0] === Act.Volley ? 0.85 : a[0] === Act.Header ? 2.0 : 1.9; b.z = 0.1; b.vx = 14; b.vy = 1; } Object.assign(p, { act: a[0], actT: strike ? 5 : 0, actDur: a[1], hit: strike ? 1 : 0, foot: 1, vy: a[0] === Act.Bicycle ? 4.6 : a[0] === Act.Header ? 4 : 0 }); }; }
+    default: { const a = ACTS[base]; if (!a) throw new Error('no scenario ' + base); run = k => { if (k < 20) go(arg ? 0 : 0.7); if (k !== 20) return; if (a[0] !== Act.WallRun) me.mx = 0; Object.assign(p, { act: a[0], actT: 0, actDur: a[1], foot: 1 }); if (a[0] === Act.Stumble) p.actA = p.face + 2; }; }
   }
   return { state: s, body, yaw: 0, step(k) { run(k); const it = keeper && base === 'k-tea' ? { act: p.act, actT: p.actT } : null; step(s, c, [], inputs); if (it && it.act === Act.KeeperTea && p.act !== Act.KeeperTea) { p.act = Act.KeeperTea; p.actT = it.actT + 1; } } };
 }
