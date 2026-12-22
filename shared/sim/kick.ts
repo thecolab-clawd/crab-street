@@ -31,7 +31,11 @@ export function passTarget(x: Ctx, i: number, yaw: number, lob: boolean, charge:
   const consider = (j: number, extra: number) => {
     const q = s.players[j]; if (q.act === Act.Fall || q.act === Act.KeeperTea) return;
     const d0 = hyp(q.x - b.x, q.z - b.z), t = lob ? (.74 + d0 * .034 + charge * .14) * .66 : clamp(d0 / speed, 0, 1.4) * PASS.lead;   // a lob hangs: lead him by the time it is really up there, less a little for him slowing to meet it
-    const tx = clamp(q.x + q.vx * t, -PITCH.halfL + 1, PITCH.halfL - 1), tz = clamp(q.z + q.vz * t, -PITCH.halfW + .8, PITCH.halfW - .8);
+    let tx = clamp(q.x + q.vx * t, -PITCH.halfL + 1, PITCH.halfL - 1), tz = clamp(q.z + q.vz * t, -PITCH.halfW + .8, PITCH.halfW - .8);
+    if (!lob && !isKeeper(j) && d0 > 3) {                          // into the space he is running at, or that he could be: never at his heels, and not where one of theirs is standing
+      const v = hyp(q.vx, q.vz), go = v > 1.2, far = Math.min(PASS.through, d0 * .16), hx = go ? q.vx / v : attackDir(team), hz = go ? q.vz / v : 0, ux = tx + hx * far, uz = tz + hz * far; let room = Math.abs(ux) < PITCH.halfL - 1.2 && Math.abs(uz) < PITCH.halfW - .9;
+      for (let o = (1 - team) * TEAM_SIZE, e = o + TEAM_SIZE; room && o < e; o++) { const w = s.players[o]; if (hyp(w.x - ux, w.z - uz) < 1.9 || segDist(w.x, w.z, b.x, b.z, ux, uz) < .9) room = false; } if (room) { tx = ux; tz = uz; }
+    }
     const d = hyp(tx - b.x, tz - b.z), call = q.input.buttons & BTN.CALL ? .3 : 0;
     let traffic = 0, bankTraffic = 0;
     for (let o = (1 - team) * TEAM_SIZE, e = o + TEAM_SIZE; o < e; o++) {

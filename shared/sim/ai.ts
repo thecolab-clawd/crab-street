@@ -70,7 +70,7 @@ function runOnto(m: Mind): boolean {
   for (let k = 1; k <= STEPS; k++) {
     if (pathY[k] > 1.1) continue; const T = k * STEP * DT, dx = pathX[k] - p.x, dz = pathZ[k] - p.z, D = Math.max(0, hyp(dx, dz) - .35), v = D / T; if (v > 6.9) continue;
     let race = 0; for (let j = f; j < f + TEAM_SIZE; j++) { const q = s.players[j], lead = T - Math.max(0, hyp(pathX[k] - q.x - q.vx * .15, pathZ[k] - q.z - q.vz * .15) - .5) / 6.6; if (lead > -.12) race = Math.max(race, lead + .12); }
-    const c = T * .9 + Math.abs(v - 4.4) * .16 - clamp(dx * d * .07, -.3, .35) + race * 3 + (D > .3 && p.vx * dx + p.vz * dz < 0 ? .15 : 0); if (c < best) { best = c; bk = k; bv = v; }
+    const c = T * .9 + Math.abs(v - 4.6) * .26 - clamp(dx * d * .07, -.3, .35) + race * 3 + (D > .3 && p.vx * dx + p.vz * dz < 0 ? .15 : 0); if (c < best) { best = c; bk = k; bv = v; }
   }
   if (bk < 0) return false; const dx = pathX[bk] - p.x, dz = pathZ[bk] - p.z, e = hyp(dx, dz) || 1, q = clamp(bv / 5, .25, 1); out.mx = dx / e * q; out.mz = dz / e * q; if (bv > 5 && p.stamina > .1) out.buttons |= BTN.SPRINT; return true;
 }
