@@ -34,6 +34,9 @@ export interface ControlState {
   slot: number; body: number; // body controlled now
   next: number;               // who SWITCH would pick right now (HUD hint), -1 none
   hold: number;               // ticks during which auto-switch is suppressed after a manual switch or a tackle press
+  mute: number;               // 0..4095: buttons that were down when control moved; ignored until released
+  age: number;                // 0..600: ticks since control last moved
+  seen: number;               // 0..255: bitmask of bodies visited by the current run of SWITCH presses
   prevButtons: number;
 }
 
@@ -65,6 +68,15 @@ export interface PlayerState {
   slot: number;               // derived from MatchState.controls: human slot controlling this body now, or -1 for a bot
   combo: number;              // tricks in the current chain
   input: PlayerInput;         // last input applied; clients extrapolate others with it
+  buf: number;                // 0..4095: one BTN bit pressed early and waiting for the ball, 0 none
+  bufT: number;               // 0..60: ticks the buffered press stays valid
+  bufC: number;               // 0..1: charge of the buffered kick
+  chargeBtn: number;          // 0..4095: BTN bit being charged (PASS, LOB or SHOOT), 0 none
+  touch: number;              // 0..60: ticks until the next dribble touch
+  seen: number;               // 0..2^32-1: two bits per skill, how often it paid heat since the last kick-off
+  comboT: number;             // 0..600: ticks until the combo lapses
+  react: number;              // 0..255: keepers, ticks since a shot was spotted
+  hit: number;                // 0..1: this tackle, skill or kick has already had its effect
 }
 export interface BallState {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -75,6 +87,11 @@ export interface BallState {
   superT: number;             // ticks left of a FULL SEND flight, 0 otherwise
   superBy: number;
   wall: number;               // ticks since it last hit a wall (for wall-pass credit)
+                              // (0..600)
+  kind: number;               // 0 loose, 1 pass, 2 shot, 3 FULL SEND, 4 skill knock-on
+  legs: number;               // -1..7: last body whose legs were tested by this kick, so each is rolled once
+  tx: number; ty: number; tz: number; // where a pass or shot is meant to go. x -17..17, y 0..6, z -9..9
+  flight: number;             // 0..240: planned length of a FULL SEND flight
 }
 export interface PickupState { kind: number; x: number; z: number; t: number; } // kind -1 = empty; t = ticks until spawn/despawn
 export interface HazardState { kind: number; x: number; z: number; vx: number; vz: number; t: number; by: number; } // pavlova puddle, thrown jandal, sheep
@@ -85,6 +102,8 @@ export interface MatchState {
   score: [number, number]; heat: [number, number];
   golden: boolean;            // next goal wins
   kickTeam: Team;
+  scorer: number; assist: number; // -1..7: last goal, for celebration and replay. Scorer may be on the other team (own goal)
+  stuck: number;              // 0..2000: ticks the ball has been going nowhere
   rng: number;
   controls: ControlState[];   // one per human controller in the match
   ball: BallState; players: PlayerState[]; pickups: PickupState[]; hazards: HazardState[];
@@ -117,6 +136,9 @@ export interface MatchConfig {
   teams: [TeamInfo, TeamInfo];
   lineup: LineupEntry[];      // PLAYERS long, same order as MatchState.players
   controllers: ControllerDef[]; // the humans. Empty = all bots. Online this list changes as people join and leave
+  levels?: [Difficulty, Difficulty]; // per-team bot and keeper level; default: opponents use difficulty, a human's teammates are at least 'street'
+  introTicks?: number;        // default 240, 0 skips the intro
+  goalTicks?: number;         // default 300, 90 in training
 }
 export interface TeamInfo { name: string; short: string; kit: Kit; }
 export interface Kit { primary: string; secondary: string; accent: string; pattern: 'plain' | 'hoops' | 'stripes' | 'sash' | 'halves' | 'checks' | 'fade' | 'splat'; crest: number; }
@@ -151,6 +173,7 @@ export interface Settings {
   quality: Quality | 'auto'; resScale: number; fpsCap: 0 | 30 | 60 | 120; motionBlur: boolean; shake: number; camera: 'tele' | 'street' | 'chase'; camZoom: number;
   master: number; music: number; sfx: number; crowd: number; ui: number; mutedTracks: string[];
   rumble: boolean; assistAim: number; autoSwitch: 'off' | 'passes' | 'full'; bindings: Record<string, unknown>; glyphs: 'auto' | 'xbox' | 'playstation' | 'keyboard'; touchScale: number; touchLeft: boolean;
+  mouseAim?: boolean; radar?: boolean; hints?: boolean; // optional so older saves still load
   colorblind: 'off' | 'deutan' | 'protan' | 'tritan'; reducedMotion: boolean; bigText: boolean; playerMarkers: 'mine' | 'team' | 'all'; ballTrail: boolean;
 }
 
