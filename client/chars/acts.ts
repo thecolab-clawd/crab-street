@@ -146,7 +146,7 @@ export function perform(m: Motion, s: PlayerState, M: Memo, name: string, headY:
     case Act.Fall: return fall(m, s, M);
     case Act.GetUp: return getUp(m, s, M);
     case Act.Skill: return skill(m, s, M);
-    case Act.Trap: carry(m); return cushion(m, M, s.actT + 1, M.roll);
+    case Act.Trap: carry(m); return cushion(m, M, s.actT + 1, M.foot);
     case Act.Shove: return shove(m, s);
     case Act.KeeperReady: return keeperReady(m, M.root, s.react);
     case Act.KeeperDiveL: case Act.KeeperDiveR: return dive(m, s);
@@ -162,7 +162,7 @@ export function perform(m: Motion, s: PlayerState, M: Memo, name: string, headY:
       if (!m.has && windup(m, s, M, headY, dir)) return; carry(m);
       if (m.airborne > 0.07) { M.plan = 'air'; m.feet.put(0, 'fall', { x: 0.13, y: -Math.min(0.05, m.airborne * 0.4), z: 0.06, pitch: 0.75, yaw: 0.1 }, 0.12); m.feet.put(1, 'fall', { x: -0.13, y: 0, z: 0.13, pitch: 0.65, yaw: 0.1 }, 0.12); add(m.p, { armAL: 0.45, armAR: 0.45, armFL: 0.2, armFR: 0.2 }); return; } // coming down: toes feel for the floor if (!m.has) M.con = null;
       if (s.chargeBtn && m.has) coil(m, 0.3 + 0.7 * s.charge, s.foot, s.chargeBtn === BTN.SHOOT); else if (m.guard > 0.01) jockey(m, m.guard);
-      if (!m.has && s.meetT > 0 && s.meetT <= 9 && m.hold < 0.5) { if (s.meetT > 6) M.roll = -m.ahead(s.meetT - 1)[0] > 0 ? 1 : 0; M.plan = 'take'; cushion(m, M, 1 - s.meetT, M.roll); } else M.kind = '';
+      if (!m.has && s.meetT > 0 && s.meetT <= 9 && m.hold < 0.5) { if (s.meetT > 6) M.foot = -m.ahead(s.meetT - 1)[0] > 0 ? 1 : 0; M.plan = 'take'; cushion(m, M, 1 - s.meetT, M.foot); } else M.kind = '';
     }
   }
 }
