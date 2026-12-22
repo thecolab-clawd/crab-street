@@ -1,4 +1,5 @@
 // Everything that needs three.js, loaded after the menus are already on screen.
+import { HalfFloatType, NoToneMapping, WebGLRenderTarget } from 'three';
 import type { CourtId, CourtView, MatchConfig, MatchSession, Settings } from '../../shared/types.ts';
 import { createCourt, createLocalSession, createStage, loadCharacters, PLAYS, type Stage } from './mods.ts';
 import { MenuScene } from './menu.ts';
@@ -25,7 +26,13 @@ export class Engine {
     await this.runner.start(session, devices, f => progress(.6 + f * .3, 'Picking teams')); if (this.runner.session !== session) return; // the menu keeps drawing until this point, so the loading card may show people
     this.playing = true; this.menu.clear(); this.stage.resize(); this.runner.fx?.warm(this.runner.views);
     // Compile everything now: a hitch on the loading card is free, a hitch on the first tackle is not.
-    this.runner.frame(0); await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera).catch(() => {}); this.stage.render(0); this.runner.fx?.clear(); progress(1, 'Go on then');
+    this.runner.frame(0); await this.compile(); if (this.runner.session !== session) return; this.stage.render(0); this.runner.fx?.clear(); progress(1, 'Go on then');
+  }
+  /** three builds different programs for the canvas and for an off-screen target. With post-processing on, the scene is drawn off screen, so it must be compiled that way or the real programs link one by one inside the first draw. */
+  private async compile() {
+    const r = this.stage.renderer, rt = r.toneMapping === NoToneMapping ? new WebGLRenderTarget(1, 1, { type: HalfFloatType }) : null, old = r.getRenderTarget(); let done: Promise<unknown>;
+    r.setRenderTarget(rt); try { done = r.compileAsync(this.stage.scene, this.stage.camera); } finally { r.setRenderTarget(old); }
+    await done.catch(() => {}); rt?.dispose();
   }
   local(config: MatchConfig) { return createLocalSession(config, config.controllers.map(c => c.slot)); }
   stopMatch() { this.runner.stop(); this.playing = false; }

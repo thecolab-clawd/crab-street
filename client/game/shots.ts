@@ -29,7 +29,7 @@ export const celebrate = (body: number, at: number): Shot => (t, d, s, o) => {
 };
 /** Straight after the ball crosses the line: hold on the net for a breath. */
 export const netHold = (team: number): Shot => (t, d, s, o) => {
-  const g = attackDir(team) * PITCH.halfL, k = t / d; V(o.p, g - attackDir(team) * lerp(6.4, 5.6, k), 1.5, s.ball.z * .3 + 3.4); V(o.t, g + attackDir(team) * .3, .95, clamp(s.ball.z, -1.6, 1.6) * .6); o.fov = 46; o.roll = 0;
+  const g = attackDir(team) * PITCH.halfL, k = t / d, x = g - attackDir(team) * 6, z = [3.4, -3.4, .4].reduce((a, b) => (blocked(s, x, b, g, 0, -1) + .1 < blocked(s, x, a, g, 0, -1) ? b : a)); V(o.p, x + attackDir(team) * lerp(-.4, .4, k), 1.7, z); V(o.t, g + attackDir(team) * .3, .95, clamp(s.ball.z, -1.6, 1.6) * .6); o.fov = 46; o.roll = 0;
 };
 const inside = (o: Pose) => { o.p.x = clamp(o.p.x, -PITCH.halfL + .35, PITCH.halfL - .35); o.p.z = clamp(o.p.z, -PITCH.halfW + .35, PITCH.halfW - .35); };
 

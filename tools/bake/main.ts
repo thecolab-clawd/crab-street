@@ -1,23 +1,26 @@
 // node tools/bake.mjs [name-prefix ...]   Rebakes matching parts (all by default), then writes public/chars/pack.bin.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import fs from 'node:fs'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { PARTS } from './parts.ts';
-import { bakePiece, join, type Baked } from './mesh.ts';
+import { rayAO } from './sim.ts';
+import { bakeMesh, bakePiece, join, type Baked } from './mesh.ts';
 import './part_all.ts';
-const CACHE = '.tmp/chars/parts/';
-const save = (name: string, b: Baked) => fs.writeFileSync(CACHE + name + '.bin', JSON.stringify({ n: b.ao.length, l: b.lods.map(l => l.length) }).padEnd(96) + '');
+// BAKE_DIR and PACK_OUT let two people bake side by side without trampling each other.
+const CACHE = process.env.BAKE_DIR || '.tmp/chars/parts/', PACK = process.env.PACK_OUT || 'public/chars/pack.bin';
+const save = (name: string, b: Baked) => fs.writeFileSync(CACHE + name + '.bin', JSON.stringify({ n: b.ao.length, l: b.lods.map(l => l.length), r: 1 }).padEnd(96) + '');
 async function bake(name: string) {
   const t = Date.now(), def = PARTS[name], out: Baked[] = [];
-  for (const [i, p] of def.pieces().entries()) { try { out.push(await bakePiece(p)); } catch (e) { throw new Error(`${name}[${i}]: ${(e as Error).message}`); } }
-  const b = join(out), n = b.ao.length; save(name, b);
-  fs.appendFileSync(CACHE + name + '.bin', Buffer.concat([b.pos, b.nor, b.ao, b.mat, b.paint, b.bi, b.bw, ...b.lods].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
+  for (const [i, p] of def.pieces().entries()) { try { out.push('solid' in p ? await bakeMesh(p) : await bakePiece(p)); } catch (e) { throw new Error(`${name}[${i}]: ${(e as Error).message}`); } }
+  const b = join(out), n = b.ao.length; if (def.ray) b.ao = rayAO(b.pos, b.nor, b.lods[0], def.ray()); save(name, b);
+  fs.appendFileSync(CACHE + name + '.bin', Buffer.concat([b.pos, b.rest, b.nor, b.ao, b.mat, b.paint, b.bi, b.bw, ...b.lods].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
   return `${name.padEnd(18)} ${String(n).padStart(6)} v  ${b.lods.map(l => l.length / 3).join(' / ')} t  ${Date.now() - t} ms`;
 }
 function load(name: string): Baked {
   const f = fs.readFileSync(CACHE + name + '.bin'), h = JSON.parse(f.subarray(0, 96).toString()), n = h.n; let o = 96;
   const take = (bytes: number) => { const s = f.buffer.slice(f.byteOffset + o, f.byteOffset + o + bytes); o += bytes; return s as ArrayBuffer; };
-  return { pos: new Float32Array(take(n * 12)), nor: new Float32Array(take(n * 12)), ao: new Float32Array(take(n * 4)), mat: new Uint8Array(take(n)), paint: new Uint8Array(take(n * 3)), bi: new Uint8Array(take(n * 4)), bw: new Uint8Array(take(n * 4)), lods: h.l.map((c: number) => new Uint32Array(take(c * 4))) };
+  const pos = new Float32Array(take(n * 12));
+  return { pos, rest: h.r ? new Float32Array(take(n * 12)) : pos, nor: new Float32Array(take(n * 12)), ao: new Float32Array(take(n * 4)), mat: new Uint8Array(take(n)), paint: new Uint8Array(take(n * 3)), bi: new Uint8Array(take(n * 4)), bw: new Uint8Array(take(n * 4)), lods: h.l.map((c: number) => new Uint32Array(take(c * 4))) };
 }
 async function pack() {
   await MeshoptEncoder.ready;
@@ -28,11 +31,13 @@ async function pack() {
     for (let i = 0; i < n * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], b.pos[i]); hi[i % 3] = Math.max(hi[i % 3], b.pos[i]); }
     // One step size for all axes keeps quantisation error even; 0.1 mm is below visible.
     const step = Math.max(1e-4, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 65535), a = new Uint16Array(n * 4), c = new Uint8Array(n * 4), d = new Uint8Array(n * 4);
+    // Cloth also stores where each point was cut from (quarter-millimetre steps), so prints and weave follow the pattern piece.
+    const cut = b.rest.some((v, i) => Math.abs(v - b.pos[i]) > 1e-4), rr = new Uint16Array(cut ? n * 4 : 0); if (cut) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) rr[i * 4 + k] = Math.round((b.rest[i * 3 + k] + 1) * 4000);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 3; k++) a[i * 4 + k] = Math.round((b.pos[i * 3 + k] - lo[k]) / step);
       const [x, y, z] = b.nor.subarray(i * 3, i * 3 + 3), l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; let u = x / l, v = y / l; if (z < 0) { const t = u; u = (1 - Math.abs(v)) * (t < 0 ? -1 : 1); v = (1 - Math.abs(t)) * (v < 0 ? -1 : 1); }
       c[i * 4] = Math.round(u * 127) + 128; c[i * 4 + 1] = Math.round(v * 127) + 128; c[i * 4 + 2] = Math.round(b.ao[i] * 31) * 8; c[i * 4 + 3] = b.mat[i];
-      d.set(b.paint.subarray(i * 3, i * 3 + 3).map(q => (q >> 3) << 3), i * 4);
+      d.set(b.paint.subarray(i * 3, i * 3 + 3).map(q => (cut ? q & 254 : (q >> 3) << 3)), i * 4);
       // Zero unused influences so they compress away.
       for (let k = 0; k < 4; k++) if (b.bw[i * 4 + k] < 5) { b.bw[i * 4 + k] = 0; b.bi[i * 4 + k] = 0; }
       { let sum = 0; for (let k = 1; k < 4; k++) sum += b.bw[i * 4 + k] = Math.round(b.bw[i * 4 + k] / 8.5) * 8.5 | 0; b.bw[i * 4] = 255 - sum; }
@@ -40,11 +45,11 @@ async function pack() {
     const enc = (s: Uint8Array | Uint16Array, size: number) => put(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(s.buffer, s.byteOffset, s.byteLength), n, size));
     let cover: number[] | undefined; const cf = PARTS[name].cover;
     if (cf) { const bits = new Uint8Array(Math.ceil(bn / 8)); for (let i = 0; i < bn; i++) if (cf(body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]) < 0) bits[i >> 3] |= 1 << (i & 7); cover = put(bits); }
-    parts[name] = { n, lo: lo.map(v => +v.toFixed(6)), step, a: enc(a, 8), c: enc(c, 4), d: enc(d, 4), i: enc(b.bi, 4), w: enc(b.bw, 4), l: b.lods.map(l => (l.length ? [...put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(l.buffer, l.byteOffset, l.byteLength), l.length, 4)), l.length] : [0, 0, 0])), cover, meta: PARTS[name].meta };
+    parts[name] = { n, lo: lo.map(v => +v.toFixed(6)), step, a: enc(a, 8), ...(cut ? { r: enc(rr, 8) } : {}), c: enc(c, 4), d: enc(d, 4), i: enc(b.bi, 4), w: enc(b.bw, 4), l: b.lods.map(l => (l.length ? [...put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(l.buffer, l.byteOffset, l.byteLength), l.length, 4)), l.length] : [0, 0, 0])), cover, meta: PARTS[name].meta };
   }
   const head = Buffer.from(JSON.stringify({ v: 1, parts })), size = Buffer.alloc(4); size.writeUInt32LE(head.length);
   const raw = Buffer.concat([size, head, ...chunks]), gz = zlib.gzipSync(raw, { level: 9 });
-  fs.mkdirSync('public/chars', { recursive: true }); fs.writeFileSync('public/chars/pack.bin', gz);
+  fs.mkdirSync(path.dirname(PACK), { recursive: true }); fs.writeFileSync(PACK, gz);
   console.log(`pack: ${names.length} parts, ${(raw.length / 1e6).toFixed(2)} MB raw, ${(gz.length / 1e6).toFixed(2)} MB gzip`);
 }
 if (isMainThread) {

@@ -1,6 +1,6 @@
 // Hair as sculpted locks: each is a tapered ribbon swept along a path that is combed over the skull and then falls.
 import { type P3, type Sdf, abs, boxDist, clamp, cos, curve, floor, hypot, len, lerp, max, min, noise, rngOf, sin, smax, smin, sstep, PI, exp } from './sdf.ts';
-import { cranium, neck, torso } from './body.ts';
+import { arm, cranium, neck, torso } from './body.ts';
 import type { Piece } from './mesh.ts';
 import { B, MAT } from '../../client/chars/rig.ts';
 import type { W } from './weights.ts';
@@ -14,11 +14,11 @@ export const skullN = (p: P3): P3 => { const e = 0.002; return nrm([cranium(p[0]
 /** Point on the scalp by direction: az 0 = face, +PI/2 = their left; el 0 = ear height, PI/2 = crown. */
 export const scalp = (az: number, el: number): P3 => { const d: P3 = [sin(az) * cos(el), sin(el), cos(az) * cos(el)]; let t = 0.16; for (let i = 0; i < 24; i++) t -= cranium(C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t) * 0.8; return mad(C, d, t); };
 /** Hair edge height; must match hairline() in material.ts. */
-export const hairline = (x: number, z: number) => { let l = lerp(1.745 - 1.6 * x * x, 1.672, sstep(0.074, 0.038, z)); l = lerp(l, 1.612, sstep(0.034, 0.026, z) * sstep(-0.004, 0.012, z)); return lerp(l, 1.566, sstep(-0.012, -0.05, z)); };
+export const hairline = (x: number, z: number) => { let l = lerp(1.746 - 1.8 * x * x, 1.672, sstep(0.078, 0.036, z)); l = lerp(l, 1.634, sstep(0.036, 0.014, z) * sstep(-0.006, 0.01, z)); return lerp(l, 1.566, sstep(-0.012, -0.05, z)); };
 /** Thin cap that grows out of the hairline: hides the scalp between locks. */
 export const cap = (h: number, rough = 0.0015, rise = 0.03): Sdf => (x, y, z) => {
   const e = y - hairline(x, z) - 0.002 * noise(x * 260, y * 60, z * 260); if (y < 1.52) return 0.05 + (1.52 - y);
-  const g = sstep(-0.002, rise, e), d = cranium(x, y, z) - (h + 0.0025) * g + 0.0025 - rough * (noise(x * 170, y * 170, z * 170) + 0.6 * noise(x * 330, y * 330, z * 330)) * g; return max(d, -0.0035 - e, abs(x) > 0.098 && z > -0.03 && z < 0.026 ? (1.677 - y) * 0.8 : -1); // never continues under the face, or it shows in the eye sockets
+  const g = sstep(-0.004, rise, e), d = cranium(x, y, z) - (h + 0.0025) * g + 0.0025 - rough * (noise(x * 170, y * 170, z * 170) + 0.6 * noise(x * 330, y * 330, z * 330)) * g; return max(d, -0.0035 - e, abs(x) > 0.098 && z > -0.03 && z < 0.026 ? (1.677 - y) * 0.8 : -1); // never continues under the face, or it shows in the eye sockets
 };
 
 export interface Lock { p: P3[]; n: P3[]; w: number[]; t: number[]; lo: P3; hi: P3; id: number; ridge: number }
@@ -50,20 +50,31 @@ export const locksD = (ls: Lock[], k: number): Sdf => { const g = gridOf(ls); re
   const c = g.get(x, y, z); let d = GR; if (!c) return d; let cur = -1, v = 1e9;
   for (let i = 0; i <= c.length; i++) { const li = i < c.length ? c[i] >> 6 : -2; if (li !== cur) { if (cur >= 0 && v < d + k) d = k > 0 ? smin(d, v, k) : min(d, v); cur = li; v = 1e9; if (li < 0) break; } const q = lockD(ls[li], x, y, z, c[i] & 63); if (q < v) v = q; }
   return d; }; };
-export const lockPaint = (ls: Lock[], base = 0.1) => { const g = gridOf(ls); return (x: number, y: number, z: number): [number, number, number] => { let d = 1e9, r: [number, number, number] = [0.5, base, 0.5]; const c = g.get(x, y, z); if (c) for (const e of c) { const l = ls[e >> 6], v = lockD(l, x, y, z, e & 63); if (v < d) { d = v; r = [(l.id * 0.618034) % 1, ctx.a, ctx.s * 0.5 + 0.5]; } } return r; }; };
+type V = [number, number, number];
+export const lockPaint = (ls: Lock[], base = 0.35) => { const g = gridOf(ls); return (x: number, y: number, z: number): V => { let d = 1e9, r: V = [0.5, base, tri(Math.atan2(x, z + 0.02) * 9)]; const c = g.get(x, y, z); if (c) for (const e of c) { const l = ls[e >> 6], v = lockD(l, x, y, z, e & 63); if (v < d && v < 0.006) { d = v; r = [(l.id * 0.618034) % 1, ctx.a, ctx.s * 0.5 + 0.5]; } } return r; }; };
+/** Continuous zigzag 0..1: lets strand texture repeat over a cap without a seam. */
+export const tri = (v: number) => abs((((v / 2) % 1) + 1) % 1 * 2 - 1);
+/** Strand direction from the nearest lock, or from the style's own flow where only the cap shows. */
+export const lockFlow = (ls: Lock[], rest: (x: number, y: number, z: number) => P3) => { const g = gridOf(ls); return (x: number, y: number, z: number): P3 => { let d = 1e9, r: P3 | null = null; const c = g.get(x, y, z); if (c) for (const e of c) { const l = ls[e >> 6], i = e & 63, v = lockD(l, x, y, z, i); if (v < d && v < 0.006) { d = v; r = nrm([l.p[i + 1][0] - l.p[i][0], l.p[i + 1][1] - l.p[i][1], l.p[i + 1][2] - l.p[i][2]]); } } return r ?? rest(x, y, z); }; };
+/** Lays a wish direction on to the skull at this point. */
+export const lay = (p: P3, e: P3): P3 => { const n = skullN(p), k = dot(n, e); return nrm(mad(e, n, -k)); };
+/** How solid the hair is here: melts away at the hairline instead of ending in a step. */
+export const edge = (x: number, y: number, z: number, soft = 0.011) => (cranium(x, y, z) > 0.012 ? 1 : sstep(-0.001, soft, y - hairline(x, z)));
+/** Clump id and edge softness share a channel: under a quarter is fading edge, the rest is id. */
+export const soften = (p: V, cov: number): V => [cov < 0.995 ? 0.25 * clamp(cov) : 0.25 + 0.75 * p[0], p[1], p[2]];
 
-export interface Comb { len: number; n?: number; w: number; t: number; lift: number; liftEnd?: number; flow: (p: P3, t: number) => P3; root?: number; tip?: number; fall?: number; curl?: [number, number]; stick?: boolean; ridge?: number }
+export interface Comb { len: number; n?: number; w: number; t: number; lift: number; liftEnd?: number; flow: (p: P3, t: number) => P3; root?: number; tip?: number; fall?: number; curl?: [number, number]; stick?: boolean; ridge?: number; spike?: boolean }
 /** Grows a lock from a root, sliding over the skull (and clear of the shoulders) as it goes. */
 export function comb(root: P3, c: Comb, id: number, rnd: () => number): Lock {
   const n = c.n ?? 8, st = c.len / n, p: P3[] = [mad(root, skullN(root), -0.004)], N: P3[] = [skullN(root)]; let q = root, d: P3 | null = null; const ph = rnd() * 6.3;
   for (let i = 1; i <= n; i++) {
     const t = i / n, nn = skullN(q); let f = nrm(c.flow(q, t)); if (d) f = nrm([lerp(d[0], f[0], 0.55), lerp(d[1], f[1], 0.55), lerp(d[2], f[2], 0.55)]); d = f; q = mad(q, f, st);
     const want = lerp(c.lift, c.liftEnd ?? c.lift, t) * sstep(0, 0.35, t), cd = cranium(...q); if (cd < want) q = mad(q, skullN(q), want - cd); else if (c.stick && q[1] > 1.665) q = mad(q, skullN(q), (want - cd) * 0.92); // lies on the head until it can fall
-    for (let k = 0; k < 2; k++) { const b = min(neck(...q), torso(...q)); if (b < 0.02 && q[1] < 1.56) { const e = 0.004, g = nrm([min(neck(q[0] + e, q[1], q[2]), torso(q[0] + e, q[1], q[2])) - min(neck(q[0] - e, q[1], q[2]), torso(q[0] - e, q[1], q[2])), 0.2 * e, min(neck(q[0], q[1], q[2] + e), torso(q[0], q[1], q[2] + e)) - min(neck(q[0], q[1], q[2] - e), torso(q[0], q[1], q[2] - e))]); q = mad(q, g, 0.02 - b); } }
+    for (let k = 0; k < 2; k++) { const solid = (x: number, y: number, z: number) => min(neck(x, y, z), torso(x, y, z), abs(x) > 0.08 ? arm(abs(x), y, z) : 1), b = solid(...q), room = lerp(0.022, 0.044, sstep(1.52, 1.46, q[1])); if (b < room && q[1] < 1.56) { const e = 0.004, g = nrm([solid(q[0] + e, q[1], q[2]) - solid(q[0] - e, q[1], q[2]), 0.2 * e, solid(q[0], q[1], q[2] + e) - solid(q[0], q[1], q[2] - e)]); q = mad(q, g, room - b); } }
     let v = q; if (c.curl) { const [r, turns] = c.curl, a = ph + t * turns * 2 * PI, sd = nrm(cross(f, nn)); v = mad(mad(q, sd, r * cos(a) * sstep(0, 0.3, t)), nn, r * sin(a) * sstep(0, 0.3, t)); }
     p.push(v); const away = nrm([q[0] - 0, 0.0001, q[2] + 0.02]); N.push(cd > 0.05 || q[1] < 1.6 ? nrm([lerp(nn[0], away[0], 0.8), lerp(nn[1], 0, 0.8), lerp(nn[2], away[2], 0.8)]) : nn);
   }
-  const prof = (v: number, t: number) => v * lerp(c.root ?? 0.65, 1, sstep(0, 0.35, t)) * lerp(1, c.tip ?? 0.12, sstep(0.5, 1, t) ** 1.2);
+  const prof = (v: number, t: number) => c.spike ? v * lerp(1, 0.03, t ** 1.15) : v * lerp(c.root ?? 0.65, 1, sstep(0, 0.35, t)) * lerp(1, c.tip ?? 0.12, sstep(0.5, 1, t) ** 1.2);
   return lock(p, N, p.map((_, i) => max(0.0012, prof(c.w, i / n))), p.map((_, i) => max(0.0012, prof(c.t, i / n))), id, c.ridge ?? 0);
 }
 /** Evenly scattered roots (golden spiral) filtered by a mask. */
@@ -91,9 +102,10 @@ export const hairW = (x: number, y: number, z: number): W => {
 };
 export const headOnly = (): W => [[B.head, 1]];
 export const topSpring = (y0: number, y1: number) => (_x: number, y: number): W => { const k = sstep(y0, y1, y); return [[B.head, 1 - k], [B.hairT, k]]; };
-export const hairPiece = (ls: Lock[], o: { cap?: Sdf; k?: number; kc?: number; tris: number; cell?: number; lo?: P3; hi?: P3; bones?: Piece['bones']; extra?: Sdf; paint?: Piece['paint'] }): Piece => {
+export const hairPiece = (ls: Lock[], o: { cap?: Sdf; k?: number; kc?: number; tris: number; cell?: number; lo?: P3; hi?: P3; bones?: Piece['bones']; extra?: Sdf; paint?: Piece['paint']; flow?: (x: number, y: number, z: number) => P3; soft?: number }): Piece => {
   const L = locksD(ls, o.k ?? 0.003), lo = [-0.16, 1.55, -0.18], hi = [0.16, 1.84, 0.16]; for (const l of ls) for (let i = 0; i < 3; i++) { lo[i] = min(lo[i], l.lo[i] - 0.006); hi[i] = max(hi[i], l.hi[i] + 0.006); }
   const sdf: Sdf = (x, y, z) => { let d = L(x, y, z); if (o.cap) d = smin(d, o.cap(x, y, z), o.kc ?? 0.006); if (o.extra) d = min(d, o.extra(x, y, z)); return d; };
-  return { sdf, lo: o.lo ?? (lo as unknown as P3), hi: o.hi ?? (hi as unknown as P3), cell: o.cell ?? 0.0027, tris: o.tris, lod: [0.38, 0.12], mat: MAT.hair, paint: o.paint ?? lockPaint(ls), bones: o.bones ?? hairW, ao: 1.05, slack: 1.7, occ: cranium };
+  const P = (o.paint ?? lockPaint(ls)) as (x: number, y: number, z: number) => V, F = lockFlow(ls, o.flow ?? ((x, y, z) => lay([x, y, z], [x * 2, -1, z > 0.03 ? 0.6 : -0.4])));
+  return { sdf, lo: o.lo ?? (lo as unknown as P3), hi: o.hi ?? (hi as unknown as P3), cell: o.cell ?? 0.0024, tris: Math.round(o.tris * 0.72), lod: [0.44, 0.135], mat: MAT.hair, paint: (x, y, z) => soften(P(x, y, z), edge(x, y, z, o.soft)), flow: F, bones: o.bones ?? hairW, ao: 0.95, slack: 1.7, occ: cranium };
 };
 void curve; void smax;

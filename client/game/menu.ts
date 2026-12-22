@@ -31,6 +31,8 @@ export class MenuScene {
   }
   private undim(f: Figure) { if (!f.dim) return; f.dim = false; f.view.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.userData.csMat) { m.material = m.userData.csMat; delete m.userData.csMat; } }); }
   private applyDim(f: Figure) { if (!!f.c.dim === f.dim) return; if (!f.c.dim) { this.undim(f); return; } f.dim = true; f.view.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.userData.csMat = m.material; m.material = DARK; } }); }
+  /** Tools: keep time but draw nothing. */
+  blind = false;
   get showing() { return this.figs.size > 0 || this.queue.length > 0; }
   /** `over`: draw the figures on top of a finished match, behind the results. */
   frame(dt: number, over = false) {
@@ -51,11 +53,13 @@ export class MenuScene {
     if (court) this.stage.render(dt); else if (over) this.top(cam); else this.direct(cam, W, H);
   }
   private top(cam: THREE.PerspectiveCamera) {
+    if (this.blind) return;
     const r = this.stage.renderer, tm = r.toneMapping, ex = r.toneMappingExposure, ac = r.autoClear; this.light(); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.05; r.autoClear = false; r.setRenderTarget(null); r.clearDepth(); r.render(this.solo, cam); r.autoClear = ac; r.toneMapping = tm; r.toneMappingExposure = ex;
   }
   private light() { if (!this.env) { const p = new THREE.PMREMGenerator(this.stage.renderer), room = new RoomEnvironment(); this.env = p.fromScene(room, .04).texture; room.dispose(); p.dispose(); } this.solo.environment = this.env; this.solo.environmentIntensity = .55; }
   /** Characters over paper: transparent, no post, drawn large and scaled down by the browser for clean edges. */
   private direct(cam: THREE.PerspectiveCamera, W: number, H: number) {
+    if (this.blind) return;
     const r = this.stage.renderer, tm = r.toneMapping, ex = r.toneMappingExposure; this.light();
     const soft = this.stage.quality === 'low', pr = Math.min(soft ? 1.5 : 2.5, (devicePixelRatio || 1) * (soft ? 1 : 1.6)); if (Math.abs(r.getPixelRatio() - pr) > .01 || r.domElement.width !== Math.floor(W * pr)) { r.setPixelRatio(pr); r.setSize(W, H, false); this.resized = true; }
     r.info.reset(); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.05; r.setClearAlpha(0); r.setRenderTarget(null); r.render(this.solo, cam); r.toneMapping = tm; r.toneMappingExposure = ex; r.setClearAlpha(1);

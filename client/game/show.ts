@@ -99,7 +99,7 @@ export class Show {
     const own = teamOf(g.scorer) !== g.team, star = own ? g.team * TEAM_SIZE : g.scorer; // nobody celebrates an own goal except the other lot
     if (!this.lineState) { this.party(live, star); this.h.clear(); this.h.cheer(g.team); }
     celebrate(star, this.angle)(t - .95, celT, this.lineState!, this.p);
-    if (t > .95 + celT - .3 && !this.h.overlay.wiping && !this.played) { this.played = true; const kit = this.cfg.teams[g.team].kit; if (!this.prepare(g, live)) { this.toPlay(true); return null; } this.h.overlay.wipe('', kit, () => this.beginReplay(this.clip!, this.online ? this.budget(live) : 0)); }
+    if (t > .95 + celT - .3 && !this.h.overlay.wiping && !this.played) { this.played = true; const kit = this.cfg.teams[g.team].kit; if (!this.prepare(g, live)) { this.toPlay(true); return null; } this.h.overlay.wipe(['Again', 'Slower', 'Look at it', 'Poor Dave'][(live.score[0] + live.score[1] + this.cfg.seed) % 4], kit, () => this.beginReplay(this.clip!, this.online ? this.budget(live) : 0)); }
     return this.p;
   }
   /** Seconds of Goal phase left for an online replay, keeping a wipe's worth in hand. */

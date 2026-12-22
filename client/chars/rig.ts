@@ -31,15 +31,15 @@ const side = (s: 1 | -1, t: 'L' | 'R') => {
 };
 side(1, 'L'); side(-1, 'R');
 /** Where the face lives. Eyes are spheres; lids are shells that turn about the same centres. */
-export const EYE: V3 = [0.0465, 1.652, 0.0745];
-export const EYE_R = 0.0278;
+export const EYE: V3 = [0.044, 1.646, 0.0635];
+export const EYE_R = 0.0335;
 const face = (n: string, x: number, y: number, z: number) => defs.push([n, 'head', x, y, z]);
 face('jaw', 0, 1.6, 0.012);
 for (const [s, t] of [[1, 'L'], [-1, 'R']] as const) {
-  face('mouth' + t, 0.032 * s, 1.568, 0.108); face('brow' + t, 0.045 * s, 1.692, 0.112);
+  face('mouth' + t, 0.031 * s, 1.5735, 0.098); face('brow' + t, 0.046 * s, 1.693, 0.1);
   face('lidU' + t, EYE[0] * s, EYE[1], EYE[2]); face('lidD' + t, EYE[0] * s, EYE[1], EYE[2]); face('eye' + t, EYE[0] * s, EYE[1], EYE[2]);
 }
-face('lipU', 0, 1.574, 0.118); face('lipD', 0, 1.56, 0.115);
+face('lipU', 0, 1.578, 0.112); face('lipD', 0, 1.564, 0.11);
 // Secondary motion. Springs drive these; with springs off they simply follow their parent.
 defs.push(['hairB1', 'head', 0, 1.64, -0.11], ['hairB2', 'hairB1', 0, 1.5, -0.13], ['hairB3', 'hairB2', 0, 1.36, -0.14], ['hairL', 'head', 0.105, 1.66, 0], ['hairR', 'head', -0.105, 1.66, 0], ['hairT', 'head', 0, 1.78, -0.01],
   ['strL', 'chest', 0.035, 1.4, 0.115], ['strR', 'chest', -0.035, 1.4, 0.115], ['tailL', 'hips', 0.08, 0.98, -0.12], ['tailR', 'hips', -0.08, 0.98, -0.12], ['hem', 'hips', 0, 1.0, 0], ['pend', 'chest', 0, 1.37, 0.1]);
@@ -50,13 +50,13 @@ export const B: Record<string, number> = Object.fromEntries(names.map((n, i) => 
 export const NB = BONES.length;
 
 /** Clawd borrows the skeleton with these joints moved: shoulders out on the shell's rim, eyes up on stalks. */
-export const CRAB_EYE: V3 = [0.108, 1.6, 0.1];
-export const CRAB_EYE_R = 0.066;
+export const CRAB_EYE: V3 = [0.1, 1.588, 0.1];
+export const CRAB_EYE_R = 0.0915;
 const crab: Record<string, V3> = { neck: [0, 1.36, 0.05], head: [0, 1.4, 0.05] };
 for (const [s, t] of [[1, 'L'], [-1, 'R']] as const) {
   const a = (n: string, x: number, y: number, z: number) => { crab[n + t] = [x * s, y, z]; };
   a('clav', 0.2, 1.24, 0.04); a('uarm', 0.315, 1.235, 0.05); a('farm', 0.455, 1.095, 0.06); a('hand', 0.575, 0.975, 0.075); for (const n of ['idx1', 'idx2', 'fin1', 'fin2']) a(n, 0.625, 0.95, 0.08); a('thumb', 0.62, 0.92, 0.08);
-  for (const n of ['lidU', 'lidD', 'eye']) a(n, ...CRAB_EYE); a('brow', 0.108, 1.675, 0.13);
+  for (const n of ['lidU', 'lidD', 'eye']) a(n, ...CRAB_EYE); a('brow', 0.1, 1.69, 0.155);
   a('str', 0.27, 1.02, -0.05); a('tail', 0.24, 0.98, -0.12); // the four spare legs
 }
 export const CRAB_JOINTS = crab;
@@ -68,7 +68,7 @@ export const MAT = {
   bottom: 16, bottomRib: 17, bottomTrim: 18, legging: 19, sock: 20, sock2: 21,
   shoe: 22, shoe2: 23, sole: 24, sole2: 25, lace: 26,
   hat: 27, hat2: 28, frame: 29, lens: 30, mask: 31, wrist: 32, neck: 33,
-  shell: 34, shell2: 35, black: 36, white: 37, glove: 38, china: 39, reflect: 40, tea: 41, sleeve: 42, lid: 43,
+  shell: 34, shell2: 35, black: 36, white: 37, glove: 38, china: 39, reflect: 40, tea: 41, sleeve: 42, lid: 43, coil: 44,
 } as const;
 export type MatName = keyof typeof MAT;
-export const NMAT = 44;
+export const NMAT = 45;

@@ -5,9 +5,9 @@ import { clamp, rng, smooth } from './util.ts';
 
 const torn = (seed: number) => { const r = rng(seed), a: string[] = [], N = 26; for (let i = 0; i <= N; i++) a.push(`${(3 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); for (let i = N; i >= 0; i--) a.push(`${(92 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); return `polygon(${a.join(',')})`; };
 const css = `
-#cs-film{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5;font-family:var(--disp,Impact,'Arial Narrow',sans-serif);contain:strict}
-#cs-film .sheet{position:absolute;top:-6%;height:112%;width:150%;left:0;visibility:hidden;will-change:transform}
-#cs-film .word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(34vh,26vw);line-height:.8;letter-spacing:-.02em;text-transform:uppercase;white-space:nowrap;transform:rotate(-4deg)}
+#cs-film,#cs-wipe{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:var(--disp,Impact,'Arial Narrow',sans-serif);contain:strict}
+#cs-wipe .sheet{position:absolute;top:-6%;height:112%;width:150%;left:0;visibility:hidden;will-change:transform}
+#cs-wipe .word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(34vh,26vw);line-height:.8;letter-spacing:-.02em;text-transform:uppercase;white-space:nowrap;transform:rotate(-4deg)}
 #cs-film .plate{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;will-change:transform;text-align:center}
 #cs-film .plate b{display:block;font-weight:400;font-size:clamp(18px,4.6vh,44px);line-height:1;padding:.12em .42em .16em;background:#f3ead6;color:#15120f;clip-path:polygon(1% 6%,99% 0,100% 92%,2% 100%);text-transform:uppercase}
 #cs-film .plate i{display:inline-block;font-style:normal;font-size:clamp(11px,2vh,19px);line-height:1;padding:.25em .6em;margin-top:-.2em;text-transform:uppercase;letter-spacing:.04em}
@@ -16,14 +16,16 @@ const css = `
 #cs-film .bar{position:absolute;left:0;right:0;height:9%;background:#0c0a09}`;
 export interface Plate { name: string; sub: string; x: number; y: number; show: number; ink: string; }
 export class Overlay {
-  readonly el = document.createElement('div'); private sheet: HTMLDivElement[] = []; private word: HTMLDivElement; private plates: { el: HTMLDivElement; b: HTMLElement; i: HTMLElement; key: string; on: boolean }[] = []; private rep: HTMLDivElement; private bars: HTMLDivElement[] = []; private wipeT = -1; private wipeD = .62; private cut: (() => void) | null = null; private barK = -1; private repOn = false; private hint = '';
+  readonly el = document.createElement('div'); private top = document.createElement('div'); private sheet: HTMLDivElement[] = []; private word: HTMLDivElement; private plates: { el: HTMLDivElement; b: HTMLElement; i: HTMLElement; key: string; on: boolean }[] = []; private rep: HTMLDivElement; private bars: HTMLDivElement[] = []; private wipeT = -1; private wipeD = .62; private cut: (() => void) | null = null; private barK = -1; private repOn = false; private hint = '';
   constructor(reduced: () => boolean) {
-    this.reduced = reduced; this.el.id = 'cs-film'; const st = new CSSStyleSheet(); st.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, st]; // our server's CSP forbids inline <style>
+    this.reduced = reduced; this.el.id = 'cs-film'; this.top.id = 'cs-wipe'; const st = new CSSStyleSheet(); st.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, st]; // our server's CSP forbids inline <style>
     for (let i = 0; i < 2; i++) { const b = document.createElement('div'); b.className = 'bar'; b.style[i ? 'bottom' : 'top'] = '0'; b.style.transform = `translateY(${i ? 101 : -101}%)`; this.bars.push(b); this.el.append(b); }
     this.rep = document.createElement('div'); this.rep.className = 'rep'; this.rep.innerHTML = 'Again<small></small>'; this.el.append(this.rep);
     for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.className = 'plate'; const b = document.createElement('b'), k = document.createElement('i'); e.append(b, k); this.el.append(e); this.plates.push({ el: e, b, i: k, key: '', on: false }); }
-    for (let i = 0; i < 3; i++) { const s = document.createElement('div'); s.className = 'sheet'; s.style.clipPath = torn(i + 3); this.sheet.push(s); this.el.append(s); }
-    this.word = document.createElement('div'); this.word.className = 'word'; this.sheet[2].append(this.word); document.body.append(this.el);
+    for (let i = 0; i < 3; i++) { const s = document.createElement('div'); s.className = 'sheet'; s.style.clipPath = torn(i + 3); this.sheet.push(s); this.top.append(s); }
+    this.word = document.createElement('div'); this.word.className = 'word'; this.sheet[2].append(this.word); 
+    // Letterbox and plates go under the scoreboard; the wipe covers the scoreboard but never a menu.
+    const hud = document.getElementById('hud'), ui = document.getElementById('ui'); document.body.insertBefore(this.el, hud); document.body.insertBefore(this.top, ui);
   }
   private reduced: () => boolean;
   /** Paper sweeps across; `cut` runs at the moment the screen is fully covered. */
@@ -49,6 +51,6 @@ export class Overlay {
     this.sheet.forEach((s, i) => { const d = (2 - i) * .05, k = clamp((t - d * .9) / (1 - .1)), e = k < .5 ? 1 - Math.pow(1 - k * 2, 2.2) : 1 + Math.pow(k * 2 - 1, 2.2); s.style.visibility = 'visible'; s.style.transform = `translateX(${(-117 + e * 100).toFixed(2)}%)`; });
   }
   clear() { this.names([]); this.replay(false, ''); this.bar(0); if (this.wipeT >= 0) { this.wipeT = -1; this.cut = null; this.sheet.forEach(s => { s.style.visibility = 'hidden'; }); } }
-  dispose() { this.el.remove(); }
+  dispose() { this.el.remove(); this.top.remove(); }
 }
 export function ink(bg: string) { const n = parseInt(bg.slice(1), 16) || 0, l = (n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11; return l > 140 ? '#15120f' : '#f3ead6'; }

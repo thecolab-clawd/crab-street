@@ -1,7 +1,7 @@
 // Skin weights as functions of bind-pose position, so skin and every garment over it bend identically.
-import { abs, bump, clamp, lerp, sstep, exp } from './sdf.ts';
-import { arm, cranium, mouthLine, torso } from './body.ts';
-import { B } from '../../client/chars/rig.ts';
+import { abs, bump, clamp, len, lerp, sstep, exp } from './sdf.ts';
+import { arm, cranium, mouthLine, torso, MOUTH_W, MOUTH_Y } from './body.ts';
+import { B, EYE, EYE_R } from '../../client/chars/rig.ts';
 export type W = [number, number][];
 const R2 = Math.SQRT1_2;
 /** Splits weight down a chain: each cut hands the remainder to the next bone. */
@@ -41,16 +41,19 @@ export const bodyW = (x: number, y: number, z: number): W => {
   for (const [b, w] of tmp) if (b === B.chest && cl > 0) out.push([B.chest, w * (1 - cl)], [B['clav' + s], w * cl]); else out.push([b, w]);
   return out;
 };
-/** Face: jaw splits exactly along the mouth, blending wider past the corners. */
+/** Face: jaw splits exactly along the mouth, blending wider past the corners; lids, lips, brows and cheeks each have soft patches of their own. */
 export const headW = (x: number, y: number, z: number): W => {
-  const base = bodyW(x, y, z), X = abs(x), s = x >= 0 ? 'L' : 'R'; if (y < 1.49) return base;
+  const base = bodyW(x, y, z), X = abs(x), s = x >= 0 ? 'L' : 'R', M = MOUTH_Y; if (y < 1.49) return base;
   const head = base.reduce((a, [b, w]) => a + (b === B.head ? w : 0), 0); if (head < 0.01) return base;
-  const width = lerp(0.0006, 0.02, sstep(0.029, 0.052, X)) + 0.02 * sstep(0.085, 0.05, z), jaw = sstep(-width, width, mouthLine(Math.min(X, 0.034)) - y - 0.1 * Math.max(0, 0.06 - z)) * sstep(-0.035, 0.035, z) * sstep(1.5, 1.515, y + z * 0.35);
-  const front = sstep(0.04, 0.075, z), up = y > mouthLine(X) ? 1 : 0;
-  const c = 0.8 * exp(-(((X - 0.034) / 0.017) ** 2) - ((y - 1.569) / 0.02) ** 2) * front, br = 0.65 * bump(X, y, z, 0.046, 1.694, 0.1, 0.038, 0.017, 0.05);
-  const lu = 0.75 * exp(-((X / 0.018) ** 2) - ((y - 1.577) / 0.011) ** 2) * front * up, ld = 0.75 * exp(-((X / 0.018) ** 2) - ((y - 1.556) / 0.011) ** 2) * front * (1 - up);
-  const free = clamp(1 - c - br - lu - ld), out = base.filter(b => b[0] !== B.head);
-  out.push([B.head, head * free * (1 - jaw)], [B.jaw, head * free * jaw], [B['mouth' + s], head * c], [B['brow' + s], head * br], [B.lipU, head * lu], [B.lipD, head * ld]);
+  const width = lerp(0.0004, 0.022, sstep(MOUTH_W - 0.002, 0.052, X)) + 0.02 * sstep(0.08, 0.045, z), jaw = sstep(-width, width, mouthLine(Math.min(X, 0.034)) - y - 0.1 * Math.max(0, 0.06 - z)) * sstep(-0.035, 0.035, z) * sstep(1.5, 1.52, y + z * 0.3);
+  const front = sstep(0.035, 0.07, z), up = y > mouthLine(X) ? 1 : 0;
+  const c = 0.86 * exp(-(((X - 0.034) / 0.0155) ** 2) - ((y - M - 0.001) / 0.019) ** 2) * front + 0.3 * bump(X, y, z, 0.05, 1.6, 0.08, 0.02, 0.018, 0.04), br = 0.82 * bump(X, y, z, 0.044, 1.695, 0.095, 0.044, 0.0175, 0.06);
+  const lu = 0.85 * exp(-((X / 0.0225) ** 2) - ((y - M - 0.006) / 0.0115) ** 2) * front * up, ld = 0.85 * exp(-((X / 0.0225) ** 2) - ((y - M + 0.007) / 0.012) ** 2) * front * (1 - up);
+  // Lower lid: skin that turns about the eye centre, fading into the cheek.
+  const ex = X - EYE[0], ey = y - EYE[1], ez = z - EYE[2], r = len(ex, ey, ez), az = Math.atan2(ex, Math.max(ez, 0.001)), el = Math.atan2(ey, Math.hypot(ex, ez));
+  const lid = z > 0.055 && r < EYE_R + 0.02 ? 0.92 * sstep(-0.95, -0.38, el) * sstep(0.22, -0.05, el) * sstep(1.25, 0.8, abs(az)) * sstep(EYE_R + 0.018, EYE_R + 0.008, r) : 0;
+  const sum = c + br + lu + ld + lid, q = sum > 1 ? 1 / sum : 1, free = clamp(1 - sum), out = base.filter(b => b[0] !== B.head);
+  out.push([B.head, head * free * (1 - jaw)], [B.jaw, head * free * jaw], [B['mouth' + s], head * c * q], [B['brow' + s], head * br * q], [B.lipU, head * lu * q], [B.lipD, head * ld * q], [B['lidD' + s], head * lid * q]);
   return out;
 };
 export const rigid = (b: string) => (): W => [[B[b], 1]];

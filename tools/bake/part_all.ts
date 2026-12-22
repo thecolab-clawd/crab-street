@@ -1,1 +1,1 @@
-import './part_body.ts'; import './part_tops.ts'; import './part_legs.ts'; import './part_hair.ts'; import './part_shoes.ts'; import './part_gear.ts'; import './part_species.ts';
+import './part_body.ts'; import './part_head.ts'; import './part_tops.ts'; import './part_jackets.ts'; import './part_legs.ts'; import './part_hair.ts'; import './part_beard.ts'; import './part_shoes.ts'; import './part_gear.ts'; import './part_dave.ts'; import './part_species.ts';

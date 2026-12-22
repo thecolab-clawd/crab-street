@@ -1,6 +1,7 @@
 // Sparse surface nets, projection on to the surface, simplification to three LODs, AO.
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import type { P3, Sdf } from './sdf.ts';
+import type { Solid } from './sheet.ts';
 export interface Piece {
   sdf: Sdf; lo: P3; hi: P3; cell: number;
   mat: number | ((x: number, y: number, z: number, nx: number, ny: number, nz: number) => number);
@@ -14,10 +15,18 @@ export interface Piece {
   minLod?: number;                    // drop entirely at LODs above this
   lean?: false;                       // take the full budget
   slack?: number;                     // for fields that overestimate distance
+  flow?: (x: number, y: number, z: number) => [number, number, number]; // hair: strand direction, stored in place of the rest position
 }
-export interface Baked { pos: Float32Array; nor: Float32Array; ao: Float32Array; mat: Uint8Array; paint: Uint8Array; bi: Uint8Array; bw: Uint8Array; lods: Uint32Array[] }
+/** A surface that arrives as triangles (cloth, soles, laces) instead of a distance field. */
+export interface MeshPiece {
+  solid: () => Solid; tris: number; err?: number /* how far simplifying may move it: tight for cords and zips */; lod?: [number, number]; minLod?: number;
+  bones: (x: number, y: number, z: number) => [number, number][];  // called with the cut position
+  tint?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number]; // paint y and z
+  keep?: number;                      // weight of the edge-distance field: stitching stays parallel to hems
+}
+export interface Baked { rest: Float32Array; pos: Float32Array; nor: Float32Array; ao: Float32Array; mat: Uint8Array; paint: Uint8Array; bi: Uint8Array; bw: Uint8Array; lods: Uint32Array[] }
 
-function nets(p: Piece) {
+export function nets(p: Piece) {
   const { sdf, lo, cell: c } = p, N = 8, n = [0, 1, 2].map(i => Math.ceil((p.hi[i] - lo[i]) / c / N)), [nx, ny, nz] = n, half = c * N * 0.5, reach = half * 1.7321 * (p.slack ?? 1.25) + c;
   const W = nx * N + 1, H = ny * N + 1, key = (i: number, j: number, k: number) => i + W * (j + H * k);
   const verts: number[] = [], map = new Map<number, number>(), quads: number[] = [], g = new Float32Array(9 * 9 * 9), at = (i: number, j: number, k: number) => g[i + 9 * (j + 9 * k)];
@@ -68,12 +77,12 @@ export async function bakePiece(p: Piece): Promise<Baked> {
   const l0 = simp(m.idx, p.tris * (p.lean === false ? 1 : LEAN)), [f1, f2] = p.lod ?? [0.36, 0.12], l1 = simp(l0, (l0.length / 3) * f1), l2 = simp(l1, (l0.length / 3) * f2);
   // Keep only the vertices LOD0 uses, in cache order.
   const [remap, count] = MeshoptEncoder.reorderMesh(l0, true, true), re = (a: Uint32Array) => a.map(v => remap[v]);
-  const out: Baked = { pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), ao: new Float32Array(count), mat: new Uint8Array(count), paint: new Uint8Array(count * 3), bi: new Uint8Array(count * 4), bw: new Uint8Array(count * 4), lods: [l0, (p.minLod ?? 2) >= 1 ? re(l1) : new Uint32Array(0), (p.minLod ?? 2) >= 2 ? re(l2) : new Uint32Array(0)] };
+  const out: Baked = { rest: new Float32Array(count * 3), pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), ao: new Float32Array(count), mat: new Uint8Array(count), paint: new Uint8Array(count * 3), bi: new Uint8Array(count * 4), bw: new Uint8Array(count * 4), lods: [l0, (p.minLod ?? 2) >= 1 ? re(l1) : new Uint32Array(0), (p.minLod ?? 2) >= 2 ? re(l2) : new Uint32Array(0)] };
   const occ: Sdf = p.occ ? (x, y, z) => Math.min(p.sdf(x, y, z), p.occ!(x, y, z)) : p.sdf, k = p.ao ?? 1;
   for (let i = 0; i < n; i++) {
     const j = remap[i]; if (!(j < count)) continue; // unused, or past the end of the remap table
     const [x, y, z] = m.pos.subarray(i * 3, i * 3 + 3), [a, b, c] = nor.subarray(i * 3, i * 3 + 3);
-    out.pos.set([x, y, z], j * 3); out.nor.set([a, b, c], j * 3);
+    out.pos.set([x, y, z], j * 3); out.rest.set(p.flow ? p.flow(x, y, z) : [x, y, z], j * 3); out.nor.set([a, b, c], j * 3);
     let o = 0, w = 0; for (const [h, q] of [[0.004, 1], [0.01, 0.9], [0.022, 0.8], [0.045, 0.6], [0.08, 0.4]]) { o += q * Math.max(0, Math.min(1, (h - occ(x + a * h, y + b * h, z + c * h)) / h)); w += q; }
     out.ao[j] = Math.max(0, 1 - k * 1.25 * (o / w));
     out.mat[j] = typeof p.mat === 'number' ? p.mat : p.mat(x, y, z, a, b, c);
@@ -84,9 +93,30 @@ export async function bakePiece(p: Piece): Promise<Baked> {
   }
   return out;
 }
+const skinTo = (out: Baked, j: number, list: [number, number][]) => {
+  const merged = new Map<number, number>(); for (const [q, w] of list) merged.set(q, (merged.get(q) ?? 0) + w);
+  const bs = [...merged].filter(v => v[1] > 0.004).sort((u, v) => v[1] - u[1]).slice(0, 4), sum = bs.reduce((u, v) => u + v[1], 0) || 1; let left = 255;
+  bs.forEach(([bi, bw], q) => { const v = q === bs.length - 1 ? left : Math.min(left, Math.round((bw / sum) * 255)); out.bi[j * 4 + q] = bi; out.bw[j * 4 + q] = v; left -= v; });
+};
+/** One dial for all cloth and shoes, to hold a dressed character to about 60k triangles. */
+const THRIFT = 0.58;
+export async function bakeMesh(p: MeshPiece): Promise<Baked> {
+  await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
+  const s = p.solid(), n = s.pos.length / 3, pos = new Float32Array(s.pos), idx = new Uint32Array(s.idx), at = new Float32Array(n * 5); if (!idx.length) throw new Error('empty mesh');
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) at[i * 5 + k] = s.nor[i * 3 + k]; at[i * 5 + 3] = Math.min(s.edge[i], 0.03) / 0.03; at[i * 5 + 4] = p.tint?.(s.rest[i * 3], s.rest[i * 3 + 1], s.rest[i * 3 + 2], at[i * 5], at[i * 5 + 1], at[i * 5 + 2])[0] ?? 0; }
+  const scale = MeshoptSimplifier.getScale(pos, 3), w = 0.0065 / scale, e = (p.keep ?? 0.004) / scale, simp = (src: Uint32Array, tris: number, err: number) => MeshoptSimplifier.simplifyWithAttributes(src, pos, 3, at, 5, [w, w, w, e, e * 0.7], null, Math.min(src.length, Math.floor(tris) * 3), err / scale, ['Regularize'])[0];
+  const [f1, f2] = p.lod ?? [0.36, 0.12], l0 = simp(idx, p.tris * THRIFT, p.err ?? 0.006), l1 = simp(l0, p.tris * THRIFT * f1, (p.err ?? 0.006) * 2), l2 = simp(l1, p.tris * 0.62 * f2, 0.05);
+  const [remap, count] = MeshoptEncoder.reorderMesh(l0, true, true), re = (a: Uint32Array) => a.map(v => remap[v]), ml = p.minLod ?? 2;
+  const out: Baked = { rest: new Float32Array(count * 3), pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), ao: new Float32Array(count).fill(1), mat: new Uint8Array(count), paint: new Uint8Array(count * 3), bi: new Uint8Array(count * 4), bw: new Uint8Array(count * 4), lods: [l0, ml >= 1 ? re(l1) : new Uint32Array(0), ml >= 2 ? re(l2) : new Uint32Array(0)] };
+  for (let i = 0; i < n; i++) {
+    const j = remap[i]; if (!(j < count)) continue; const [x, y, z] = s.rest.slice(i * 3, i * 3 + 3), N = s.nor.slice(i * 3, i * 3 + 3); out.pos.set(s.pos.slice(i * 3, i * 3 + 3), j * 3); out.rest.set([x, y, z], j * 3); out.nor.set(N, j * 3); out.mat[j] = s.mat[i];
+    const t = p.tint?.(x, y, z, N[0], N[1], N[2]) ?? [0, 0]; out.paint[j * 3] = Math.min(255, Math.round(s.edge[i] * 4000)); out.paint[j * 3 + 1] = Math.round(Math.max(0, Math.min(1, t[0])) * 255); out.paint[j * 3 + 2] = Math.round(Math.max(0, Math.min(1, t[1])) * 255); skinTo(out, j, p.bones(x, y, z));
+  }
+  return out;
+}
 export function join(a: Baked[]): Baked {
-  const n = a.reduce((s, b) => s + b.ao.length, 0), o: Baked = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Uint8Array(n), paint: new Uint8Array(n * 3), bi: new Uint8Array(n * 4), bw: new Uint8Array(n * 4), lods: [] };
+  const n = a.reduce((s, b) => s + b.ao.length, 0), o: Baked = { rest: new Float32Array(n * 3), pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Uint8Array(n), paint: new Uint8Array(n * 3), bi: new Uint8Array(n * 4), bw: new Uint8Array(n * 4), lods: [] };
   let v = 0; const L: number[][] = [[], [], []];
-  for (const b of a) { o.pos.set(b.pos, v * 3); o.nor.set(b.nor, v * 3); o.ao.set(b.ao, v); o.mat.set(b.mat, v); o.paint.set(b.paint, v * 3); o.bi.set(b.bi, v * 4); o.bw.set(b.bw, v * 4); b.lods.forEach((l, i) => { for (const q of l) L[i].push(q + v); }); v += b.ao.length; }
+  for (const b of a) { o.pos.set(b.pos, v * 3); o.rest.set(b.rest, v * 3); o.nor.set(b.nor, v * 3); o.ao.set(b.ao, v); o.mat.set(b.mat, v); o.paint.set(b.paint, v * 3); o.bi.set(b.bi, v * 4); o.bw.set(b.bw, v * 4); b.lods.forEach((l, i) => { for (const q of l) L[i].push(q + v); }); v += b.ao.length; }
   o.lods = L.map(l => new Uint32Array(l)); return o;
 }

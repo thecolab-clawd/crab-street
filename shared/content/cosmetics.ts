@@ -102,6 +102,7 @@ export const cosmeticsFor = (s: CosmeticSlot) => [...(bySlot.get(s)?.values() ??
 export const BODIES: Appearance['body'][] = ['slim', 'athletic', 'stocky', 'tall', 'curvy'];
 export const HEAD_SHAPES = ['Oval', 'Square', 'Round', 'Long', 'Heart', 'Heavy Jaw', 'Diamond', 'Weathered'];
 export const PATTERNS: Kit['pattern'][] = ['plain', 'hoops', 'stripes', 'sash', 'halves', 'checks', 'fade', 'splat'];
+const MOODS: NonNullable<Appearance['mood']>[] = ['easy', 'cocky', 'sleepy', 'focused', 'delighted', 'warm', 'gruff', 'wry', 'fierce', 'weary'];
 const SPECIES: Appearance['species'][] = ['human', 'crab', 'dave'];
 
 export function defaultLook(): Appearance {
@@ -123,7 +124,7 @@ export function validateLook(x: unknown): Appearance {
   if (!x || typeof x !== 'object') return out;
   // Own properties only, read once each, so neither prototypes nor getters can surprise us.
   const src: Record<string, unknown> = {};
-  try { for (const k of Object.keys(out)) if (Object.prototype.hasOwnProperty.call(x, k)) src[k] = (x as Record<string, unknown>)[k]; } catch { return out; }
+  try { for (const k of [...Object.keys(out), 'mood', 'age', 'freckles']) if (Object.prototype.hasOwnProperty.call(x, k)) src[k] = (x as Record<string, unknown>)[k]; } catch { return out; }
   const pick = <T>(v: unknown, list: readonly T[], d: T) => (list.includes(v as T) ? (v as T) : d);
   const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
   out.species = pick(src.species, SPECIES, out.species);
@@ -132,6 +133,9 @@ export function validateLook(x: unknown): Appearance {
   out.head = Math.floor(num(src.head, 0, HEAD_SHAPES.length - 1, 0));
   out.topPattern = pick(src.topPattern, PATTERNS, out.topPattern);
   out.number = Math.floor(num(src.number, 0, 99, 10));
+  // Optional face details: only present when given and sane.
+  if (MOODS.includes(src.mood as NonNullable<Appearance['mood']>)) out.mood = src.mood as Appearance['mood'];
+  for (const k of ['age', 'freckles'] as const) if (typeof src[k] === 'number') { const v = Math.round(num(src[k], 0, 1, 0) * 100) / 100; if (v > 0) out[k] = v; }
   if (typeof src.useKit === 'boolean') out.useKit = src.useKit;
   for (const k of ID_KEYS) { const v = src[k]; if (typeof v === 'string' && bySlot.get(k)!.has(v)) o[k] = v; }
   for (const k of COLOR_KEYS) { const v = src[k]; if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) o[k] = v.toLowerCase(); }
@@ -153,7 +157,7 @@ export function randomLook(rng: () => number): Appearance {
   return validateLook({
     ...defaultLook(), body: any(BODIES), height: 0.92 + rng() * 0.16, skin: SKIN_TONES[skinI], head: Math.floor(rng() * HEAD_SHAPES.length),
     eyes: id('eyes'), eyeColor: any(skinI > 4 ? EYE_COLORS.slice(0, 3) : EYE_COLORS), brows: id('brows'), nose: id('nose'), mouth: id('mouth'),
-    hair: id('hair'), hairColor, hairTip: rng() < 0.15 ? any(HAIR_COLORS) : hairColor, beard: id('beard', 0.72), hat: id('hat', 0.7), glasses: id('glasses', 0.82), mask: id('mask', 0.95),
+    hair: id('hair'), hairColor, hairTip: rng() < 0.15 ? any(HAIR_COLORS) : hairColor, beard: id('beard', 0.72), hat: id('hat', 0.7), glasses: id('glasses', 0.82), mask: id('mask', 0.95), mood: any(MOODS), freckles: rng() < 0.2 && skinI < 6 ? 0.8 : 0,
     top: id('top'), topColor: top, topColor2: accent, topPattern: any(PATTERNS), bottom: id('bottom'), bottomColor: any(CLOTH_COLORS), socks: id('socks', 0.1), sockColor: any([CLOTH_COLORS[0], CLOTH_COLORS[1], top]),
     shoes: id('shoes'), shoeColor: any(CLOTH_COLORS), shoeColor2: accent, wrist: id('wrist', 0.6), neck: id('neck', 0.75), tattoo: id('tattoo', 0.7), number: 1 + Math.floor(rng() * 98),
   });

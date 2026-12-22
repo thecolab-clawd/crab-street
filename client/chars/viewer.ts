@@ -6,6 +6,7 @@ import { ROSTER, DAVE_LOOK } from '../../shared/content/roster.ts';
 import { COSMETICS, defaultLook, validateLook } from '../../shared/content/cosmetics.ts';
 import { createCrowd } from './crowd.ts';
 import { scenario } from './viewsim.ts';
+import type { Face } from './motion.ts';
 import type { Appearance, Kit } from '../../shared/types.ts';
 
 const canvas = document.createElement('canvas'); document.body.style.margin = '0'; document.body.append(canvas);
@@ -22,7 +23,7 @@ const rim = new THREE.DirectionalLight('#bcd4ff', 2.6); rim.position.set(-3, 3.5
 const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: '#6b6f74', roughness: 0.9 })); { const g = new THREE.GridHelper(60, 120, '#4a4f55', '#565b61'); g.position.y = 0.002; scene.add(g); g.visible = false; (window as any).grid = g; } floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
 
-export interface Shot { look?: Partial<Appearance>; id?: string; kit?: Kit | null; yaw?: number; play?: string; t?: number; lod?: 0 | 1 | 2; cam: [number, number, number, number, number, number]; fov?: number; quality?: 'low' | 'high'; label?: string }
+export interface Shot { look?: Partial<Appearance>; id?: string; kit?: Kit | null; yaw?: number; play?: string; t?: number; lod?: 0 | 1 | 2; cam: [number, number, number, number, number, number]; fov?: number; quality?: 'low' | 'high'; label?: string; face?: Face | null; blink?: number }
 const lookOf = (s: Shot) => (s.id === 'dave' ? DAVE_LOOK : s.id ? { ...ROSTER.find(r => r.id === s.id)!.look, ...s.look } : { ...defaultLook(), ...s.look });
 const label = (c: CanvasRenderingContext2D, t: string, x: number, y: number) => { c.font = 'bold 15px sans-serif'; c.fillStyle = '#000a'; c.fillRect(x, y, c.measureText(t).width + 12, 21); c.fillStyle = '#fff'; c.fillText(t, x + 6, y + 15); };
 const span = (x: number, z: number, r: number) => { const c = key.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 20; c.updateProjectionMatrix(); key.target.position.set(x, 1, z); key.position.set(x + 2.6, 5, z + 4); rim.target.position.set(x, 1, z); rim.position.set(x - 3, 3.6, z - 4.5); };
@@ -36,7 +37,7 @@ const api = {
     const out = document.createElement('canvas'); out.width = cols * w; out.height = Math.ceil(shots.length / cols) * h; const c = out.getContext('2d')!; renderer.setPixelRatio(1); renderer.setSize(w, h); cam.aspect = w / h; const info: unknown[] = [];
     shots.forEach((s, i) => {
       last.forEach(l => l.dispose()); const ch = new Character(lookOf(s), s.kit ?? null, s.quality ?? 'high'); last = [ch]; scene.add(ch.root); ch.setLod(s.lod ?? 0); ch.root.rotation.y = s.yaw ?? 0;
-      const T = s.t ?? 1; for (let t = 0; t < T; t += 1 / 60) ch.play(s.play ?? 'idle', 1 / 60, t); span(0, 0, 1.6);
+      const T = s.t ?? 1; for (let t = 0; t < T; t += 1 / 60) ch.play(s.play ?? 'idle', 1 / 60, t); span(0, 0, 1.6); if (s.face || s.blink !== undefined) ch.hold(s.face ?? null, s.blink ?? 0);
       cam.fov = s.fov ?? 28; cam.position.set(s.cam[0], s.cam[1], s.cam[2]); cam.lookAt(s.cam[3], s.cam[4], s.cam[5]); cam.updateProjectionMatrix(); renderer.render(scene, cam);
       c.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h); label(c, s.label ?? s.id ?? '', (i % cols) * w + 4, Math.floor(i / cols) * h + 4); info.push({ ...ch.info, calls: renderer.info.render.calls });
     });
@@ -48,19 +49,26 @@ const api = {
     const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d')!.drawImage(canvas, 0, 0); (window as any).out = out; return last.map(l => l.info);
   },
   /** One row per scenario, one tile per tick: the real sim driving a real body. */
-  anim(rows: { name: string; ticks: number[]; side?: number; id?: string; lod?: 0 | 1 | 2; dist?: number }[], w: number, h: number) {
-    const cols = Math.max(...rows.map(r => r.ticks.length)), out = document.createElement('canvas'); out.width = cols * w; out.height = rows.length * h; const c = out.getContext('2d')!; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = 27; last.forEach(l => l.dispose()); last = []; ballMesh.visible = true; const slip: Record<string, number> = {};
+  anim(rows: { name: string; ticks: number[]; side?: number; id?: string; lod?: 0 | 1 | 2; dist?: number; high?: number; wrap?: number; rec?: { players: any[]; ball: any }[]; body?: number }[], w: number, h: number) {
+    const wrap = rows[0].wrap ?? 0, cols = wrap || Math.max(...rows.map(r => r.ticks.length)), tall = rows.map(r => Math.ceil(r.ticks.length / cols)), top = tall.map((_, i) => tall.slice(0, i).reduce((a, q) => a + q, 0)), out = document.createElement('canvas'); out.width = cols * w; out.height = tall.reduce((a, q) => a + q, 0) * h; const c = out.getContext('2d')!; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = 27; last.forEach(l => l.dispose()); last = []; ballMesh.visible = true; const slip: Record<string, number> = {};
     rows.forEach((r, j) => {
-      const sc = scenario(r.name), keeper = sc.body >= 6, ch = new Character(keeper ? DAVE_LOOK : lookOf({ id: r.id ?? 'zeke' } as Shot), KIT, 'high', 'fistpump'); scene.add(ch.root); ch.setLod(r.lod ?? 0); let t = 0, worst = 0, when = 0; const a = new THREE.Vector3(), prev = [new THREE.Vector3(), new THREE.Vector3()], pinned = [false, false];
+      const sc = r.rec ? { state: r.rec[0], body: r.body!, yaw: 0, step(k: number) { this.state = r.rec![k]; } } : scenario(r.name), keeper = sc.body >= 6, ch = new Character(keeper ? DAVE_LOOK : lookOf({ id: r.id ?? 'zeke' } as Shot), KIT, 'high', 'fistpump'); scene.add(ch.root); ch.setLod(r.lod ?? 0); let t = 0, worst = 0, when = 0; const a = new THREE.Vector3(), prev = [new THREE.Vector3(), new THREE.Vector3()], pinned = [false, false];
       for (let k = 0; k <= Math.max(...r.ticks); k++) {
         sc.step(k); t += 1 / 60; const p = sc.state.players[sc.body], b = sc.state.ball; ch.update(p, b, 1 / 60, t);
         for (const i of [0, 1]) { ch.root.updateWorldMatrix(true, true); a.copy(ch.rig.footPos[i]).applyMatrix4(ch.root.children[0].matrixWorld); const f = ch.feet.f[i], pin = f.planted && f.ot > f.od; if (pin && pinned[i]) { const q = Math.hypot(a.x - prev[i].x, a.z - prev[i].z); if (q > worst) { worst = q; when = k; } } prev[i].copy(a); pinned[i] = pin; }
         const at = r.ticks.indexOf(k); if (at < 0) continue; ballMesh.position.set(b.x, b.y, b.z); const yaw = (r.side ?? 1.2) - (r.side === undefined || r.side > -9 ? sc.yaw : 0), D = r.dist ?? 5.4;
-        cam.position.set(p.x + Math.cos(-yaw) * D, 1.5, p.z + Math.sin(-yaw) * D); const up = p.y * 0.8; cam.position.y += up; cam.lookAt(p.x, 1.02 + up, p.z); cam.updateProjectionMatrix(); span(p.x, p.z, 1.8); floor.position.set(p.x, 0, p.z); renderer.render(scene, cam); c.drawImage(canvas, at * w, j * h, w, h); label(c, `${r.name} ${k}`, at * w + 3, j * h + 3);
+        cam.position.set(p.x + Math.cos(-yaw) * D, r.high ?? 1.5, p.z + Math.sin(-yaw) * D); const up = p.y * 0.8; cam.position.y += up; cam.lookAt(p.x, 1.02 + up, p.z); cam.updateProjectionMatrix(); span(p.x, p.z, 1.8); floor.position.set(p.x, 0, p.z); renderer.render(scene, cam); const X = (at % cols) * w, Y = (top[j] + Math.floor(at / cols)) * h; c.drawImage(canvas, X, Y, w, h); label(c, at ? '' + k : `${r.name} ${k}`, X + 3, Y + 3);
       }
       slip[`${r.name}@${when}`] = +(worst * 1000).toFixed(1); ch.dispose();
     });
     ballMesh.visible = false; floor.position.set(0, 0, 0); (window as any).out = out; return slip;
+  },
+  /** Many moments in one picture from a fixed camera, with the paths of both feet (red left, blue right), the pelvis (white) and the ball (yellow). */
+  onion(r: { name: string; from: number; to: number; step: number; side?: number; id?: string }, w: number, h: number) {
+    last.forEach(l => l.dispose()); last = []; const sc = scenario(r.name), ch = new Character(sc.body >= 6 ? DAVE_LOOK : lookOf({ id: r.id ?? 'zeke' } as Shot), KIT, 'high', 'fistpump'), out = document.createElement('canvas'), c = out.getContext('2d')!, tr: THREE.Vector3[][] = [[], [], [], []], snaps: { p: any; b: any; t: number }[] = []; out.width = w; out.height = h; scene.add(ch.root); ballMesh.visible = true; renderer.setSize(w, h);
+    for (let k = 0; k <= r.to; k++) { sc.step(k); snaps.push(structuredClone({ p: sc.state.players[sc.body], b: sc.state.ball, t: k / 60 })); } const A = snaps[r.from].p, Z = snaps[r.to].p, mx = (A.x + Z.x) / 2, mz = (A.z + Z.z) / 2, L = Math.max(2.4, Math.hypot(Z.x - A.x, Z.z - A.z) + 1.6), D = Math.max(L / (w / h), 2.4) / (2 * Math.tan((27 * Math.PI) / 360)), yaw = r.side ?? 1.57; cam.fov = 27; cam.aspect = w / h; cam.position.set(mx + Math.cos(-yaw) * D, 1.3, mz + Math.sin(-yaw) * D); cam.lookAt(mx, 0.95, mz); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); floor.position.set(mx, 0, mz); c.globalAlpha = 1; let first = true;
+    snaps.forEach((s, k) => { ch.update(s.p, s.b, 1 / 60, s.t); if (k < r.from) return; ch.root.updateMatrixWorld(true); const M = ch.root.children[0].matrixWorld; tr[0].push(ch.rig.footPos[0].clone().applyMatrix4(M)); tr[1].push(ch.rig.footPos[1].clone().applyMatrix4(M)); tr[2].push(new THREE.Vector3().setFromMatrixPosition(ch.rig.bones[0].matrixWorld)); tr[3].push(new THREE.Vector3(s.b.x, s.b.y, s.b.z)); if ((k - r.from) % r.step) return; ballMesh.position.set(s.b.x, s.b.y, s.b.z); span(s.p.x, s.p.z, 1.8); renderer.render(scene, cam); c.globalCompositeOperation = first ? 'source-over' : 'darken'; c.globalAlpha = 1; c.drawImage(canvas, 0, 0, w, h); first = false; });
+    c.globalCompositeOperation = 'source-over'; tr.forEach((q, i) => { c.fillStyle = ['#ff4030', '#40a0ff', '#fff', '#ffe040'][i]; for (const v of q) { const n = v.clone().project(cam); c.fillRect((n.x * 0.5 + 0.5) * w - 1.5, (0.5 - n.y * 0.5) * h - 1.5, 3, 3); } }); label(c, `${r.name} ${r.from}-${r.to}`, 4, 4); ch.dispose(); ballMesh.visible = false; floor.position.set(0, 0, 0); (window as any).out = out; return {};
   },
   /** The stands at rest, warming up and on their feet. */
   crowd(w: number, h: number, near: boolean) {

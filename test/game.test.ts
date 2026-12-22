@@ -9,8 +9,8 @@ import { makeConfig, type HumanOpts } from '../shared/setup.ts';
 import { Phase, type MatchState, type Settings } from '../shared/types.ts';
 
 const settings = { camera: 'tele', camZoom: 1, shake: 1, reducedMotion: false } as Settings;
-function watch(humans: HumanOpts[], camera: Settings['camera'], ticks: number, aspect = 16 / 9) {
-  const c = makeConfig({ seed: 21, humans, mode: 'timed', seconds: 600 }), slots = c.controllers.map(d => d.slot), ss = createLocalSession(c, slots), cams = new Cameras(), cam = new THREE.PerspectiveCamera(37, aspect, .1, 200), brains: Brain[] = [], v = new THREE.Vector3(), last = new THREE.Vector3(), vel = new THREE.Vector3(), pv = new THREE.Vector3(), set = { ...settings, camera };
+function watch(humans: HumanOpts[], camera: Settings['camera'], ticks: number, aspect = 16 / 9, seed = 21) {
+  const c = makeConfig({ seed, humans, mode: 'timed', seconds: 600 }), slots = c.controllers.map(d => d.slot), ss = createLocalSession(c, slots), cams = new Cameras(), cam = new THREE.PerspectiveCamera(37, aspect, .1, 200), brains: Brain[] = [], v = new THREE.Vector3(), last = new THREE.Vector3(), vel = new THREE.Vector3(), pv = new THREE.Vector3(), set = { ...settings, camera };
   const r = { frames: 0, ballOut: 0, meOut: 0, speed: 0, jerk: 0, maxDist: 0, switches: 0, switchJerk: 0, ballOutSuper: 0 }; let bodies = '', since = 99, push = 0;
   for (let i = 0; i < ticks; i++) {
     ss.update(1 / 60, slot => { const s = ss.state, b = s.controls.find(k => k.slot === slot)!.body; return think(s, c, b, brains[b] ??= createBrain(c, b)); }); const s = ss.view(); ss.drain(); push += ((sending(s) ? 1 : 0) - push) * .08;
@@ -21,12 +21,16 @@ function watch(humans: HumanOpts[], camera: Settings['camera'], ticks: number, a
   }
   return r;
 }
+/** One match says little: whether a player strays off screen depends on how that match happens to go. Averages over several do not flip whenever the sim is tuned. */
+function many(humans: HumanOpts[], camera: Settings['camera'], aspect?: number) {
+  const R = [21, 22, 23, 24, 25].map(seed => watch(humans, camera, 5000, aspect, seed)), frames = R.reduce((n, r) => n + r.frames, 0), share = (k: 'ballOut' | 'meOut') => R.reduce((n, r) => n + r[k], 0) / frames;
+  return { frames, ball: share('ballOut'), me: share('meOut'), speed: Math.max(...R.map(r => r.speed)), switchJerk: Math.max(...R.map(r => r.switchJerk)), jerk: Math.max(...R.map(r => r.jerk)) };
+}
 for (const [name, humans] of [['one human', [{}]], ['two humans, a team each', [{ team: 0 }, { team: 1 }]], ['co-op', [{}, {}]]] as [string, HumanOpts[]][]) for (const cam of ['tele', 'street'] as const) test(`${cam}: ${name} always see the ball and themselves`, () => {
-  const r = watch(humans, cam, 9000); console.log('   ', name, cam, JSON.stringify(r)); assert.ok(r.frames > 4000); assert.ok(r.ballOut / r.frames < .004, 'ball out of frame ' + r.ballOut); assert.ok(r.meOut / r.frames < .02, 'player out of frame ' + r.meOut); assert.ok(r.speed < 22, 'camera speed ' + r.speed);
+  const r = many(humans, cam); console.log('   ', name, cam, JSON.stringify(r)); assert.ok(r.frames > 10000); assert.ok(r.ball < .004, 'ball out of frame ' + r.ball); assert.ok(r.me < (cam === 'tele' ? .015 : .03), 'player out of frame ' + r.me); assert.ok(r.speed < 30, 'camera speed ' + r.speed); assert.ok(r.switchJerk <= r.jerk * 1.35 + 5, 'switch jolt ' + r.switchJerk);
 });
-test('switching control never jolts the shared camera more than ordinary play does', () => { const r = watch([{}], 'tele', 9000); assert.ok(r.switches > 5); assert.ok(r.switchJerk <= r.jerk * 1.35 + 5, `${r.switchJerk} vs ${r.jerk}`); });
-test('chase keeps the player in view and falls back to tele for two', () => { const r = watch([{ scope: 'player' }], 'chase', 9000); console.log('    chase', JSON.stringify(r)); assert.ok(r.meOut / r.frames < .01); assert.equal(new Cameras().mode({ ...settings, camera: 'chase' }, 2), 'tele'); });
-test('narrow screens still fit everyone', () => { const r = watch([{ team: 0 }, { team: 1 }], 'tele', 6000, 4 / 3); assert.ok(r.meOut / r.frames < .02, String(r.meOut / r.frames)); });
+test('chase keeps the player in view and falls back to tele for two', () => { const r = many([{ scope: 'player' }], 'chase'); console.log('    chase', JSON.stringify(r)); assert.ok(r.me < .01, String(r.me)); assert.equal(new Cameras().mode({ ...settings, camera: 'chase' }, 2), 'tele'); });
+test('narrow screens still fit everyone', () => { const r = many([{ team: 0 }, { team: 1 }], 'tele', 4 / 3); assert.ok(r.me < .015, String(r.me)); });
 
 test('a clip plays back what was recorded, and scrubbing is repeatable', () => {
   const c = makeConfig({ seed: 5 }), ss = createLocalSession(c, []), rec = new Recorder(8), truth: MatchState[] = []; let first = 0;

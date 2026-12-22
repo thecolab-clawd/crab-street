@@ -32,8 +32,8 @@ export class Markers {
       if (m.body !== ctl.body) { m.from.copy(m.at); m.body = ctl.body; m.t = 0; }
       const was = m.t; m.t = Math.min(1, m.t + dt / MOVE); const e = smooth(m.t); m.at.set(lerp(m.from.x, p.x, e), p.y * e, lerp(m.from.z, p.z, e));
       if (m.t < 1 && mine) parts.emit({ n: 2, x: m.at.x, y: .25, z: m.at.z, life: .28, size: .28, size2: .02, color: m.color, gain: 1.5, add: 1, spr: Spr.Glow });
-      const punch = m.t < 1 ? 0 : 0, land = was < 1 && m.t >= 1; if (land && mine) dec.add(Dec.Shock, p.x, p.z, 1.6, 0, m.color, 1, .1);
-      const r = (mine ? .84 : .7) * (1 + .55 * (1 - smooth(m.t)) + punch);
+      const land = was < 1 && m.t >= 1; if (land && mine) dec.add(Dec.Shock, p.x, p.z, 1.6, 0, m.color, 1, .1);
+      const r = (mine ? .84 : .7) * (1 + .55 * (1 - smooth(m.t)));
       dec.add(Dec.Ring, m.at.x, m.at.z, r, p.face, m.color, mine ? 1 : .55);
       if (mine) {
         m.charge = lerp(m.charge, p.charge, damp(p.charge > m.charge ? 60 : 14, dt));
@@ -42,7 +42,7 @@ export class Markers {
         // Who a pass would find: only while on the ball and actually pointing somewhere.
         if (s.ball.owner === ctl.body && Math.hypot(p.input.mx, p.input.mz) > .35) { const t = this.receiver(s, ctl.body, Math.atan2(p.input.mz, p.input.mx)); if (t >= 0 && t !== ctl.next) dec.add(Dec.Target, s.players[t].x, s.players[t].z, .72, 0, m.color, .8); }
         else if (s.ball.target >= 0 && s.ball.last === ctl.body && s.ball.owner < 0) { const q = s.players[s.ball.target]; if (q) dec.add(Dec.Target, q.x, q.z, .72, 0, m.color, .9); }
-        if (n < 6) {
+        if (n < 6 && m.t < 1) { // the HUD hangs a name tag over whoever is active; this arrow is what carries your eye there
           const dist = cam.position.distanceTo(m.at), k = clamp(dist / 17, .55, 1.5) * (1 + .5 * (1 - smooth(m.t)));
           this.o.position.set(m.at.x, m.at.y + PLAYER_H + .52 + Math.sin(this.time * 5) * .05 + Math.sin(e * Math.PI) * .7, m.at.z); this.o.quaternion.copy(cam.quaternion); this.o.scale.setScalar(k); this.o.updateMatrix();
           this.mesh.setMatrixAt(n, this.o.matrix); this.back.setMatrixAt(n, this.o.matrix); this.mesh.setColorAt(n, m.color); this.back.setColorAt(n, this.c.set('#ffffff')); n++;

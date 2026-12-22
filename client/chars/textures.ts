@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const N = 128;
-export const DETAIL = { knit: 0, rib: 1, denim: 2, fuzz: 3, leather: 4, skin: 5, nylon: 6, strand: 7, chunky: 8, shell: 9 } as const;
+export const DETAIL = { knit: 0, rib: 1, denim: 2, fuzz: 3, leather: 4, skin: 5, nylon: 6, strand: 7, chunky: 8, shell: 9, coil: 10, mesh: 11, fleece: 12 } as const;
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
 const hash = (x: number, y: number, s: number) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
 /** Tiling value noise; f cells across the tile. */
@@ -21,6 +21,12 @@ const LAYERS: ((u: number, v: number) => number)[] = [
   (u, v) => vn(u, v, 32, 2, 14) * 0.5 + vn(u, v, 64, 3, 15) * 0.5,
   (u, v) => knit(u, v, 5, 6) * 0.86 + 0.14 * vn(u, v, 50, 50, 16),
   (u, v) => { const [a] = cells(u, v, 9, 17); return Math.min(1, 0.25 + a * a * 1.6) * 0.75 + 0.25 * fbm(u, v, 14, 18); },
+  // Coils: little springs seen end on and from the side, each cell turned its own way.
+  (u, v) => { let best = 0; const f = 11, X = Math.floor(u * f), Y = Math.floor(v * f); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const cx = wrap(X + i, f), cy = wrap(Y + j, f), dx = u * f - (X + i + 0.2 + 0.6 * hash(cx, cy, 21)), dy = v * f - (Y + j + 0.2 + 0.6 * hash(cx, cy, 22)), d = Math.hypot(dx, dy), a = Math.atan2(dy, dx) / (Math.PI * 2), sp = 0.5 + 0.5 * Math.cos((d * 2.6 - a + hash(cx, cy, 23)) * Math.PI * 2); best = Math.max(best, (0.45 + 0.55 * sp) * Math.max(0, 1 - d * d * 1.15)); } return Math.min(1, best * 1.1) * 0.85 + 0.15 * vn(u, v, 48, 48, 24); },
+  // Eyelet mesh: staggered holes in a smooth face.
+  (u, v) => { let d = 9; for (const [ox, oy] of [[0, 0], [0.5, 0.5]]) { const x = u * 9 + ox, y = v * 7 + oy; d = Math.min(d, Math.hypot(x - Math.round(x), (y - Math.round(y)) * 1.15)); } return Math.min(1, Math.max(0, (d - 0.15) / 0.17)) * (0.9 + 0.1 * Math.sin(v * Math.PI * 112)); },
+  // Brushed fleece: short, soft, no direction.
+  (u, v) => 0.5 * vn(u, v, 26, 26, 31) + 0.35 * vn(u, v, 52, 52, 32) + 0.15 * vn(u, v, 7, 7, 33),
 ];
 let detail: THREE.DataArrayTexture | null = null, atlas: THREE.CanvasTexture | null = null;
 export function detailTexture() {

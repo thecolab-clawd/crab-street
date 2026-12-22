@@ -1,10 +1,10 @@
 // Renders a gameplay clip frame by frame, with sound. Usage:
-//   node tools/clip.mjs [--out=shots/game/clip.mp4] [--w=960 --h=540] [--fps=30] [--secs=12] [--from=goal|super|start|<seconds>] [--lead=5] [--humans=1|2] [--court=krd] [--time=alt] [--quality=high] [--seed=11] [--camera=tele] [--mute]
+//   node tools/clip.mjs [--file=shots/game/clip.mp4] [--w=960 --h=540] [--fps=30] [--secs=12] [--from=goal|super|start|<seconds>] [--lead=5] [--humans=1|2] [--court=krd] [--time=alt] [--quality=high] [--seed=11] [--camera=tele] [--mute]
 // The sim is deterministic, so it runs three times: once blind to find the moment, once drawing every frame at whatever speed this machine
 // manages, and once in real time without drawing while the sound is recorded.
 import { args, build, open, serve } from './gamelib.mjs'; import { spawn, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import ffmpeg from 'ffmpeg-static';
-const W = +(args.w || 960), H = +(args.h || 540), fps = +(args.fps || 30), secs = +(args.secs || 12), from = String(args.from ?? 'goal'), lead = +(args.lead ?? 5), sub = Math.max(1, Math.round(60 / fps)), out = args.out === true || !args.out ? 'shots/game/clip.mp4' : args.out;
-args.out = undefined; fs.mkdirSync(path.dirname(out), { recursive: true }); fs.mkdirSync('.tmp/game', { recursive: true });
+const W = +(args.w || 960), H = +(args.h || 540), fps = +(args.fps || 30), secs = +(args.secs || 12), from = String(args.from ?? 'goal'), lead = +(args.lead ?? 5), sub = Math.max(1, Math.round(60 / fps)), out = args.file || 'shots/game/clip.mp4';
+fs.mkdirSync(path.dirname(out), { recursive: true }); fs.mkdirSync('.tmp/game', { recursive: true });
 const cfg = { court: args.court || 'krd', time: args.time || 'default', seed: +(args.seed || 11), mode: args.mode || 'first5', difficulty: args.difficulty || 'legend', humans: +(args.humans || 1) > 1 ? [{ team: 0 }, { team: 1 }] : [{ team: 0 }], powerups: args.powerups !== 'off' };
 await build(); const srv = await serve(), { b, page } = await open(srv.url, { w: W, h: H, quality: args.quality || 'medium', settings: { camera: args.camera || 'tele' } });
 /** Same start every time: humans are played by the match's own bots through the script hook. */
