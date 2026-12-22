@@ -5,7 +5,8 @@ import { Reader, Writer } from './bytes.ts';
 import { decodeEvents, decodeState, encodeEvents, encodeState, type Flat } from './snapshot.ts';
 import type { SimEvent } from '../types.ts';
 
-export const PROTOCOL = 3;             // bump on any wire change, including the order of append-only content tables
+export const LOAD_MS = 15_000;         // longest a match waits at the walk-on for somebody's slow device
+export const PROTOCOL = 4;             // bump on any wire change, including the order of append-only content tables
 /** What a seat means. 'crew': six people, one locked body each. 'duel': two people, a whole team each with switching. */
 export type Format = 'crew' | 'duel';
 export interface FormatDef { seats: number; scope: ControllerDef['scope']; body(seat: number): number; team(seat: number): Team; }
@@ -39,6 +40,7 @@ export type ClientMsg =
   | { t: 'me'; me: WirePlayer } | { t: 'seat'; seat: number } | { t: 'ready'; on: boolean }
   | { t: 'options'; options: Partial<WireOptions> } | { t: 'start' } | { t: 'rematch' } | { t: 'lobby' }
   | { t: 'chat'; id: number } | { t: 'leave' }
+  | { t: 'loading'; on: boolean }                          // still building the court: the walk-on waits for this person, for LOAD_MS at most
   | { t: 'claim' }                                          // duel: the opponent is gone, take the win
   | { t: 'kick'; id: number } | { t: 'lock'; on: boolean }; // host of a private room, and kick only between matches. By member id: seats can change hands on the way
 

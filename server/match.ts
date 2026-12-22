@@ -71,6 +71,8 @@ export class Match {
   idleFor(slot: number) { const b = this.bufs.get(slot); return b ? this.state.tick - b.activeAt : 0; }
   private covered(b: InputBuffer) { return b.silentFor(this.state.tick) > STALE || this.state.tick - b.activeAt > IDLE_TICKS; }
 
+  /** Keep the walk-on at its first frame. Ticks and snapshots carry on, so nobody's connection notices. */
+  holdIntro() { if (this.state.phase === Phase.Intro) this.state.phaseT = 0; }
   step() {
     const s = this.state, c = this.config, next = s.tick + 1; this.stepAt = this.now();
     this.human.length = 0; for (let i = 0; i < PLAYERS; i++) this.bots[i] = undefined;

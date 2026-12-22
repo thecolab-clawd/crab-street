@@ -4,7 +4,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { ControllerDef, LineupEntry, MatchConfig, SimEvent, Team } from '../shared/types.ts';
 import { Phase } from '../shared/types.ts';
 import { TICK } from '../shared/constants.ts';
-import { CLAIM_MS, CLOSE, FORMATS, REJOIN_MS, type ClientMsg, type FormatDef, type ServerMsg, type WireOptions, type WirePlayer, type WireRoom } from '../shared/net/protocol.ts';
+import { CLAIM_MS, CLOSE, FORMATS, LOAD_MS, REJOIN_MS, type ClientMsg, type FormatDef, type ServerMsg, type WireOptions, type WirePlayer, type WireRoom } from '../shared/net/protocol.ts';
 import { makeConfig, SLOT_COLORS } from '../shared/net/sim.ts';
 import { ROSTER } from '../shared/content/roster.ts';
 import { Match, type Link } from './match.ts';
@@ -14,7 +14,7 @@ import { leaveSignal } from './signal.ts';
 
 /** What the room needs from a connection. */
 export interface Peer extends Link { close(code: number, reason: string): void; readonly ping: number; }
-export interface Member { id: number; token: string; me: WirePlayer; next: WirePlayer | null; seat: number; ready: boolean; peer: Peer | null; goneAt: number; actAt: number; chat: number; }
+export interface Member { id: number; token: string; me: WirePlayer; next: WirePlayer | null; seat: number; ready: boolean; /** Said so itself; a client that never mentions loading is never waited for. */ loading: boolean; peer: Peer | null; goneAt: number; actAt: number; chat: number; }
 export type RoomPhase = WireRoom['phase'];
 const COUNTDOWN = 3000, PUBLIC_WAIT = 12_000;       // quick match starts by itself; bots fill the gaps
 const OVER_FOR = 5 * TICK;                          // full-time scenes before the results screen
@@ -26,7 +26,7 @@ export class Room {
   /** Match seeds. The measuring harness replaces it so two versions can play the same matches. */
   static dice = () => randomInt(1, 2 ** 31 - 1);
   phase: RoomPhase = 'lobby'; readonly seats: (Member | null)[]; private readonly fmt: FormatDef;
-  match: Match | null = null; dead = false; locked = false; private hostId = 0; private nextId = 1; private startAt = 0; private autoAt = 0; private doneAt = 0; private forfeit: Team | null = null; private quitAt = 0;
+  match: Match | null = null; dead = false; locked = false; private hostId = 0; private nextId = 1; private startAt = 0; private autoAt = 0; private doneAt = 0; private forfeit: Team | null = null; private quitAt = 0; private beganAt = 0;
   private teams = pickTeams(); private dirty = true; private sentAt = 0; private pingsAt = 0; private slowAt = 0;
   constructor(readonly code: string, public options: WireOptions, private now: () => number, private onGone: (m: Member) => void, readonly quick = false, readonly owner = '') {
     this.fmt = FORMATS[options.format]; this.seats = new Array(this.fmt.seats).fill(null);
@@ -50,7 +50,7 @@ export class Room {
     const count = (t: number) => this.members.filter(m => this.fmt.team(m.seat) === t).length, side = count(1) < count(0) ? 1 : 0;
     const seat = this.seats.map((_, i) => i).filter(i => !this.seats[i]).sort((a, b) => +(this.fmt.team(a) !== side) - +(this.fmt.team(b) !== side) || a - b)[0];
     if (seat === undefined) return null;
-    const m: Member = { id: this.nextId++, token: randomBytes(16).toString('base64url'), me, next: null, seat, ready: false, peer, goneAt: 0, actAt: this.now(), chat: 0 };
+    const m: Member = { id: this.nextId++, token: randomBytes(16).toString('base64url'), me, next: null, seat, ready: false, loading: false, peer, goneAt: 0, actAt: this.now(), chat: 0 };
     this.seats[seat] = m; if (!this.host) this.hostId = m.id;
     this.wake();
     this.enter(m); this.say({ t: 'came', name: me.name, team: this.fmt.team(seat) }, m); return m;
@@ -116,6 +116,7 @@ export class Room {
       case 'start': if (!host || this.phase !== 'lobby') return; this.countdown(COUNTDOWN); break;
       case 'rematch': if (this.phase !== 'results' || m.ready) return; m.ready = true; this.checkVotes(); break;
       case 'lobby': if (!host || this.phase !== 'results') return; this.toLobby(); break;
+      case 'loading': m.loading = x.on; return; // nobody else's screen changes
       case 'claim': if (this.claimIn() !== 0) return; this.forfeit = this.fmt.team(m.seat); this.match!.concede(this.forfeit); break;
       case 'kick': { const who = this.members.find(o => o.id === x.id); if (!host || !idle || this.quick || !who || who === m) return; this.kick(who, CLOSE.KICKED, 'kicked'); break; }
       case 'lock': if (!host || this.quick) return; this.locked = x.on; break;
@@ -152,6 +153,7 @@ export class Room {
     this.freshen(); this.forfeit = null; this.quitAt = 0; const { open: _open, format: _format, ...o } = this.options;
     const config: MatchConfig = makeConfig({ ...o, id: randomBytes(9).toString('base64url'), seed: Room.dice(), teams: this.teams, controllers: this.defs() });
     config.controllers = this.defs(); for (const m of this.members) config.lineup[this.fmt.body(m.seat)] = this.entry(m);
+    this.beganAt = this.now(); for (const m of this.members) m.loading = false;
     this.match = new Match(config, this.now); this.match.onEvents = this.onEvents; this.phase = 'playing'; this.dirty = true; this.flush();
     for (const m of this.members) if (m.peer) this.begin(m, -1);
   }
@@ -159,6 +161,8 @@ export class Room {
   /** One simulation tick. Rooms with nobody connected stand still until someone returns or the seats expire. */
   tick() {
     const x = this.match; if (!x || this.phase !== 'playing' || !this.people) return;
+    // The clock is the server's, so a slow device would walk into a match already under way. Everybody stays at the top of the walk-on until it is there.
+    if (this.now() - this.beganAt < LOAD_MS && this.members.some(m => m.peer && m.loading)) x.holdIntro();
     x.step();
     if ((x.over && x.state.phaseT > OVER_FOR) || x.state.tick > MATCH_MAX) { this.phase = 'results'; this.doneAt = this.now(); for (const m of this.members) m.ready = false; this.dirty = true; }
   }

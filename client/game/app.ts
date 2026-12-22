@@ -33,7 +33,8 @@ export class App implements AppApi {
   /** Online matches start when the server says so. */
   private async watchOnline() {
     const s = this.online.session; if (s === this.onlineFor) return; this.onlineFor = s; if (!s) return; const last = this.input.last().id, dev: SlotDevice[] = s.localSlots.map(slot => ({ slot, deviceId: last === 'kb2' ? 'kb1' : last }));
-    try { await this.begin(() => s, dev); if (this.onlineFor === s) this.ui?.matchStarted(s.config, dev, true); } catch { /* already shown */ }
+    this.online.loading(true);
+    try { await this.begin(() => s, dev); if (this.onlineFor === s) this.ui?.matchStarted(s.config, dev, true); } catch { /* already shown */ } finally { if (this.onlineFor === s) this.online.loading(false); }
   }
   /** Outside the frame, because the interface may tear the match down from in here. */
   private finish() { const s = this.over, c = this.engine?.runner.session?.config; const net = !!this.engine?.runner.session?.online; if (s && net && this.online.state?.phase === 'playing') return; /* the server is still showing full time and would ignore a rematch vote */ this.over = null; if (s && c) { this.ui?.matchOver(s, c); if (net) this.cam.results(s, c); } }

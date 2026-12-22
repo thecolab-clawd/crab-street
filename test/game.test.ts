@@ -2,6 +2,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { Cameras, sending } from '../client/game/cameras.ts';
 import { Recorder, readClip } from '../client/game/recorder.ts';
+import { apart, pickKits, shirt } from '../client/game/kits.ts';
+import { CREWS } from '../client/ui/content/teams.ts';
 import { TimeFeel } from '../client/game/feel.ts';
 import { Excitement } from '../client/game/excitement.ts';
 import { cloneState, createBrain, createLocalSession, think, type Brain } from '../shared/sim/index.ts';
@@ -40,3 +42,12 @@ test('a clip plays back what was recorded, and scrubbing is repeatable', () => {
 });
 test('online time is never bent', () => { const on = new TimeFeel(true), off = new TimeFeel(false); for (const f of [on, off]) { f.hit(.1); f.ramp(.3, .2, .2); } assert.equal(on.update(.016), 1); assert.ok(off.update(.016) < .1); });
 test('excitement stays in range and rises for a goal', () => { const e = new Excitement(), c = makeConfig({ seed: 5 }), s = createLocalSession(c, []).view(); for (let i = 0; i < 60; i++) e.update(s, c, 1 / 60); const a = e.value; e.onEvent({ k: 'goal', tick: 0, p: 0, q: -1, x: 0, y: 0, z: 0, v: 1, id: 0 }); for (let i = 0; i < 60; i++) e.update(s, c, 1 / 60); assert.ok(e.value > a + .3 && e.value <= 1); });
+test('the two shirts can always be told apart, from each other, from the keeper and from the floor', () => {
+  const kits = [...new Map(CREWS.map(o => [JSON.stringify(o.kit), o.kit])).values()]; for (const court of ['krd', 'bluff', 'mill'] as const) for (const a of kits) for (const b of kits) {
+    const [h, v] = pickKits([{ kit: a }, { kit: b }] as never, court), d = apart(shirt(h), shirt(v)); assert.ok(d > 45, `${court} ${a.primary} v ${b.primary}: ${d.toFixed(0)}`); }
+});
+test('two people close together get a closer picture than two far apart', () => {
+  const c = makeConfig({ seed: 5, humans: [{ team: 0 }, { team: 1 }] }), s = createLocalSession(c, [0, 1]).view(); const far = (gap: number) => { const cams = new Cameras(); let d = 0; s.phase = Phase.Play; s.ball.owner = -1; Object.assign(s.ball, { x: 0, z: 0, y: .13, vx: 0, vz: 0 }); s.controls.forEach((k, i) => Object.assign(s.players[k.body], { x: (i ? 1 : -1) * gap / 2, z: 0, vx: 0, vz: 0 }));
+    for (let i = 0; i < 400; i++) { const q = cams.update({ state: s, dt: 1 / 60, local: [0, 1], defs: c.controllers, settings, aspect: 16 / 9, push: 0 }); d = q.p.distanceTo(q.t); } return d; };
+  assert.ok(far(3) < 14.5); assert.ok(far(16) > far(3) + 2);
+});
