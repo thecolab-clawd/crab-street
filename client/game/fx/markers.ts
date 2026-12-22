@@ -33,7 +33,7 @@ export class Markers {
       m.color.set(def.color);
       if (m.body !== ctl.body) { m.from.copy(m.at); m.body = ctl.body; m.t = 0; }
       const was = m.t; m.t = Math.min(1, m.t + dt / MOVE); const e = smooth(m.t); m.at.set(lerp(m.from.x, p.x, e), p.y * e, lerp(m.from.z, p.z, e));
-      if (m.t < 1 && mine) parts.emit({ n: 2, x: m.at.x, y: .25, z: m.at.z, life: .28, size: .28, size2: .02, color: m.color, gain: 1.5, add: 1, spr: Spr.Glow });
+      if (m.t < 1 && mine) parts.emit({ n: 1, x: m.at.x, y: .25, z: m.at.z, life: .16, size: .2, size2: .02, color: m.color, gain: 1, add: 1, spr: Spr.Glow });
       const land = was < 1 && m.t >= 1; if (land && mine) dec.add(Dec.Shock, p.x, p.z, 1.6, 0, m.color, 1, .1);
       const r = (mine ? 1.02 : .86) * (1 + .55 * (1 - smooth(m.t)));
       dec.add(Dec.Ring, m.at.x, m.at.z, r, p.face, m.color, mine ? 1 : .55);

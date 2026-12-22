@@ -16,8 +16,8 @@ const GOAL = { hold: .72, run: .8, act: 2.05, runNet: .55, actNet: 1.05 };
 /** The scorer's run and where everybody ends up, worked out once at the cut. */
 interface Party { who: number; x: number; z: number; dir: number; side: number; run: number; mates: { i: number; at: number; lat: number; back: number }[]; }
 const RUN = 4.3, JOIN = 5.4; // m/s
-/** For the podium: a signature that ends on the floor gives way to one you can photograph. */
-const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane']), STAND = ['fistpump', 'wave', 'taunt'];
+/** For the podium: a signature that ends on the floor, or hides the face, gives way to one you can photograph. */
+const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane', 'crabwalk', 'bow', 'teatime']), STAND = ['fistpump', 'wave', 'taunt'];
 const LINES = ['Dave saw it late.', 'Dave blames the sun.', 'Dave is fine.', 'Not a word from Dave.', 'Dave got a hand to nothing.'];
 const first = (n: string) => n.split(' ')[0];
 export interface ShowHooks {
@@ -40,6 +40,12 @@ export class Show {
     return this.mode === 'replay' || (this.mode === 'goal' && s.phase === Phase.Goal && s.phaseT > 252);
   }
   /** Bodies that would only be a shape in the way of this shot. */
+  /** On film nobody may stand between the lens and the story: 1 = solid, near 0 = seen through. Ball and scorer are the story. */
+  seen(i: number, s: MatchState, lens: { x: number; y: number; z: number }): number {
+    if (this.mode !== 'replay' && !this.replayState) return 1; const who = this.clip?.scorer ?? -1; if (i === who) return 1; const p = s.players[i], q = s.players[who]; let d = 9;
+    const line = (tx: number, ty: number, tz: number) => { const dx = tx - lens.x, dz = tz - lens.z, L = dx * dx + dz * dz || 1, k = ((p.x - lens.x) * dx + (p.z - lens.z) * dz) / L; if (k < 0 || k > 1 - .35 / Math.sqrt(L) || lerp(lens.y, ty, k) > p.y + 2.1) return; d = Math.min(d, Math.hypot(lens.x + dx * k - p.x, lens.z + dz * k - p.z)); };
+    line(s.ball.x, s.ball.y, s.ball.z); if (q) line(q.x, q.y + 1.1, q.z); return lerp(.16, 1, clamp((d - .45) / .35));
+  }
   hidden(i: number) { return !!this.replayState && !!this.segs[this.seg]?.bare && i === TEAM_SIZE * 2 + 1 - (this.clip?.team ?? 0);
   }
   /** Ask the runner to run the sim quickly through dead time once the film is over. */

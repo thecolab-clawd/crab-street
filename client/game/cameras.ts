@@ -6,7 +6,7 @@ import { PITCH, TEAM_SIZE, attackDir } from '../../shared/constants.ts';
 import { Spring, clamp, damp, lerp, smooth, wrap } from './util.ts';
 
 /** The two shared views: pitch (rad), lens (vertical degrees), working distance (m), and how much further back the floor of the frame sits. Mutable for tools that compare. */
-export const RIG = { tele: { pitch: .5, fov: 37, dist: 14.4 }, street: { pitch: .28, fov: 47, dist: 9.6 } };
+export const RIG = { tele: { pitch: .37, fov: 39.5, dist: 14.7 }, street: { pitch: .28, fov: 47, dist: 9.6 } };
 const LIMIT = 17; // m/s, for each of tracking and dolly
 export interface Pose { p: THREE.Vector3; t: THREE.Vector3; fov: number; roll: number; }
 export const pose = (): Pose => ({ p: new THREE.Vector3(0, 9, 19), t: new THREE.Vector3(0, .6, 0), fov: 37, roll: 0 });

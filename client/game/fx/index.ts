@@ -17,7 +17,7 @@ import { SuperFx } from './supers.ts';
 import { Ghosts } from './ghosts.ts';
 
 export interface FxOptions { scene: THREE.Scene; density: number; shadows: boolean; ghosts: boolean; light: boolean; flash(c: string, a: number): void; }
-export interface FxFrame { state: MatchState; dt: number; camera: THREE.Camera; settings: Settings; local: readonly number[]; views: (CharacterView | undefined)[]; cinematic: boolean; }
+export interface FxFrame { state: MatchState; dt: number; camera: THREE.Camera; settings: Settings; local: readonly number[]; views: (CharacterView | undefined)[]; cinematic: boolean; /** Painted shadows under bodies, for when real ones are too dear. */ blobs?: boolean; }
 const W = new THREE.Color('#ffffff'), HOT = new THREE.Color('#ffb347'), DARK = new THREE.Color('#1b1713');
 const SURF = { concrete: { dust: '#b9b2a8', chip: '#8f8a83' }, timber: { dust: '#cbb89a', chip: '#c49a63' }, boards: { dust: '#d9c29a', chip: '#b87a3c' } } as const;
 const P_ = { boot: powerIndex('gumboot'), magnet: powerIndex('magnet'), coffee: powerIndex('flatwhite'), moon: powerIndex('hightops'), tea: powerIndex('teabreak') };
@@ -105,6 +105,7 @@ export class Fx {
     this.players(s, dt, f);
     this.picks.update(dt, s, d, this.parts);
     this.markers.update(dt, s, this.config.controllers, f.local, f.settings, f.camera, d, this.parts, f.cinematic || s.phase === Phase.Over || s.phase === Phase.Intro);
+    if (f.blobs) for (const p of s.players) d.add(Dec.Shade, p.x, p.z, .62 + p.y * .12, 0, DARK, .8 / (1 + p.y * .5), 0, .014);
     if (this.cele > 0) { this.cele -= dt; if (this.rand() < dt * 9) this.e({ n: 6, x: attackDir(this.celeTeam) * (4 + this.rand() * 11), y: 6.2, z: (this.rand() - .5) * 14, spread: .8, life: 4, size: .12, color: this.kits[this.celeTeam][(this.rand() * 3) | 0], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
     for (let i = this.shocks.length - 1; i >= 0; i--) { const k = this.shocks[i]; k.t += dt; if (k.t >= k.d) this.shocks.splice(i, 1); else d.add(k.st ?? Dec.Shock, k.x, k.z, k.r, 0, k.c, 1, k.t / k.d, k.y); }
     this.ghosts.update(dt, f.views, this.kits); d.end(dt); this.rib.update(dt, f.camera); this.parts.update(dt, b);

@@ -34,8 +34,8 @@ export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: 
   const dir = attackDir(c.team), at = read(c.strike), bx = at.ball.x, bz = at.ball.z, end = read(c.goal), gz = clamp(end.ball.z, -1.8, 1.8), who = c.scorer, aim = Math.atan2(gz - bz, dir * PITCH.halfL - bx);
   // Whichever side of the striker is clearer of other bodies and of the cage.
   const cost = (sd: number) => [2.7, 2.45, 2.2].reduce((n, a) => n + blocked(at, bx + Math.cos(aim + sd * a) * 3.6, bz + Math.sin(aim + sd * a) * 3.6, bx, bz, who), 0) + Math.max(0, Math.abs(bz + Math.sin(aim + sd * 2.45) * 3.6) - PITCH.halfW + .4) * .6, side = cost(1) <= cost(-1) ? 1 : -1;
-  // The finish is watched from in front of the near post, on the side the ball did not go, so it crosses the frame into the net.
-  const post = gz > 0 ? -1 : 1, gx = dir * PITCH.halfL;
+  // The finish is watched from in front of the near post, on the side the ball did not go, so it crosses the frame into the net, unless that side is full of people.
+  const gx = dir * PITCH.halfL, view = (p: number) => [.35, .15, 0].reduce((n, b) => { const q = read(Math.max(0, c.goal - b)); return n + blocked(q, gx - dir * 4, p * 3.4, q.ball.x, q.ball.z, -1); }, p === (gz > 0 ? 1 : -1) ? .35 : 0), post = view(1) < view(-1) ? 1 : -1;
   const list: { shot: Shot; name: string; bare?: boolean }[] = [
     { name: 'strike', shot: (t, d, s, o) => { // over the shooter's shoulder: foot, ball and the goal it is going to, in one frame
       const k = smoother(t / d), p = s.players[who] ?? s.players[0], a = aim + side * lerp(2.5, 2.75, k), r = lerp(3.5, 3.9, k), hx = lerp(p.x, bx, .4), hz = lerp(p.z, bz, .4), m = clamp(.22 + .4 * k, 0, .6);
@@ -55,4 +55,4 @@ export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: 
 export const winners = (team: number, n: number): Shot => (t, d, s, o) => {
   const i = team * TEAM_SIZE + (n % TEAM_SIZE), p = s.players[i], a = p.face + (n % 2 ? 1 : -1) * lerp(.5, .15, t / d); V(o.p, p.x + Math.cos(a) * 3.6, 1.35, p.z + Math.sin(a) * 3.6); inside(o); V(o.t, p.x, 1.02 + p.y * .5, p.z); o.fov = 42; o.roll = 0;
 };
-export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = lerp(-.3, .22, t / d), r = lerp(5.4, 4.7, smooth(t / d)); V(o.p, x + Math.cos(a) * r, lerp(1.25, 1.1, t / d), z + Math.sin(a) * r); inside(o); V(o.t, x, .86, z); o.fov = 40; o.roll = 0; };
+export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = lerp(-.3, .22, t / d), r = lerp(4.5, 3.8, smooth(t / d)); V(o.p, x + Math.cos(a) * r, lerp(1.25, 1.1, t / d), z + Math.sin(a) * r); inside(o); V(o.t, x, .92, z); o.fov = 40; o.roll = 0; };

@@ -14,11 +14,12 @@ import { Fx } from './fx/index.ts';
 import { TimeFeel, crack, rumble, tension } from './feel.ts';
 import { beacon, kitted, pickKits } from './kits.ts';
 import { addRim, type Rim } from './rim.ts';
+import { Thrift } from './thrift.ts';
 import { SUPERS } from '../../shared/content/powerups.ts';
 import { Overlay } from './overlay.ts';
 import { Recorder } from './recorder.ts';
 import { Show } from './show.ts';
-import { damp } from './util.ts';
+import { damp, lerp } from './util.ts';
 import { cloneState, createBall, createCharacter, emptyInput } from './mods.ts';
 
 export interface RunnerDeps {
@@ -35,7 +36,7 @@ export class Runner {
   session: MatchSession | null = null; fx: Fx | null = null; views: CharacterView[] = []; ball: BallView | null = null; show: Show | null = null; feel = new TimeFeel(false);
   /** Set by tools to hold one camera still. */
   freeCam: ((cam: THREE.PerspectiveCamera, s: MatchState) => void) | null = null;
-  time = 0; paused = false; private posed = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0; private looks: Appearance[] = []; private rims: Rim[] = []; private kits: [Kit, Kit] | null = null; private teams: MatchSession['config']['teams'] | null = null; private wallAt = -999; private freeAt = 0; private hum = { t: 0 }; private sendBy = -1;
+  time = 0; paused = false; private posed = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0; private looks: Appearance[] = []; private rims: Rim[] = []; private kits: [Kit, Kit] | null = null; private teams: MatchSession['config']['teams'] | null = null; private wallAt = -999; private freeAt = 0; private hum = { t: 0 }; private thrift = new Thrift(); private sendBy = -1;
   constructor(readonly stage: Stage, private court: () => CourtView | null, private d: RunnerDeps) { this.overlay = new Overlay(() => d.settings().reducedMotion); }
   get state(): MatchState | null { return this.drawn; }
   /** Bodies are built a few per task so the loading card keeps moving. */
@@ -74,9 +75,10 @@ export class Runner {
     for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 && fine && near[i] <= cut ? 0 : m < 26 ? 1 : 2); const act = show.act(i);
       // A body that fails to pose holds its last one. That is ugly for a moment; ending everybody's match over it would be worse.
       try { if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time); } catch (e) { if (!this.posed) { this.posed = true; console.error('body', i, 'act', p.act, p.skill, e); } }
-      v.root.visible = !show.hidden(i) && Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; } // nobody walks through the lens on film
+      v.root.visible = !show.hidden(i) && Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; // nobody walks through the lens on film
+      const see = this.rims[i]?.seen; if (see) { const want = film.pose ? show.seen(i, s, far) : 1; see.value = want === 1 && see.value > .97 ? 1 : lerp(see.value, want, damp(14, dt)); } }
     this.windup(live, show.cinematic); if (d.settings().rumble && !this.paused && !show.cinematic) tension(dt, live, d.input, this.devices, this.hum); this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
-    fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic }); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
+    fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic, blobs: this.stage.quality === 'low' }); this.thrift.update(this.stage.quality, this.court()?.root, [...this.views.map(v => v.root), this.ball.root]); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
     this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? cam.position.distanceTo(film.pose.t) : 0);
     this.rx.setFromMatrixColumn(cam.matrixWorld, 0); const me = live.controls.find(k => k.slot === ss.localSlots[0]);
     d.audio.setListener({ x: cam.position.x, y: cam.position.y, z: cam.position.z, rx: this.rx.x, rz: this.rx.z, me: ss.localSlots.length === 1 ? me?.body : undefined }); d.audio.setIntensity(ex); d.audio.update(dt, live, ex, c);
