@@ -1,0 +1,8 @@
+// node client/audio/dev/chrome.mjs <script.mjs> [args]: bundles the test page, serves it on a random local port, runs the script against it.
+import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+import { launch } from '../../../tools/chrome.mjs';
+const out = '.tmp/audio/page'; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync('shots/audio', { recursive: true });
+await esbuild.build({ entryPoints: ['client/audio/dev/page.ts'], bundle: true, format: 'esm', splitting: true, outdir: out, chunkNames: 'chunks/[name]-[hash]', target: 'es2022', minify: true, logLevel: 'warning' });
+const srv = http.createServer((q, r) => { const f = path.join(out, path.normalize(q.url.split('?')[0])); if (q.url === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html><script type=module src=/page.js></script>'); } else if (fs.existsSync(f)) { r.setHeader('content-type', 'text/javascript'); r.end(fs.readFileSync(f)); } else { console.log('404', q.url); r.statusCode = 404; r.end(); } });
+await new Promise(r => srv.listen(0, '127.0.0.1', r)); const b = await launch(); let code = 0;
+try { const p = await b.newPage(); p.on('console', m => console.log('[page]', m.text())); p.on('pageerror', e => { console.log('[pageerror]', e.message); code = 1; }); await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction(() => globalThis.A); await (await import(pathToFileURL(path.resolve(process.argv[2])))).default(p, process.argv.slice(3)); } catch (e) { console.log(e); code = 1; } finally { await b.close(); srv.close(); } process.exit(code);

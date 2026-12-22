@@ -64,7 +64,7 @@ export interface NoiseOpts { t?: number; dur?: number; type?: 'lp' | 'hp' | 'bp'
 /** A one-shot being built up in layers. Everything percussive, and every sound effect, is made here. */
 export class Shot {
   readonly x: Float32Array;
-  constructor(readonly sr: number, secs: number, readonly rng: Rng) { this.x = new Float32Array(Math.ceil(secs * sr)); }
+  constructor(readonly sr: number, secs: number, readonly rng: Rng) { this.x = new Float32Array(Math.ceil(secs * sr - 1e-6)); }
   private span(t: number, d: number, a: number, hold: number, dur?: number): [number, number] { const i0 = Math.max(0, Math.round(t * this.sr)); return [i0, Math.min(this.x.length, i0 + Math.ceil((dur ?? a + hold + d * 7) * this.sr))]; }
   tone(o: ToneOpts): this {
     const { t = 0, f, f1 = f, slide = 0.03, a = 0.0008, d = 0.1, amp = 1, fm = 0, fmRatio = 1, fmD = d, vib = 0, vibRate = 6, wave = 'sin', hold = 0 } = o, sr = this.sr, [i0, i1] = this.span(t, d, a, hold, o.dur);
