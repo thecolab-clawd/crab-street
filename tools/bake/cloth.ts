@@ -54,7 +54,7 @@ export function makeTop(s: TopSpec): Top {
     return min(d, (y > 1.3 ? smin(torso(x, y, z), neck(x, y, z), 0.03) : torso(x, y, z)) - 0.0055);
   };
   const neckCut: Sdf = (x, y, z) => { const cy = nY + 0.045 + (s.nape ?? 0.35) * max(0, -z - 0.01); let c = y < cy ? ellipsoid(x, y, z, 0, cy, 0.0, nR * 1.06, 0.088, nR * 1.34) : hypot(x / 1.06, z / 1.34) - nR; if (s.vee) c = min(c, max(abs(x) - (y - (nY - s.vee)) * 0.52, -z, nY - s.vee - y) * 0.85);
-    return s.nape === undefined ? min(c, (nY + 0.036 + hypot(1.5 * max(0, abs(x) - 0.045), 0.012) - y) * 0.8) : c; };   // crew necks stop at the base of the neck all the way round
+    return s.nape === undefined ? min(c, (nY + 0.036 + hypot(0.95 * max(0, abs(x) - 0.04), 0.012) - y) * 0.8) : c; };   // crew necks stop at the base of the neck all the way round
   const hemCut: Sdf = (x, y, z) => s.hem - (s.hemDip ?? 0) * sstep(0.05, -0.09, z) + 0.004 * sin(x * 16 + z * 9) - y;
   const armCut = s.armhole !== undefined ? ((x, y, z) => min(arm(abs(x), y, z) - s.armhole!, max(0.176 - abs(x), 1.25 - y)) ) as Sdf : null;
   // Past the seam the sleeve is just its own tube; near it both pieces share one surface, so the join is flush.
@@ -127,7 +127,7 @@ export function makeBottom(s: LegSpec): Bottom {
 }
 export const bottomPieces = (b: Bottom, o: { tris?: number; mat?: number; hemBand?: number; hemMat?: number; band?: number; bandMat?: number } = {}): Piece[] => {
   const s = b.s, out: Piece[] = [], th = max(s.thick ?? 0, 0.0085);
-  out.push({ sdf: b.shell, ...box3(0.32, s.end - 0.012, s.waist + 0.012, -0.24, 0.24), cell: 0.0038, tris: o.tris ?? 5000, mat: (x, y, z) => (b.f(x, y, z) < -th * 0.7 ? MAT.inner : o.mat ?? MAT.bottom), bones: bodyW, ao: 0.9, slack: 1.5 });
+  out.push({ sdf: b.shell, ...box3(0.32, s.end - 0.012, s.waist + 0.012, -0.24, 0.24), cell: 0.0038, tris: o.tris ?? 5000, mat: (x, y, z) => o.mat ?? MAT.bottom, bones: bodyW, ao: 0.9, slack: 1.5 });
   const w = o.band ?? 0.018; out.push({ sdf: (x, y, z) => bandS(y - s.waist + w * 0.6, b.f(x, y, z) + 0.001, w, 0.0052, 0.004), ...box3(0.24, s.waist - 0.06, s.waist + 0.04, -0.22, 0.22), cell: 0.0036, tris: 900, lod: [0.35, 0.12], mat: o.bandMat ?? MAT.bottomRib, bones: bodyW, ao: 0.6 });
   if (o.hemBand) out.push({ sdf: (x, y, z) => bandS(y - s.end - o.hemBand! * 0.7, b.f(x, y, z) + 0.001, o.hemBand!, 0.0048, 0.0035), ...box3(0.3, s.end - 0.03, s.end + 0.08, -0.22, 0.22), cell: 0.0032, tris: 1100, lod: [0.4, 0.14], mat: o.hemMat ?? MAT.bottomRib, bones: bodyW, ao: 0.6 });
   return out;

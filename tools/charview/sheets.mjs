@@ -21,6 +21,7 @@ export const SHEETS = {
   anim: (p, ...rows) => p.evaluate(([r]) => { window.grid.visible = true; return window.view.anim(r, 250, 330); }, [rows.map(r => { const [name, ticks, side, id] = r.split(':'); return { name, ticks: ticks.split('/').map(Number), ...(side ? { side: +side } : {}), ...(id ? { id } : {}) }; })]),
   /** plays name name ...: eight moments of each menu/celebration loop. */
   plays: (p, id, step, ...names) => sheet(p, names.flatMap(n => Array.from({ length: 8 }, (_, i) => ({ cam: [0, 1.15, 5.6, 0, 0.95, 0], fov: 25, yaw: 0.45, id, play: n, t: 0.15 + i * +step, label: n + ' ' + (0.15 + i * +step).toFixed(2) }))), 8, 240, 300),
+  crowd: (p, near = '') => p.evaluate(n => window.view.crowd(1500, 560, n), !!near),
   /** Bare sculpt, all round. */
   nude: p => sheet(p, [0, 0.7, 1.57, 3.14].map(y => ({ ...FULL(y), look: { hair: 'shaved', top: 'x', bottom: 'x', socks: 'none', shoes: 'x' }, label: 'yaw ' + y })), 4, 440, 900),
   face: (p, id = '') => sheet(p, [0, 0.6, 1.57].map(y => ({ ...FACE(y), ...(id && id !== '-' ? { id } : { look: { hair: 'shaved' } }) })), 3, 620, 760),

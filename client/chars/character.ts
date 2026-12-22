@@ -88,7 +88,7 @@ export class Character implements CharacterView {
     if (!this.cup) { const g = prop(); if (!g) return; this.cup = g.map(x => { const o = new THREE.Mesh(x, this.mat); o.castShadow = true; o.matrixAutoUpdate = false; this.mesh.add(o); return o; }); }
     // Both hands are placed by the pose; the china simply stays level in them.
     this.mesh.updateWorldMatrix(true, true); const inv = m4.copy(this.mesh.matrixWorld).invert(), b = this.rig.bones, palm = (s: 'L' | 'R', out: THREE.Vector3) => { const f = BONES[B['fin1' + s]].pos, hd = BONES[B['hand' + s]].pos, n = s === 'L' ? 1 : -1; return out.set((f[0] - hd[0]) * 1.05 - 0.02 * n, (f[1] - hd[1]) * 1.05 - 0.02, 0.012).applyMatrix4(b[B['hand' + s]].matrixWorld).applyMatrix4(inv); };
-    const k = sip(t), [saucer, cup] = this.cup; saucer.visible = cup.visible = true; palm('L', v); v.y += 0.012; qa.setFromAxisAngle(Y, -0.3); saucer.matrix.compose(v, qa, one); palm('R', w); w.x += 0.05; w.y -= 0.035; w.lerp(v, 1 - ss(0, 0.25, k)); qa.multiply(qb.setFromAxisAngle(X, -0.6 * ss(0.75, 1, k))); cup.matrix.compose(w, qa, one);
+    const k = sip(t), [saucer, cup] = this.cup; saucer.visible = cup.visible = true; palm('L', v); v.y += 0.034; qa.setFromAxisAngle(Y, -0.3); saucer.matrix.compose(v, qa, one); palm('R', w); w.x += 0.05; w.y -= 0.035; w.lerp(v, 1 - ss(0, 0.25, k)); qa.multiply(qb.setFromAxisAngle(X, -0.6 * ss(0.75, 1, k))); cup.matrix.compose(w, qa, one);
   }
   anchor(name: keyof typeof ANCHOR, out: THREE.Vector3) { const b = this.rig.bones[B[ANCHOR[name]]]; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
   dispose() { release(this.built); this.mat.dispose(); this.rig.skeleton.dispose(); this.root.removeFromParent(); }

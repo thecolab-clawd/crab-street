@@ -4,6 +4,7 @@ import { loadPack, partNames } from './pack.ts';
 import { Character } from './character.ts';
 import { ROSTER, DAVE_LOOK } from '../../shared/content/roster.ts';
 import { COSMETICS, defaultLook, validateLook } from '../../shared/content/cosmetics.ts';
+import { createCrowd } from './crowd.ts';
 import { scenario } from './viewsim.ts';
 import type { Appearance, Kit } from '../../shared/types.ts';
 
@@ -60,6 +61,11 @@ const api = {
       slip[`${r.name}@${when}`] = +(worst * 1000).toFixed(1); ch.dispose();
     });
     ballMesh.visible = false; floor.position.set(0, 0, 0); (window as any).out = out; return slip;
+  },
+  /** The stands at rest, warming up and on their feet. */
+  crowd(w: number, h: number, near: boolean) {
+    last.forEach(l => l.dispose()); last = []; const spots = Array.from({ length: 48 }, (_, i) => ({ x: ((i % 12) - 5.5) * 0.62, y: Math.floor(i / 12) * 0.4 + (i >= 12 ? 0.05 : 0), z: -Math.floor(i / 12) * 0.8, yaw: 0, seated: i >= 12 })), cr = createCrowd(spots, { seed: 7, shadows: true }), out = document.createElement('canvas'); out.width = w; out.height = h * 3; const c = out.getContext('2d')!; scene.add(cr.mesh); span(0, 0, 5); renderer.setSize(w, h); cam.aspect = w / h; cam.fov = near ? 17 : 32; cam.position.set(near ? 1.2 : 1.5, 1.9, 8); cam.lookAt(0, near ? 1.2 : 1.3, -1); cam.updateProjectionMatrix();
+    [0, 0.42, 1].forEach((e, j) => { let t = j * 5; for (let k = 0; k < 150; k++) { t += 1 / 60; cr.update(1 / 60, t, e); } renderer.render(scene, cam); c.drawImage(canvas, 0, j * h, w, h); label(c, `excitement ${e}`, 4, j * h + 4); }); scene.remove(cr.mesh); const tris = ((cr.mesh as THREE.Mesh).geometry.index!.count) / 3; cr.dispose(); (window as any).out = out; return { tris };
   },
   grab: () => ((window as any).out as HTMLCanvasElement).toDataURL('image/png'),
 };
