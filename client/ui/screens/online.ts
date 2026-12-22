@@ -6,6 +6,7 @@ import { fighterOf } from '../match.ts';
 import { profile } from '../../profile.ts';
 import { makeName } from '../content/names.ts';
 import { DIFFS, MODES, modeById } from '../content/modes.ts';
+import { crewById } from '../content/teams.ts';
 import { QUICK_CHAT } from '../content/chat.ts';
 import { COURTS } from '../../../shared/content/courts.ts';
 import { BALLS } from '../../../shared/content/balls.ts';
@@ -30,7 +31,7 @@ export function online(c: Ctx, code?: string): Screen {
         sheet('onp', 'trb', null, head('Online', 'Bots fill the gaps. They do not mind.'), h('div.fmt', null, option('fmt', 'Game', [{ id: 'crew' as const, name: 'Crew, three a side', note: 'Up to six people, one player each.' }, { id: 'duel' as const, name: 'Duel, one each', note: 'Two people. You run a whole team.' }], format, v => { format = v; c.shell.refresh(); })), h('div.stackb', null,
           on.canResume && on.resume ? button('resume', 'Rejoin your match', () => enter(() => on.resume!()), { cls: 'go' }) : null,
           button('quick', 'Quick match', () => enter(() => on.quickMatch(me(), format)), { cls: 'go', note: 'Whoever is about' }), button('create', 'Start a room', () => enter(() => on.createRoom(me(), defaults())), { note: 'Get a code, send it round' }), button('join', 'Join with a code', () => c.shell.push(codeEntry(c)), { note: 'Four letters' }))),
-        fig({ key: 'me', look: f.look, kit: null, pose: 'wave', yaw: -.2 }, '', 'position:absolute;right:16rem;bottom:0;width:30rem;height:49rem'),
+        fig({ key: 'me', look: f.look, kit: crewById(profile.data.quick.home).kit, pose: 'wave', yaw: -.2 }, '', 'position:absolute;right:16rem;bottom:0;width:30rem;height:49rem'),
         sheet('idc.s-white', 'trbl', null, tape('right:3rem;top:-1.5rem;transform:rotate(4deg)'), h('div.sten', null, 'Playing as'), h('div.reels', null, foc(h('div.reel', null, h('i.ar.l'), h('b', null, makeName(a, b).split(' ')[0]), h('i.ar.r')), { k: 'nameA', ok: () => reel(0, 1), lr: d => reel(0, d) }), foc(h('div.reel', null, h('i.ar.l'), h('b', null, makeName(0, b).replace(/^\S+ /, '')), h('i.ar.r')), { k: 'nameB', ok: () => reel(1, 1), lr: d => reel(1, d) })), button('char', f.name, () => c.go.people(x => { profile.data.active = x; profile.save(); c.shell.pop(); }), { cls: 'light', note: 'Change' })),
         );
     },

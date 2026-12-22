@@ -53,7 +53,7 @@ export function actPlayer(x: Ctx, i: number): void {
     if (p.actDur > 0 && p.actT >= p.actDur) { if (p.act === Act.Fall) setAct(p, Act.GetUp, TACKLE.getUp); else { p.act = Act.Run; p.actT = p.actDur = 0; p.hit = 0; } }
   }
   if (!live) { p.charge = 0; p.chargeBtn = 0; p.buf = 0; p.bufT = 0; return; }
-  const free = p.act === Act.Run || p.act === Act.Trap || p.act === Act.Emote || (isKick(p.act) && p.hit === 1), mine = b.owner >= 0 && teamOf(b.owner) === teamOf(i);
+  const free = p.act === Act.Run || p.act === Act.Trap || p.act === Act.Emote || (isKick(p.act) && p.hit === 1), mine = b.owner >= 0 && teamOf(b.owner) === teamOf(i), near = has && hyp(b.x - p.x, b.z - p.z) < DRIB.kick;
 
   /* kicks: press starts the wind-up, release lets go. Early presses wait for the ball */
   if (down & KICKS && !(p.chargeBtn && !(btn & p.chargeBtn))) {   // (letting go of one kick as you press another: the first one counts)
@@ -66,8 +66,8 @@ export function actPlayer(x: Ctx, i: number): void {
     const go = !(btn & p.chargeBtn) || (p.chargeBtn !== BTN.SHOOT && p.charge >= 1 && has);
     if (go) {
       const bit = p.chargeBtn, ch = p.charge; p.chargeBtn = 0; p.charge = 0;
-      if (has && free) startKick(x, i, bit, ch);
-      else if (!(b.owner >= 0 && !mine) || p.act === Act.Tackle) { p.buf = bit; p.bufC = ch; p.bufT = b.target === i ? TOUCH.bufferTarget : p.act === Act.Skill ? CHAIN.keep : TOUCH.buffer; }
+      if (near && free) startKick(x, i, bit, ch);
+      else if (!(b.owner >= 0 && !mine) || p.act === Act.Tackle) { p.buf = bit; p.bufC = ch; p.bufT = has ? DRIB.fetch : b.target === i ? TOUCH.bufferTarget : p.act === Act.Skill ? CHAIN.keep : TOUCH.buffer; }
     }
   }
   if (p.act === Act.Skill) {
@@ -83,9 +83,10 @@ export function actPlayer(x: Ctx, i: number): void {
   if (!has && (p.bufT > 0 || p.chargeBtn === BTN.SHOOT) && p.act !== Act.Emote && planStrike(x, i)) return;
   const want = down | (p.bufT > 0 ? p.buf : 0), used = () => { p.buf = 0; p.bufT = 0; };
   if (has) {
-    if (p.bufT > 0 && p.buf & KICKS && b.y < 1.3) { startKick(x, i, p.buf, p.bufC); return; }
+    if (p.bufT > 0 && p.buf & KICKS && b.y < 1.3 && near) { startKick(x, i, p.buf, p.bufC); return; }
     if (want & BTN.SUPER && canSend(x, i)) { used(); setAct(p, Act.FullSend, SEND.dur); p.charge = 0; p.chargeBtn = 0; p.actA = attackDir(teamOf(i)) > 0 ? 0 : Math.PI; emit(x, 'bark', i, -1, 1, -1, p); return; }
-    if (want & BTN.SKILL && p.cool === 0 && b.y < 1) { used(); if (wantsWall(p)) { startWall(x, i); return; } const k = pickSkill(p); if (k >= 0) startSkill(x, i, k); return; }
+    if (want & BTN.SKILL && p.cool === 0 && b.y < 1 && !near) { if (down & BTN.SKILL) { p.buf = BTN.SKILL; p.bufT = DRIB.fetch; } }          // no foot does anything with a ball two strides off: he gets to it first
+    else if (want & BTN.SKILL && p.cool === 0 && b.y < 1) { used(); if (wantsWall(p)) { startWall(x, i); return; } const k = pickSkill(p); if (k >= 0) startSkill(x, i, k); return; }
   } else {
     if (want & BTN.TACKLE && !mine) {
       if (p.cool === 0) { used(); if (btn & BTN.CLOSE) setAct(p, Act.Shove, TACKLE.shoveDur); else startTackle(x, i, (btn & BTN.SPRINT) !== 0); return; }
@@ -141,6 +142,8 @@ export function movePlayer(x: Ctx, i: number): void {
       const e = hyp(ex, ez), w = m ? MOVE.receiveAssist * clamp(e / .5, 0, 1) : clamp(e / .4, 0, 1);
       if (e > .05) { const q = Math.min(1, e * 1.4); mx = mx * (1 - w) + ex / e * q * w; mz = mz * (1 - w) + ez / e * q * w; m = hyp(mx, mz); }
     }
+    // the touch is due and the ball is out of reach: he goes and gets it, whatever else the stick is saying. All the way, or he would hover between the two for ever
+    if (has && s.phase === Phase.Play && p.act === Act.Run && p.touch <= 0 && b.y < 1.3) { const ex = b.x + b.vx * .1 - p.x, ez = b.z + b.vz * .1 - p.z, e = hyp(ex, ez); if (e > DRIB.reach - .05) { mx = ex / e; mz = ez / e; m = 1; } }
     const top = show ? party.v : topSpeed(x, i), wx = mx * top, wz = mz * top, v = hyp(p.vx, p.vz), dx = wx - p.vx, dz = wz - p.vz, dv = hyp(dx, dz);
     const a = (m ? lerp(MOVE.accLow, MOVE.accHigh, clamp(v / MOVE.sprint, 0, 1)) : MOVE.brake) * steer * DT * (has ? .94 : 1) * (p.burst > 0 && m ? MOVE.burstAcc : 1);
     if (dv <= a) { p.vx = wx; p.vz = wz; } else { p.vx += dx / dv * a; p.vz += dz / dv * a; }

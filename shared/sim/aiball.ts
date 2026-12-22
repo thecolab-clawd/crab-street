@@ -3,10 +3,11 @@ import { HEAT_MAX, OUTFIELD, PITCH, TEAM_SIZE, isKeeper } from '../constants.ts'
 import { SKILLS } from '../content/skills.ts';
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN } from '../types.ts';
-import { lane, nature, openness, press, shotYaw, type Mind } from './ai.ts';
+import { lane, nature, safeLane, openness, press, shotYaw, type Mind } from './ai.ts';
+import { ease } from './assist.ts';
 import { boards } from './wall.ts';
 import { gate } from './skills.ts';
-import { WALL } from './tune.ts';
+import { ASSIST, DEFEND, WALL } from './tune.ts';
 import { angDiff, atan2, clamp, cos, hyp, rand, sin, turnTo } from './math.ts';
 
 const TEA = powerIndex('teabreak'), BOOT = powerIndex('gumboot');
@@ -28,7 +29,7 @@ export function onBall(m: Mind): void {
   if (near < 1.7) br.next--;                 // somebody breathing on you hurries the choice
   for (let j = team * TEAM_SIZE; j < (team + 1) * TEAM_SIZE; j++) if (j !== i && s.players[j].input.buttons & BTN.CALL) { br.next--; break; } // someone is shouting
   if (--br.next <= 0) {
-    br.next = L.decide + Math.floor(rand(br) * 5); const err = (rand(br) + rand(br) - 1) * L.err * 1.6;
+    br.next = L.decide + Math.floor(rand(br) * 5); const err = (rand(br) + rand(br) - 1) * L.err * 1.6 * (1 + ASSIST.wild * ease(s, m.c, team));
     const full = s.heat[team] >= HEAT_MAX; if (full && near > (L.read > .5 ? 1.9 : 1.6) && gd < 22 && rand(br) < .85) { press(m, BTN.SUPER, 2, 0); return; }
     /* shoot */
     const xg = chance(m), relaxedShot = xg * (near < 1 ? .75 : 1);
@@ -37,11 +38,11 @@ export function onBall(m: Mind): void {
     let pv = -1, pj = -1, lob = false, pyaw = 0, hard = 6;
     for (let j = team * TEAM_SIZE; j <= (team + 1) * TEAM_SIZE; j++) {
       const q = s.players[j < (team + 1) * TEAM_SIZE ? j : OUTFIELD + team], gk = j === (team + 1) * TEAM_SIZE; if (q === p || q.act === Act.Fall || (gk && (b.x * d > -4 || near > 1.4))) continue;
-      const D = hyp(q.x - p.x, q.z - p.z), lead = D / 11, tx = clamp(q.x + q.vx * lead, -14, 14), tz = clamp(q.z + q.vz * lead, -7.6, 7.6), l = lane(m, b.x, b.z, tx, tz), o = openness(m, tx, tz, 4);
+      const D = hyp(q.x - p.x, q.z - p.z), lead = D / 11, tx = clamp(q.x + q.vx * lead, -14, 14), tz = clamp(q.z + q.vz * lead, -7.6, 7.6), l = Math.min(lane(m, b.x, b.z, tx, tz), .35 + safeLane(m, b.x, b.z, tx, tz, 11)), o = openness(m, tx, tz, 4);
       let safe = clamp((l - .25) / 1.1, 0, 1) * clamp(o / 2.4, .25, 1) * clamp(1.15 - D * .022, .5, 1), up = false;
       const box = hyp(d * PITCH.halfL - tx, tz) < 7.5, cross = box && Math.abs(b.z - tz) > 3 && gd < 12;
-      if (safe < .45 && D > (cross ? 4.5 : 6) && o > (cross ? 1.2 : 1.8)) { safe = .5 * clamp(o / 3, .3, 1); up = true; }                     // over the top
-      if (D < 2.5) safe *= .3; let v = safe * (worth(m, tx, tz) + .2 + o * .035) - (1 - safe) * .28; if (gk) v -= .3; else { v *= 1 + .12 * nature(m.c, i, 'pass'); if (packed > 1) v += Math.min(1, Math.abs(tz - b.z) / 8) * .07; if (up && cross) v += .12 + .2 * L.trick; }   // they are all over here: change sides, or hang one up
+      if (safe < .45 && D > (cross ? 4.5 : 6) && o > (cross ? 1.2 : 2.3)) { safe = (cross ? .68 : .62 - Math.max(0, D - 9) * .03) * clamp(o / 3.2, .25, 1) * (near < 1.2 ? .75 : 1); up = true; }                     // over the top
+      if (D < 2.5) safe *= .3; let v = safe * (worth(m, tx, tz) + .2 + o * .035) - (1 - safe) * .55; if (gk) v -= .3; else { v *= 1 + .12 * nature(m.c, i, 'pass'); if (packed > 1) v += Math.min(1, Math.abs(tz - b.z) / 8) * .07; if (up && cross) v += .02 + .12 * L.trick; }   // they are all over here: change sides, or hang one up
       if (q.input.buttons & BTN.CALL && safe > .15) v += .6; if (q.slot >= 0 && !gk) v += .035;                               // look for the person playing with you
       if (b.prev === j && br.got < 40 && (q.x - p.x) * d > .5 && q.vx * d > 2.5) v += .2; else if (q.vx * d > 4 && o > 1.6) v += .05;                           // give and go
       if (full && o > 2.4 && !gk) v += .12;                                                                       // somebody with time to wind it up
@@ -54,7 +55,8 @@ export function onBall(m: Mind): void {
       v += (rand(br) - .5) * L.mistake * .5; if (v > pv) { pv = v; pj = j; lob = up; pyaw = py; hard = clamp(Math.round(2 + D * .7 + (l < 1 ? 5 : 0)), 3, 18); }
     }
     /* carry */
-    const carry = worth(m, p.x + d * 1.5, p.z) + .16 + .05 * nature(m.c, i, 'skill') + clamp((near - 1.2) * .06, -.1, .16) - Math.max(0, br.got - 100) * .0022, slip = rand(br) < L.mistake;
+    const settle = near > 1.5 && br.got < DEFEND.settle ? .12 * (1 - br.got / DEFEND.settle) : 0;                      // nobody on you: take a look first
+    const carry = worth(m, p.x + d * 1.5, p.z) + .2 + settle + .05 * nature(m.c, i, 'skill') + clamp((near - 1.2) * .06, -.1, .16) - Math.max(0, br.got - 170) * .002, slip = rand(br) < L.mistake;
     if (gd < 15 && relaxedShot > L.shoot * (1 - .2 * nature(m.c, i, 'shot')) * (p.fx === BOOT ? .6 : 1) && (relaxedShot * 1.25 + .1 > pv || slip)) { 
       const show = L.trick * (1 + nature(m.c, i, 'skill')); if (near < 2.5 && near > .9 && p.cool === 0 && gd > 3 && lane(m, b.x, b.z, d * PITCH.halfL, 0) < 1 && rand(br) < show) { br.fake = true; press(m, BTN.SHOOT, 9, shotYaw(m)); return; }   // somebody is throwing himself in the way: let him
       const pw = clamp(Math.round(9 + gd * 1.3 + rand(br) * 8), 10, 33); press(m, BTN.SHOOT, pw, shotYaw(m) + err); return; }
@@ -87,7 +89,7 @@ const MENU: [number, 'f' | 'b' | 'none' | 'side', '' | 'sprint' | 'close'][] = [
 function trick(m: Mind, near: number): boolean {
   const { s, br, i, L, out } = m, p = s.players[i], f = (1 - m.team) * TEAM_SIZE; if (p.cool > 0 || p.act !== Act.Run) return false; let o = -1, D = 9; const show = L.trick * clamp(1 + 1.1 * nature(m.c, i, 'skill'), .2, 2.1);   // some people cannot help themselves
   for (let j = f; j < f + TEAM_SIZE; j++) { const e = hyp(s.players[j].x - p.x, s.players[j].z - p.z); if (e < D) { D = e; o = j; } }
-  const w = boards(p.x, p.z); if (w.d < WALL.near && D < 2.6 && hyp(p.vx, p.vz) > 2.8 && Math.abs(angDiff(p.face, d2yaw(m))) < 1.5 && rand(br) < show * 1.6) { m.out.mx = clamp(p.vx * .1 + w.x, -1, 1); m.out.mz = clamp(p.vz * .1 + w.z, -1, 1); m.out.buttons |= BTN.SKILL; return true; }
+  const w = boards(p.x, p.z); if (w.d < WALL.near && D < 2.6 && hyp(p.vx, p.vz) > 2.8 && Math.abs(angDiff(p.face, d2yaw(m))) < 1.5 && rand(br) < show * .45) { m.out.mx = clamp(p.vx * .1 + w.x, -1, 1); m.out.mz = clamp(p.vz * .1 + w.z, -1, 1); m.out.buttons |= BTN.SKILL; return true; }
   if (o < 0 || isKeeper(o)) return false; const q = s.players[o], a = angDiff(p.face, atan2(q.z - p.z, q.x - p.x));
   if (near > 2.6 || near < .75 || Math.abs(a) > 1.1) { if (near > 5 && rand(br) < show * .06) return flick(m, 'none', rand(br) < .3 ? 'close' : ''); return false; }
   if (Math.abs(a) < .55 && D < 2.1 && gate(q) && rand(br) < show * (.5 + L.read)) return flick(m, 'f', '');               // the gate is open

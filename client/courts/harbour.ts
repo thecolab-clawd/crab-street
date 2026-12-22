@@ -12,9 +12,9 @@ import { DARK, GALV } from './props.ts';
 import { boat, pot, type Perch } from './boats.ts';
 
 export const SEA_Y = -2;
-const DRY = sf('planks', '#8d8374', .95), WET = sf('planks', '#2b2a25', .45), WEED = sf('gravel', '#3a4426', .7);
+const DRY = sf('planks', '#8d8374', .95), WET = sf('planks', '#211f1b', .22), WEED = sf('gravel', '#3a4426', .7);
 /** Timber pile: bleached above, weed and mussels round the tide line, black below it. */
-export function pile(b: Batch, x: number, z: number, top: number, r = .19, seg = 9) { b.cyl(WET, r * 1.04, r * 1.04, 4, x, SEA_Y - 3.7, z, seg); b.cyl(WEED, r * 1.13, r * 1.06, .34, x, SEA_Y + .26, z, seg); b.cyl(DRY, r, r * .94, top - SEA_Y - .55, x, SEA_Y + .55, z, seg); b.cyl(sf('steel', '#6b7078', .6, .4), r * 1.0, r * .2, .05, x, top, z, seg); }
+export function pile(b: Batch, x: number, z: number, top: number, r = .19, seg = 9) { b.cyl(WET, r * 1.05, r * 1.03, 4.4, x, SEA_Y - 3.7, z, seg); b.cyl(WEED, r * 1.16, r * 1.08, .3, x, SEA_Y + .16, z, seg); b.cyl(DRY, r, r * .94, top - SEA_Y - .55, x, SEA_Y + .55, z, seg); b.cyl(sf('steel', '#6b7078', .6, .4), r * 1.0, r * .2, .05, x, top, z, seg); }
 
 export function harbour(night: boolean, stage: Stage, mats: UberSet, L: BakeLight[], R: Rng, names: number[][], perch: Perch[], halos: Halo[]) {
   const p = stage.preset, low = p.detail === 0, root = new THREE.Group(), W = '#ffbf6a';
@@ -50,14 +50,14 @@ export function harbour(night: boolean, stage: Stage, mats: UberSet, L: BakeLigh
       { az: [7, 86], r: [980, 2600], h: [[0, 5], [.12, 16], [.35, 34], [.55, 62], [.75, 48], [1, 80]], rough: .4, seed: 2, bush: .42, cols: 560, rows: 44 },
       { az: [-9, 3], r: [5200, 6000], h: [[0, 6], [.5, 20], [1, 5]], rough: .3, seed: 6, bush: .3, cols: 60, rows: 8 },
       { az: [104, 262], r: [900, 2600], h: [[0, 60], [.3, 44], [.6, 84], [1, 120]], rough: .4, seed: 3, bush: .5, cols: 360, rows: 26 },
-    ], trees: [{ range: 1, az: [-74, -24], n: 520, up: .3 }, { range: 2, az: [9, 82], n: 760, up: .4 }, { range: 4, az: [108, 258], n: 260, up: .3 }], town: { range: 2, az: [15, 60], n: 110, lit: night ? .75 : 0 },
+    ], trees: [{ range: 1, az: [-74, -24], n: 520, up: .3 }, { range: 2, az: [9, 82], n: 760, up: .4 }, { range: 4, az: [108, 258], n: 260, up: .3 }, { range: 2, az: [12, 82], n: 260, up: 0, ridge: true }], town: { range: 2, az: [15, 60], n: 110, lit: night ? .75 : 0 },
   }); root.add(land.root); land.root.children.forEach(q => q.layers.set(LAYER_NOMIRROR));
   if (night) { for (const q of land.lights) halos.push({ p: q, c: R.chance(.75) ? '#ffbe70' : '#dfe8ff', s: R.r(5, 9), i: R.r(.3, .7) }); }
 
   const lamps: { p: [number, number, number]; c: string; i: number }[] = night ? [{ p: [14, 3, -11], c: W, i: 3 }, { p: [-17, 9, -9], c: '#dfe9ff', i: 9 }, { p: [17, 9, -9], c: '#dfe9ff', i: 9 }, { p: [1.6, 4.3, JZ - .4], c: W, i: 5 }, { p: [16, 4.3, JZ - .4], c: W, i: 5 }, { p: [-12.6, 4.3, JZ - .4], c: W, i: 5 }] : [];
-  const sea = createSea(sky, { y: SEA_Y, deep: night ? '#020a12' : '#0f3840', shallow: night ? '#06202a' : '#2a625c', wind: .125, swell: .13, seg: low ? 60 : 150, haze: night ? 9000 : 7000, lamps, mirror: p.mirror ? .5 : 0, foam: low ? undefined : x => {
+  const sea = createSea(sky, { y: SEA_Y, deep: night ? '#020a12' : '#0f3840', shallow: night ? '#06202a' : '#2a625c', wind: .125, swell: .13, seg: low ? 40 : 150, haze: night ? 9000 : 7000, lamps, mirror: p.mirror ? .5 : 0, foam: x => {
     x.fillStyle = x.strokeStyle = '#fff'; const dot = (X: number, z: number, r: number) => { x.beginPath(); x.arc(X, z, r, 0, 7); x.fill(); }; for (let X = -26; X <= 26; X += 3.25) dot(X, -13.6, .62); for (const s of [-1, 1]) for (let z = -12; z < 16; z += 3.4) dot(s * 27.1, z, .6); for (let X = JX0; X <= JX1; X += 3.6) for (const z of [-1.7, 1.7]) dot(X, JZ + z, .55); dot(-13, -64, 1.7); dot(9.4, -28.6, .55);
-    x.lineWidth = .5; for (const { foam: [X, z, ry, l] } of boats) { x.save(); x.translate(X, z); x.rotate(-ry); x.beginPath(); x.moveTo(l * .56, 0); x.quadraticCurveTo(l * .3, l * .19, -l * .5, l * .15); x.lineTo(-l * .5, -l * .15); x.quadraticCurveTo(l * .3, -l * .19, l * .56, 0); x.stroke(); x.restore(); }
+    x.lineWidth = .8; for (const { foam: [X, z, ry, l] } of boats) { x.save(); x.translate(X, z); x.rotate(-ry); x.beginPath(); x.moveTo(l * .56, 0); x.quadraticCurveTo(l * .3, l * .19, -l * .5, l * .15); x.lineTo(-l * .5, -l * .15); x.quadraticCurveTo(l * .3, -l * .19, l * .56, 0); x.stroke(); x.restore(); }
   } }); root.add(sea.mesh); sea.mesh.layers.set(LAYER_NOMIRROR);
   return {
     root, sky, sea, wet,

@@ -4,10 +4,11 @@ import { BALL_R, DT, GRAVITY, HEAT_MAX, OUTFIELD, PITCH, TEAM_SIZE, attackDir, i
 import { SUPERS, powerIndex } from '../content/powerups.ts';
 import { Act, BTN } from '../types.ts';
 import type { PlayerState } from '../types.ts';
+import { aided } from './assist.ts';
 import { addHeat, reward } from './heat.ts';
 import { angDiff, atan2, clamp, cos, gauss, hyp, lerp, rand, segDist, sin, st, tan } from './math.ts';
 import { emit, type Ctx } from './state.ts';
-import { HEAT, PASS, SEND, SHOT } from './tune.ts';
+import { ASSIST, HEAT, PASS, SEND, SHOT } from './tune.ts';
 
 const GUMBOOT = powerIndex('gumboot');
 export function touchBall(x: Ctx, i: number): void { const b = x.s.ball; if (b.last !== i) { b.prev = b.last; b.last = i; } }
@@ -29,7 +30,7 @@ export function passTarget(x: Ctx, i: number, yaw: number, lob: boolean, charge:
   const speed = lob ? 9 : lerp(9, 14, charge), wz = PITCH.halfW - BALL_R;
   const consider = (j: number, extra: number) => {
     const q = s.players[j]; if (q.act === Act.Fall || q.act === Act.KeeperTea) return;
-    const d0 = hyp(q.x - b.x, q.z - b.z), t = lob ? (.74 + d0 * .034 + charge * .14) * .8 : clamp(d0 / speed, 0, 1.4) * PASS.lead;   // a lob hangs: lead him by the time it is really up there, less a little for him slowing to meet it
+    const d0 = hyp(q.x - b.x, q.z - b.z), t = lob ? (.74 + d0 * .034 + charge * .14) * .66 : clamp(d0 / speed, 0, 1.4) * PASS.lead;   // a lob hangs: lead him by the time it is really up there, less a little for him slowing to meet it
     const tx = clamp(q.x + q.vx * t, -PITCH.halfL + 1, PITCH.halfL - 1), tz = clamp(q.z + q.vz * t, -PITCH.halfW + .8, PITCH.halfW - .8);
     const d = hyp(tx - b.x, tz - b.z), call = q.input.buttons & BTN.CALL ? .3 : 0;
     let traffic = 0, bankTraffic = 0;
@@ -56,7 +57,7 @@ export function strikePass(x: Ctx, i: number, lob: boolean, charge: number, firs
   const dx = t.x - b.x, dz = t.z - b.z, d = Math.max(.5, hyp(dx, dz)), straight = atan2(dz, dx), stat = st(c.lineup[i].stats.pass);
   // the assist finds the man, the stick still bends the ball towards the side it points at
   let dir = straight + (j >= 0 && !bank ? clamp(angDiff(straight, yaw) * PASS.stickPull, -PASS.maxPull, PASS.maxPull) : 0);
-  dir += gauss(s) * PASS.err * (1 - stat * .7) * (first ? 1.5 : 1);
+  dir += gauss(s) * PASS.err * (1 - stat * .7) * (first ? 1.5 : 1) * (1 - ASSIST.aim * aided(s, c, i));
   release(x, i, 1, 14); b.target = j; b.tx = b.x + cos(dir) * d; b.tz = b.z + sin(dir) * d; b.ty = .3;
   if (bank) { const w = Math.sign(t.z) * (PITCH.halfW - BALL_R); b.tz = 2 * w - b.tz; }
   b.tx = clamp(b.tx, -PITCH.halfL, PITCH.halfL); b.tz = clamp(b.tz, -PITCH.halfW, PITCH.halfW);
@@ -91,21 +92,22 @@ export function strikeShot(x: Ctx, i: number, charge: number, how: number): void
   let tz: number;
   if (Math.abs(n.mz) > .22) tz = clamp(n.mz * 1.25, -1, 1) * SHOT.place;
   else { const f = b.z + tan(clamp(angDiff(d > 0 ? 0 : Math.PI, p.face) * d, -1.2, 1.2)) * dist; tz = Math.abs(f) < 1.7 ? f : (k.z > 0 ? -1 : 1) * 1.05; }
+  const kind = aided(s, c, i); if (kind > 0 && Math.abs(tz - k.z) < .9 && Math.abs(n.mz) < .75) tz = lerp(tz, (Math.abs(n.mz) > .3 ? Math.sign(n.mz) : k.z > tz ? -1 : 1) * 1.3, ASSIST.corner * kind);   // straight at Dave is seldom what anyone meant
   const sprinting = (n.buttons & BTN.SPRINT) !== 0, finesse = (n.buttons & BTN.CLOSE) !== 0;
   let ty = sprinting ? .3 : .3 + charge * charge * 1.35;
-  const over = Math.max(0, charge - .9) * 10;                       // hanging on too long lifts it
+  const over = Math.max(0, charge - .9) * 10 * (1 - .6 * kind);                       // hanging on too long lifts it
   let v = lerp(SHOT.min, SHOT.max, charge) * (1 + SHOT.statSpeed * st(L.shot));
   v *= finesse ? SHOT.finesseSpeed : sprinting ? SHOT.driven : 1; v *= [1, SHOT.first, SHOT.volley, SHOT.header, SHOT.bicycle][how];
   if (p.fx === GUMBOOT) { v *= SHOT.gumboot; p.fx = -1; p.fxT = 0; emit(x, 'power', i, -1, 1, GUMBOOT); }
   const aim0 = atan2(tz - b.z, gx - b.x), turn = Math.max(0, Math.abs(angDiff(p.face, aim0)) - .8);
   let err = SHOT.err * (1 - st(L.shot) * .6) + SHOT.errOver * over * .5 + SHOT.errRun * clamp((hyp(p.vx, p.vz) - 5) / 3, 0, 1) + (how === 4 ? 0 : SHOT.errTurn * turn) + SHOT.errPress * pressure(x, i);
-  err *= [1, 1.3, 1.9, 1.7, 1.9][how] * (finesse ? .75 : 1);
+  err *= [1, 1.3, 2.2, 2.6, 2.7][how] * (finesse ? .75 : 1) * (1 - ASSIST.aim * kind);
   if (turn > 1.2 && how === 0) v *= .8;
   ty += over * .35 + Math.abs(gauss(s)) * err * dist * .5;
   // curl: aim stick bends it that way; finesse bends round to the far corner by itself
   let bend = Math.abs(n.az) > .3 ? n.az * SHOT.curl : 0;
   if (finesse) bend = (bend || Math.sign(tz - b.z || 1)) * 1; if (finesse) bend = Math.sign(bend) * SHOT.finesse;
-  const D = hyp(gx - b.x, tz - b.z), T = D / (v * .96), z0 = tz - .5 * bend * T * T;
+  const D = hyp(gx - b.x, tz - b.z), T = Math.max(.1, D / (v * .96)), z0 = tz - .5 * bend * T * T;
   const dir = atan2(z0 - b.z, gx - b.x) + gauss(s) * err;
   release(x, i, 2, 16);
   b.vx = cos(dir) * v; b.vz = sin(dir) * v; b.vy = (Math.max(BALL_R, ty) - b.y + .5 * GRAVITY * T * T) / T;

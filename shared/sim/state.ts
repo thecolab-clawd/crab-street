@@ -16,7 +16,7 @@ const ORDER: Difficulty[] = ['kickabout', 'street', 'legend', 'nightmare'];
 export function levelOf(c: MatchConfig, team: Team): Difficulty {
   if (c.levels) return c.levels[team];
   const mine = c.controllers.some(d => d.team === team), theirs = c.controllers.some(d => d.team !== team);
-  if (mine && !theirs) return ORDER[clamp(ORDER.indexOf(c.difficulty) + (c.controllers.filter(d => d.team === team && d.scope === 'team').length > 1 ? 1 : 0), 1, 2)];   // two roaming people have one bot between them, so it is a good one; and nobody is handed two nightmares of their own
+  const pair = c.controllers.filter(d => d.team === team && d.scope === 'team').length > 1; if (mine && !theirs) return ORDER[clamp(ORDER.indexOf(c.difficulty) + (pair ? 1 : 0), 1, pair ? 3 : 2)];   // two roaming people have one bot between them, so it is a good one; and nobody is handed two nightmares of their own
   return c.mode === 'training' ? 'kickabout' : c.difficulty;
 }
 

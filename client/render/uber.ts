@@ -1,7 +1,7 @@
 // One material and one merge tool for every solid thing in a court. Colour, roughness, metalness, glow, texture layer and
 // cloth sway all live in the vertices, so a whole set is a handful of draw calls.
 import * as THREE from 'three';
-import { FOG_GLSL, HIT_GLSL, U, canvas, texOf } from './util.ts';
+import { FOG_GLSL, HIT_GLSL, U, canvas, split, texOf } from './util.ts';
 import { LAYER_M, layerArrays, layerId, type Layer } from './layers.ts';
 import { LAYER_NOMIRROR } from './util.ts';
 
@@ -108,8 +108,10 @@ export class Batch {
       const g = new THREE.BufferGeometry(); SPEC.forEach(([name, s], i) => { if (name !== 'aOut' || shell) g.setAttribute(name, new THREE.BufferAttribute(b.a[i].slice(0, b.n * s), s)); });
       const glow = new Float32Array(b.n * 3); if (lights.length) bake(b.a[0], b.a[1], b.n, lights, glow); g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 3));
       g.setIndex(new THREE.BufferAttribute(b.n > 65535 ? b.idx.slice(0, b.ni) : new Uint16Array(b.idx.subarray(0, b.ni)), 1));
-      const M = new THREE.Mesh(g, shell ? mats.shell : mats.solid); M.receiveShadow = true; M.castShadow = key.endsWith('s'); M.frustumCulled = !shell; if (key[0] === 'd') { M.layers.set(LAYER_NOMIRROR); M.userData.detail = 1; } root.add(M);
-      if (shell && key[0] !== 'd') { const G = new THREE.Mesh(g, mats.ghost); G.renderOrder = 5; G.frustumCulled = false; G.layers.set(LAYER_NOMIRROR); root.add(G); }
+      // Big sets go in zones so what is out of shot costs nothing. Phones also skip shadows from dressing: their shadow map only covers the pitch.
+      const parts = b.ni > (Batch.lean ? 3000 : 45000) ? split(g, shell ? (x, _y, z) => (x < -11 ? 0 : x > 11 ? 1 : z < 0 ? 2 : 3) : (x, _y, z) => (z < -20 ? (x < -15 ? 0 : x > 15 ? 1 : 2) : x < -16 ? 3 : x > 16 ? 4 : z < 0 ? 5 : 6)) : [g];
+      for (const q of parts) { const M = new THREE.Mesh(q, shell ? mats.shell : mats.solid); M.receiveShadow = true; M.castShadow = key.endsWith('s') && (shell || !Batch.lean); if (key[0] === 'd') { M.layers.set(LAYER_NOMIRROR); M.userData.detail = 1; } root.add(M); }
+      if (shell && key[0] !== 'd') { for (const q of parts) { const G = new THREE.Mesh(q, mats.ghost); G.renderOrder = 5; G.layers.set(LAYER_NOMIRROR); root.add(G); } }
     });
     this.bins.clear(); return root;
   }

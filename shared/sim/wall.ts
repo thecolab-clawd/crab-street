@@ -31,13 +31,13 @@ export function wallBody(x: Ctx, i: number): void {
   const wx = tx * k * v + w.x * out, wz = tz * k * v + w.z * out; p.vx += (wx - p.vx) * .24; p.vz += (wz - p.vz) * .24; p.face = turnTo(p.face, p.actA, .3);
 }
 export function wallBall(x: Ctx, i: number): void {
-  const p = x.s.players[i], b = x.s.ball, w = boards(p.x, p.z), t = p.actT / p.actDur, c = cos(p.actA), s = sin(p.actA), away = Math.max(0, w.d - BALL_R), u = t < .3 ? smooth(t / .3) : 1 - smooth((t - .3) / .6), ahead = lerp(.55, 1, u);
+  const p = x.s.players[i], b = x.s.ball, w = boards(p.x, p.z), t = p.actT / p.actDur, c = cos(p.actA), s = sin(p.actA), away = clamp(w.d - BALL_R, 0, WALL.near), u = t < .3 ? smooth(t / .3) : 1 - smooth((t - .3) / .6), ahead = lerp(.55, 1, u);
   const nx = p.x + p.vx * DT + c * ahead + w.x * away * u, nz = p.z + p.vz * DT + s * ahead + w.z * away * u, ny = BALL_R + .55 * u, g = clamp(p.actT / 5, .3, 1), ox = b.x, oy = b.y, oz = b.z;
   b.x += (nx - b.x) * g; b.y += (ny - b.y) * g; b.z += (nz - b.z) * g; collide(b); b.vx = (b.x - ox) / DT; b.vy = (b.y - oy) / DT; b.vz = (b.z - oz) / DT; b.sz = -b.vx / BALL_R; b.sx = b.vz / BALL_R; b.sy = 0;
   if (!p.hit && t >= .3) { p.hit = 1; emit(x, 'wall', i, -1, .35); }
 }
 export function wallTick(x: Ctx, i: number): void {
-  const p = x.s.players[i], own = x.s.ball.owner === i; if (own && p.actT < p.actDur) return;
+  const p = x.s.players[i], own = x.s.ball.owner === i; if (own && p.actT < p.actDur && boards(p.x, p.z).d < WALL.near + .5) return;   // over, or out of wall: the goal mouth has none
   p.act = Act.Run; p.actT = p.actDur = 0; p.hit = 0; p.cool = 8; p.touch = 4; if (!own) return;
   p.combo = p.comboT > 0 ? Math.min(p.combo + 1, 20) : 1; p.comboT = HEAT.comboTicks; p.burst = Math.max(p.burst, WALL.burst); x.s.stats[i].tricks++; reward(x, i, HEAT.wallrun / p.combo); emit(x, 'wallpass', i, i, .6);
 }

@@ -9,6 +9,7 @@ import { Shell, type Screen } from './shell.ts';
 import { MatchHud } from './hud.ts';
 import { Lessons } from './lessons.ts';
 import { buildMatch, rosterFighter } from './match.ts';
+import { warmHeads } from './heads.ts';
 import { crewById, crewInfo } from './content/teams.ts';
 import { credits, main, title } from './screens/home.ts';
 import { loading, options, pick, sides } from './screens/play.ts';
@@ -28,7 +29,7 @@ export function createUI(app: AppApi): UiHandle {
   const c: Ctx = {
     app, shell, meta: null, devices: [],
     start(plan, meta) {
-      const { config, devices } = buildMatch(plan); c.meta = meta; const mine = ++turn; loader = loading(c, plan, plan.court); shell.push(loader);
+      const { config, devices } = buildMatch(plan); c.meta = meta; const mine = ++turn; warmHeads(config.controllers.flatMap(k => (k.scope === 'team' ? [0, 1, 2].map(i => k.team * 3 + i) : [k.body]).map(i => ({ look: config.lineup[i].look, kit: config.teams[k.team].kit })))); loader = loading(c, plan, plan.court); shell.push(loader);
       app.startMatch(config, devices).then(() => { if (mine === turn) handle.matchStarted(config, devices, false); }, () => { if (mine === turn && shell.top?.id === 'loading') shell.pop(); });
     },
     again(cfg) {
@@ -91,6 +92,8 @@ export function createUI(app: AppApi): UiHandle {
     toast: (m, col) => shell.toast(m, col),
   };
   if (DEBUG || new URLSearchParams(location.search).has('dev')) (window as any).__ui = { shell, c, hud, handle, fighters: rosterFighter, crew: (id: string) => crewInfo(crewById(id)) }; // for tools and tests
+  // Name tags used to default to the whole team. Old saves hold that default as if it had been chosen, so move them over once.
+  if (!profile.seen('tags')) { if (profile.settings.playerMarkers === 'team') profile.settings.playerMarkers = 'mine'; profile.see('tags'); }
   access(); app.audio.menuMusic(); void sheet;
   const code = /^[A-Z]{4}$/.exec((new URLSearchParams(location.search).get('room') ?? '').toUpperCase())?.[0];
   const begin = () => { booted = true; if (code) { history.replaceState(null, '', location.pathname); shell.reset(main(c), online(c, code)); } else shell.replace(main(c)); };

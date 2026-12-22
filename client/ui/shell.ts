@@ -69,7 +69,7 @@ export class Shell {
     const b = s.back?.() ?? null, old = this.backEl.firstElementChild; if (!b) this.backEl.replaceChildren(); else if (old && !anim) morph(old, b); else this.backEl.replaceChildren(b); if (anim) { this.backEl.classList.remove('enter'); void this.backEl.offsetWidth; this.backEl.classList.add('enter'); }
     const v = s.view(); v.classList.add('screen'); v.dataset.screen = s.id; if (anim) v.classList.add('enter', ...(backwards ? ['rev'] : []));
     const p = s.prompts?.() ?? [['ok', 'Choose'], ...(this.stack.length > 1 ? [['back', 'Back', () => this.goBack()] as Prompt] : [])] as Prompt[];
-    if (p.length) v.append(h('div.foot', null, p.map(([gl, t, f]) => h('div.pr' + (f ? '.tap' : ''), { onclick: f ? (e: Event) => { e.stopPropagation(); this.sfx('select'); f(); } : null }, g(gl), h('span', null, t)))));
+    if (p.length) v.append(h('div.foot', null, p.map(([gl, t, f]) => h('div.pr' + (f ? '.tap' : '') + (gl === 'start' && v.querySelector('[data-k=go],[data-k=save]') ? '.twin' : ''), { onclick: f ? (e: Event) => { e.stopPropagation(); this.sfx('select'); f(); } : null }, g(gl), h('span', null, t)))));
     this.cur?.remove(); this.cur = v; this.root.append(v); this.glyphs(v);
     if (anim) { let i = 0; v.querySelectorAll<HTMLElement>('.f,.pop').forEach(e => { if (i < 14) e.style.setProperty('--i', String(i++)); else e.style.setProperty('--i', '14'); }); }
     v.querySelectorAll<HTMLElement>('[data-scroll]').forEach(e => { e.scrollTop = scroll.get(e.dataset.scroll!) ?? 0; });

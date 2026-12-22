@@ -5,12 +5,14 @@ import { angDiff, atan2, hyp } from './math.ts';
 import { canPlay } from './contest.ts';
 import { foresee } from './flight.ts';
 import type { Ctx } from './state.ts';
+import { keeperPlan } from './keeper.ts';
 import { committed, due } from './strike.ts';
 import { CONTACT, TOUCH } from './tune.ts';
 
 const AHEAD = 26, KICKS = BTN.PASS | BTN.LOB | BTN.SHOOT;
 export function plan(x: Ctx): void {
-  const { s } = x, b = s.ball; if (s.phase !== Phase.Play) { for (let i = 0; i < OUTFIELD; i++) s.players[i].meetT = 0; return; }
+  const { s } = x, b = s.ball; if (s.phase !== Phase.Play) { for (const p of s.players) p.meetT = 0; return; }
+  for (let i = OUTFIELD; i < s.players.length; i++) keeperPlan(x, i);
   for (let i = 0; i < OUTFIELD; i++) {
     const p = s.players[i]; p.meetT = 0;
     if (committed(p)) { if (b.owner >= 0) continue; p.meetT = Math.max(1, due(p)); p.meetFoot = p.act === Act.Header ? 2 : p.foot; p.meetY = foresee(b, p.meetT - 1).y; continue; }

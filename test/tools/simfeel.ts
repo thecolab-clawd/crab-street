@@ -68,7 +68,7 @@ export function matches(n: number, levels: [Difficulty, Difficulty]) {
 
 /* ------------------------------------------------ scripted people: who wins, and how often control is taken from them */
 const SETS: [string, HumanOpts[], number, Difficulty][] = [];
-for (const d of LV) for (const k of [.1, .5, .95]) SETS.push(['solo', [{}], k, d]); for (const d of LV) SETS.push(['co-op', [{}, {}], .6, d]); for (const d of LV) SETS.push(['locked', [{ scope: 'player' }], .6, d]); SETS.push(['1v1', [{ team: 0 }, { team: 1 }], .6, 'street']);
+for (const d of LV) for (const k of [.1, .5, .95]) SETS.push(['solo', [{}], k, d]); for (const d of LV) for (const k of [.6, .9]) SETS.push(['co-op', [{}, {}], k, d]); for (const d of LV) SETS.push(['locked', [{ scope: 'player' }], .6, d]); SETS.push(['1v1', [{ team: 0 }, { team: 1 }], .6, 'street']);
 export function people(n: number, only = '') {
   for (const [name, humans, skill, difficulty] of SETS) if (!only || only === name) {
     let w = 0, gf = 0, ga = 0, mins = 0, auto = 0, atk = 0, man = 0, yank = 0, close = 0; for (let m = 0; m < n; m++) {
@@ -86,8 +86,9 @@ export function people(n: number, only = '') {
 }
 
 /* ------------------------------------------------ is each pickup worth it? One team only may collect, and always the same kind */
-export function powers(n: number) {
+export function powers(n: number, only = '') {
   for (let kind = -1; kind < POWERUPS.length; kind++) {
+    if (only && only !== (POWERUPS[kind]?.id ?? 'nothing')) continue;
     let gf = 0, ga = 0, w = 0, used = 0, mins = 0; for (let m = 0; m < n; m++) {
       const c = makeConfig({ seed: 9000 + m * 7, levels: ['street', 'street'], introTicks: 0, goalTicks: 30, powerups: false }), s = createMatch(c), br = s.players.map((_, i) => createBrain(c, i)); let t = 0;
       while (s.phase !== Phase.Over && t++ < 72000) { if (kind >= 0 && s.phase === Phase.Play && s.clock % 900 === 300) s.players[(s.clock / 900 | 0) % 3].held = kind; for (const e of step(s, c, [], s.players.map((_, i) => think(s, c, i, br[i])))) if (e.k === 'power' && e.p < 3 && e.id === kind) used++; }
@@ -97,4 +98,4 @@ export function powers(n: number) {
   }
 }
 void PITCH; void attackDir;
-if (process.argv[1]?.includes('feel')) { const [, , what = 'body', a, b, d] = process.argv; if (what === 'body') body(); if (what === 'match') for (const l of LV) if (!b || b === 'all' || b === l) matches(+(a ?? 20), [l, (d ?? l) as Difficulty]); if (what === 'people') people(+(a ?? 20), b); if (what === 'powers') powers(+(a ?? 60)); }
+if (process.argv[1]?.includes('feel')) { const [, , what = 'body', a, b, d] = process.argv; if (what === 'body') body(); if (what === 'match') for (const l of LV) if (!b || b === 'all' || b === l) matches(+(a ?? 20), [l, (d ?? l) as Difficulty]); if (what === 'people') people(+(a ?? 20), b); if (what === 'powers') powers(+(a ?? 60), b); }

@@ -38,7 +38,7 @@ export function createSea(sky: Sky, o: SeaOpts): Sea {
     vertexShader: `uniform float uTime,uSwell; varying vec3 w; varying vec2 sw; varying float hg; ${FAR_GLSL}
 void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; vec2 q=p.xz; float far=exp(-length(q)*.006),h=0.; vec2 s=vec2(0.); vec3 D[3]; D[0]=vec3(.92,.39,.23); D[1]=vec3(.55,.83,.37); D[2]=vec3(-.2,.98,.61);
  for(int i=0;i<3;i++){ float k=D[i].z,A=uSwell*(.6/float(i+1)),ph=dot(D[i].xy,q)*k-uTime*sqrt(9.8*k)*.8+float(i)*2.1; h+=A*sin(ph); s+=D[i].xy*A*k*cos(ph); } p.y+=h*far; sw=s*far; hg=h*far; w=p; gl_Position=farClip(p); }`,
-    fragmentShader: `varying vec3 w; varying vec2 sw; varying float hg; uniform sampler2D uW,uNoise,uFoam,uRefl; uniform mat4 uReflM; uniform float uTime,uWind,uHaze; uniform vec3 uDeep,uShal; ${n ? `uniform vec3 uLP[${n}],uLC[${n}];` : ''} ${SKY_GLSL}
+    fragmentShader: `varying vec3 w; varying vec2 sw; varying float hg; uniform sampler2D uW,uNoise,uFoam,uRefl; uniform mat4 uReflM; uniform float uTime,uWind,uHaze,uSwell; uniform vec3 uDeep,uShal; ${n ? `uniform vec3 uLP[${n}],uLC[${n}];` : ''} ${SKY_GLSL}
 /** One octave of sea: two copies crossing, so the pattern boils rather than slides. */
 void oct(vec2 p,float L,float an,float v,float a,inout vec2 s,inout float var,inout float h){ for(int i=0;i<2;i++){ float t=an+(i==0?.38:-.44),c=cos(t),n=sin(t); mat2 R=mat2(c,-n,n,c); vec2 q=R*p; q.x-=uTime*v*(i==0?1.:.83); vec4 T=texture2D(uW,q/(i==0?L:L*1.37)+float(i)*.31); vec2 g=(T.xy-.50196)*8.; s+=(g*R)*a*.7071; var+=max(0.,T.z*16.-dot(g,g))*a*a*.25; h+=(T.w-.5)*a*L; } }
 /** Chance that a facet leans just enough to throw a light at the eye. Slope space, so paths stretch by themselves. */
@@ -47,13 +47,15 @@ void main(){ vec3 v=cameraPosition-w; float D=length(v); v/=D; vec2 p=w.xz,s=sw;
  // gusts: ruffled lanes and slicks a few boat-lengths wide are what give open water its size
  float gu=texture2D(uNoise,p*vec2(.0041,.0083)+uTime*vec2(.0011,.0004)).r*.65+texture2D(uNoise,p*vec2(.017,.031)-uTime*.002).r*.35; float g=mix(.42,1.45,smoothstep(.22,.72,gu))*uWind;
  oct(p,37.,.35,2.3,.42*uWind,s,var,h); oct(p,9.3,.1,1.5,.62*g,s,var,h); oct(p,2.35,.6,.75,.66*g,s,var,h);
+ // two long swells from different weather, too long for the tile: they are what lifts and drops the whole harbour
+ float a1=dot(p,vec2(.17,.985))*.21-uTime*1.15+texture2D(uNoise,p*.003).r*5.,a2=dot(p,vec2(-.78,.63))*.37-uTime*1.5+texture2D(uNoise,p*.005+.4).r*4.,fd=exp(-D*.0035)*uSwell*2.6; s+=(vec2(.17,.985)*cos(a1)*.24+vec2(-.78,.63)*cos(a2)*.17)*fd; h+=(sin(a1)*1.1+sin(a2)*.6)*fd;
  vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv=max(dot(N,v),.0),sg=sqrt(var); float F=.02+.98*pow(1.-max(nv,sg*.55),5.)/(1.+4.*sg);
  vec3 R=reflect(-v,N); R.y=abs(R.y)+sg*.75*(1.-nv); R=normalize(R); vec3 sky=skyAt(R,clamp(log2(1.+sg*170.),0.,7.));
  ${rt ? `{ vec4 q=uReflM*vec4(w.x,w.y-hg,w.z,1.); vec2 u=q.xy/q.w,j=vec2(-s.x*.055,-s.y*.16-abs(s.y)*.02); vec4 r=vec4(0.); float sm=sg*.11+.002; for(int i=0;i<4;i++){ float k=float(i)/3.; r+=textureLod(uRefl,u+j*(1.+.25*k)+vec2(0.,-sm*k*1.6),min(5.,sg*26.)*k); } r*=.25; sky=mix(sky,r.rgb/max(r.a,.02),clamp(r.a,0.,1.)); }` : ''}
  float lift=clamp(h*.5+hg*1.1,-.4,.6); vec3 body=mix(uDeep,uShal,clamp(.32+lift+dot(s,normalize(kSd.xz))*-1.2,0.,1.)); vec3 c=mix(body*(.35+.65*skyBase(vec3(0.,1.,0.)).b*2.),sky,F);
  if(kSd.y>0.){ float cl=1.-skyCloud(kSd,3.).a*.75; float gs=glint(normalize(kSd),v,s,var+.0016)*.036/max(nv,.09); c+=kS*cl*gs/(1.+gs*.95); }
  ${n ? `for(int i=0;i<${n};i++){ vec3 L=uLP[i]-w; float d=length(L); c+=uLC[i]*min(glint(L/d,v,s,var+.002)*.02/max(nv,.1),5.)/(1.+d*d*.0016); }` : ''}
- ${foam ? `{ vec2 u=(p-vec2(${FM[0]}.,${FM[1]}.))/vec2(${FM[2]}.,${FM[3]}.); float m=all(lessThan(abs(u-.5),vec2(.5)))?texture2D(uFoam,vec2(u.x,1.-u.y)).r:0.; if(m>.01){ float a=texture2D(uNoise,p*.23+s*.12+uTime*.006).b,b=texture2D(uNoise,p*.61-s*.1-uTime*.009).b,z=texture2D(uNoise,p*1.9).g; float lace=1.-smoothstep(.0,.42,min(a,b*1.15)); float k=smoothstep(1.,1.35,m*1.05+lace*.55+z*.25+lift*.5+.12*sin(uTime*.9+p.x*.6)); c=mix(c,(sky*.45+skyBase(vec3(0.,1.,0.))*.5+.05),k*.62); } }` : ''}
+ ${foam ? `{ vec2 u=(p-vec2(${FM[0]}.,${FM[1]}.))/vec2(${FM[2]}.,${FM[3]}.); float m=all(lessThan(abs(u-.5),vec2(.5)))?texture2D(uFoam,vec2(u.x,1.-u.y)).r:0.; if(m>.01){ float a=texture2D(uNoise,p*.23+s*.12+uTime*.006).b,b=texture2D(uNoise,p*.61-s*.1-uTime*.009).b,z=texture2D(uNoise,p*1.9).g; float lace=1.-smoothstep(.0,.42,min(a,b*1.15)); float k=smoothstep(.86,1.16,m*1.05+lace*.55+z*.25+lift*.5+.12*sin(uTime*.9+p.x*.6)); k=max(k,smoothstep(.6,.85,m+z*.35-lace*.12+lift*.2)*.9); float day=clamp(skyBase(vec3(0.,1.,0.)).b*3.,.12,1.); c=mix(c,sky*.3+vec3(.62,.66,.66)*day,k*.72); } }` : ''}
  float air=1.-exp(-D*uHaze); vec3 hz=skyBase(normalize(vec3(-v.x,.006,-v.z))); c=mix(c,hz,air); gl_FragColor=vec4(c,1.); ${OUT_GLSL} }`,
   });
   const mesh = new THREE.Mesh(g, m); mesh.position.y = o.y; mesh.frustumCulled = false; mesh.renderOrder = -5;

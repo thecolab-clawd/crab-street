@@ -17,7 +17,7 @@ export const street = (x: number, z: number) => { const d = Math.max(0, -z - 32)
 export const lane = (z: number) => 9 + (-z - 27) * .19;
 
 export function skyline(rain: boolean, stage: Stage, halos: Halo[]) {
-  const p = stage.preset, low = p.detail === 0, root = new THREE.Group(), R = rng(88), C = new City();
+  const p = stage.preset, low = p.detail === 0, root = new THREE.Group(), R = rng(88), C = new City(low);
   const sun = new THREE.Vector3(-.62, .012, -.78), o: SkyOpts = rain
     ? { zenith: '#0b121d', mid: '#1a2636', horizon: '#4a4650', away: '#232c3a', ground: '#0a0e15', sun, sunColor: '#ff9a70', sunI: 0, glow: '#c0604a', glowI: .1, stars: 0, aurora: 0, cloud: { cover: .86, cirrus: 0, lit: '#5a4c50', dark: '#141c28', base: 1, seed: 5.2 } }
     : { zenith: '#0a1c42', mid: '#3f638c', horizon: '#ffb060', away: '#5d6a88', ground: '#0a1020', sun, sunColor: '#ffb080', sunI: 0, glow: '#ff8a3c', glowI: .42, stars: 0, aurora: 0, cloud: { cover: .5, cirrus: .32, lit: '#f59a6a', dark: '#35425e', base: 2.2, seed: 2.2 } };
