@@ -48,7 +48,7 @@ export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: 
       const p = s.players[who] ?? s.players[0], k = smoother(t / d), a = aim + side * lerp(1.15, .5, k), r = lerp(3.2, 3.9, k), fx = lerp(p.x, s.ball.x, .35 + .25 * k), fz = lerp(p.z, s.ball.z, .35 + .25 * k);
       V(o.p, lerp(bx, p.x, .5) + Math.cos(a) * r, lerp(.75, 1.25, k), lerp(bz, p.z, .5) + Math.sin(a) * r); inside(o); V(o.t, fx, lerp(.85, .95, k), fz); o.fov = lerp(44, 50, k); o.roll = side * .04; } },
     { name: 'goal', shot: (t, d, s, o) => { // from behind the net, everything coming at you
-      const k = smooth(t / d); V(o.p, dir * (PITCH.halfL + PITCH.goalD + lerp(2.1, 1.5, k)), lerp(2.9, 2.5, k), gz * .35 - side * lerp(1.5, 1, k)); V(o.t, lerp(dir * 9, s.ball.x, .55), .8 + s.ball.y * .3, s.ball.z * .7); o.fov = 48; o.roll = 0; } },
+      const k = smooth(t / d); V(o.p, dir * (PITCH.halfL + PITCH.goalD + lerp(2.1, 1.5, k)), lerp(2.9, 2.5, k), gz * .35 - side * lerp(1.5, 1, k)); V(o.t, lerp(dir * 9, s.ball.x, .8), .55 + s.ball.y * .45, s.ball.z * .85); o.fov = 52; o.roll = 0; } },
     { name: 'rail', shot: (t, d, s, o) => { // riding a rail beside the ball
       const lag = 2.2; V(o.p, s.ball.x - dir * lag, .62 + s.ball.y * .35, s.ball.z + raw * 2.7); inside(o); V(o.t, s.ball.x + dir * 1.8, .55 + s.ball.y * .5, s.ball.z * .9); o.fov = lerp(56, 50, t / d); o.roll = -raw * .05; } },
     { name: 'high', shot: (t, d, s, o) => { const k = t / d; V(o.p, dir * lerp(4, 6, k), 7.8, -side * 5.5); V(o.t, lerp(dir * 10, s.ball.x, .6), .5, s.ball.z * .8); o.fov = 42; o.roll = 0; } },

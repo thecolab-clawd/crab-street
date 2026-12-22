@@ -66,7 +66,7 @@ export class Runner {
     if (this.freeCam) { this.freeCam(cam, s); cam.updateMatrixWorld(); } else this.cams.apply(cam, film.pose ?? game, dt, set);
     // 3. Draw state into every view.
     const far = cam.position; for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 ? 0 : m < 26 ? 1 : 2); v.update(p, s.ball, vdt, this.time);
-      v.root.visible = !(film.pose && Math.hypot(far.x - p.x, far.z - p.z) < 1.25 && far.y < 2.6); } // nobody walks through the lens on film
+      v.root.visible = Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; } // nobody walks through the lens on film
     this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic }); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
     this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? cam.position.distanceTo(film.pose.t) : 0);

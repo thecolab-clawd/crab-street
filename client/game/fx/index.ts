@@ -74,7 +74,7 @@ export class Fx {
     const team = (e.id === 1 ? 1 : 0), kit = this.kits[team], gx = attackDir(team) * PITCH.halfL, y = Math.max(.4, s.ball.y), z = clamp(s.ball.z, -PITCH.goalHalfW, PITCH.goalHalfW), dir = -attackDir(team);
     if (this.sup.active) this.sup.impact(gx, y, z);
     this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .08 : .22); this.cele = 3.2; this.celeTeam = team;
-    this.e({ n: 1, x: gx, y, z, life: .4, size: 1, size2: 7, color: kit[0], gain: 1.4, add: .85, spr: Spr.Dots }); this.shock(gx, z, 6, .8, kit[0]); this.shock(gx, z, 3.5, .5, W);
+    this.e({ n: 1, x: gx, y, z, life: .4, size: 1, size2: 7, color: kit[0], gain: 1.4, add: .85, spr: Spr.Dots }); this.shock(gx, z, 6, .8, kit[0]); this.shock(gx, z, 2.2, .4, W);
     for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 20 + 26 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
     this.e({ n: 30, x: gx, y, z, vx: dir * 3, spread: 6, up: 3, life: .7, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
   }
@@ -94,6 +94,7 @@ export class Fx {
   private balls(b: BallState, dt: number, f: FxFrame, s: MatchState) {
     const d = this.dec, sp = Math.hypot(b.vx, b.vy, b.vz), curl = clamp(Math.abs(b.sy) / 14), up = Math.max(0, b.y - BALL_R); this.peel.position.set(b.x, b.y, b.z); this.peel.visible = !f.cinematic;
     d.add(Dec.Shade, b.x, b.z, .24 + up * .07, 0, DARK, .75 / (1 + up * .35), 0, .013);
+    if (!f.cinematic) d.add(Dec.BallRing, b.x, b.z, .27, 0, W, .5 * (1 - clamp(up * 2))); // a pale hoop on the deck: the eye finds a circle faster than a small ball
     if (up > .55) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
     const live = this.sup.update(dt, b, b.superT > 0 && s.phase !== Phase.Kickoff);
     if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); const want = live ? 46 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }

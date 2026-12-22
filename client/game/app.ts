@@ -6,12 +6,13 @@ import type { InputManager } from '../input/types.ts';
 import { audio } from '../audio/index.ts';
 import type { OnlineClient } from '../net/index.ts';
 import type { Engine } from './engine.ts';
+import { wireFacecam, type FacecamGlue } from '../rtc/glue.ts';
 
 export class App implements AppApi {
   ui: UiHandle | null = null; engine: Engine | null = null; manual = false; readonly script = new Map<number, (s: MatchState, tick: number) => PlayerInput | null>();
   private boot: Promise<Engine> | null = null; private shot: StageShot | null = null; private wantCourt: [Parameters<AppApi['showCourt']>[0], MatchConfig['time']] = [null, 'default']; private token = 0; private last: { config: MatchConfig; devices: SlotDevice[] } | null = null; private lastT = 0; private bg = 0; private onlineFor: MatchSession | null = null; private dead = false; private over: MatchState | null = null;
-  readonly audio = audio;
-  constructor(readonly input: InputManager, private getSettings: () => Settings, readonly online: OnlineClient) {}
+  readonly audio = audio; readonly cam: FacecamGlue; readonly facecam: AppApi['facecam'];
+  constructor(readonly input: InputManager, private getSettings: () => Settings, readonly online: OnlineClient) { this.cam = wireFacecam(online, { toast: (m, c) => this.ui?.toast(m, c), targetFps: () => this.getSettings().fpsCap || 60 }); this.facecam = this.cam.api; }
   /** Fetch and start the 3D. Menus work without it, so nobody waits for this unless they press Play very quickly. */
   load(): Promise<Engine> {
     return (this.boot ??= (async () => {
@@ -35,7 +36,7 @@ export class App implements AppApi {
     try { await this.begin(() => s, dev); if (this.onlineFor === s) this.ui?.matchStarted(s.config, dev, true); } catch { /* already shown */ }
   }
   /** Outside the frame, because the interface may tear the match down from in here. */
-  private finish() { const s = this.over, c = this.engine?.runner.session?.config; this.over = null; if (s && c) this.ui?.matchOver(s, c); }
+  private finish() { const s = this.over, c = this.engine?.runner.session?.config; const net = !!this.engine?.runner.session?.online; this.over = null; if (s && c) { this.ui?.matchOver(s, c); if (net) this.cam.results(s, c); } }
   pause() { this.engine?.runner.setPaused(true); }
   resume() { this.input.flush(); this.engine?.runner.setPaused(false); }
   restart() { const l = this.last; if (l) void this.startMatch({ ...l.config, seed: (l.config.seed * 48271 + 11) >>> 1 }, this.devicesNow(l.devices)).catch(() => {}); }
@@ -63,7 +64,7 @@ export class App implements AppApi {
   tick(dt: number, now: number) {
     try {
       this.input.update(now); const r = this.engine?.runner, filming = this.engine?.playing && r?.show && r.show.mode !== 'play' && !(this.ui?.blocking); if (filming && this.input.menuEvents().some(e => e.k === 'ok' && !e.repeat)) r!.skip();
-      this.ui?.update(dt); void this.watchOnline(); this.engine?.frame(dt); this.finish(); if (!this.engine?.playing) audio.update(dt, null, .1);
-    } catch (e) { this.dead = !this.manual; console.error(e); if (this.manual) throw e; this.ui?.fatal('Something broke mid-match. The score did not count, luckily for someone.'); this.quit(); setTimeout(() => { this.dead = false; }, 100); }
+      this.ui?.update(dt); void this.watchOnline(); this.engine?.frame(dt); this.cam.frame(dt, !!r?.show?.replaying && !this.ui?.blocking); this.finish(); if (!this.engine?.playing) audio.update(dt, null, .1);
+    } catch (e) { this.dead = !this.manual; console.error(e); if (this.manual) throw e; this.ui?.fatal('Something broke mid-match. The score did not count, luckily for someone.'); this.online.leave(); this.quit(); setTimeout(() => { this.dead = false; }, 100); }
   }
 }

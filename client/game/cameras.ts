@@ -42,7 +42,7 @@ export class Cameras {
     // A FULL SEND in the air is the only thing worth looking at: chase it to the goal line, harder than anything else may move this camera.
     const fly = b.superT > 0 && c.push > 0 ? 1 : 0, pull = fly ? .85 : this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x + fly * Math.sign(b.vx) * 2, pull) + lx, -11.5, 11.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
     const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, fly ? .34 : street ? .5 : .6, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
-    const pitch = street ? .27 : .44, fov = street ? 47 : 37, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
+    const pitch = street ? .28 : .5, fov = street ? 47 : 37, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
     const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * .8, mv = tv * .76; let need = 0;
     const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
     see(b.x, Math.min(b.y, 4), b.z); // and where a struck ball will be by the time the lens has moved
