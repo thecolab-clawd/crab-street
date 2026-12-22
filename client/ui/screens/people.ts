@@ -53,7 +53,7 @@ const GROUPS: { id: string; name: string; f: Field[] }[] = [
   { id: 'moves', name: 'Moves', f: [] },
 ];
 /** What each tab is about: metres of body to fit in the frame, and the height the frame centres on. */
-const ZOOM: Record<string, [number, number]> = { body: [2.12, .98], face: [.58, 1.6], hair: [.66, 1.64], clothes: [1.24, 1.12], extras: [1.02, .42], moves: [2.12, .98] };
+const ZOOM: Record<string, [number, number]> = { body: [2.12, .98], face: [.58, 1.6], hair: [.66, 1.64], clothes: [1.56, 1.13], extras: [1.02, .42], moves: [2.12, .98] };
 const framed = (tab: string, tall: number) => { const [see, mid] = ZOOM[tab] ?? ZOOM.body, H = 62 / see * 1.98; return `position:absolute;right:4rem;width:44rem;height:${H.toFixed(1)}rem;bottom:calc(50vh - ${(mid * tall / 1.98 * H).toFixed(1)}rem)`; };
 export function creator(c: Ctx, slot: 0 | 1 | 2): Screen {
   const old = profile.data.looks[slot]; const s: SavedLook = old ? structuredClone(old) : { name: makeName((Math.random() * 99) | 0, (Math.random() * 99) | 0), look: defaultLook(), superId: 'comet', celebration: 'fistpump' };
@@ -122,7 +122,7 @@ export function locker(c: Ctx, tab0 = 'ball'): Screen {
   const inUse = (i: CosmeticItem) => (i.slot === 'ball' ? profile.data.ball === i.id : i.slot === 'super' ? slotOf()?.superId === i.id : i.slot === 'celebration' ? slotOf()?.celebration === i.id : !!slotOf() && (slotOf()!.look as any)[i.slot] === i.id);
   const act = (i: CosmeticItem) => {
     if (!profile.owns(i.slot, i.id)) { if (profile.data.cred < i.price) { c.shell.sfx('error'); return c.shell.toast(`${i.price - profile.data.cred} Cred short. Go and play.`); } if (sure !== key(i)) { sure = key(i); return c.shell.refresh(); } profile.buy(i.slot, i.id); c.shell.sfx('unlock'); sure = ''; c.shell.toast(`${i.name}. Yours.`, '#15a89f'); }
-    const l = slotOf(); if (i.slot === 'ball') profile.data.ball = i.id; else if (!l) c.shell.toast('Goes on characters you made. Pick or make one first.'); else if (i.slot === 'super') l.superId = i.id; else if (i.slot === 'celebration') l.celebration = i.id; else (l.look as any)[i.slot] = i.id; profile.save(); c.shell.refresh();
+    const l = slotOf(); if (i.slot === 'ball') profile.data.ball = i.id; else if (!l) c.shell.toast('Only players you made can wear that. Pick or make one first.'); else if (i.slot === 'super') l.superId = i.id; else if (i.slot === 'celebration') l.celebration = i.id; else (l.look as any)[i.slot] = i.id; profile.save(); c.shell.refresh();
   };
   const t = () => tabs(c.shell, LT, tab, id => { tab = id; cur = null; sure = ''; c.shell.refresh(c.shell.focusKey.startsWith('tab-') ? 'tab-' + id : key(items()[0])); });
   return {

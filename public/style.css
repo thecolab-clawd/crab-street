@@ -297,3 +297,8 @@ b{font-weight:700}
 @media(min-height:481px){.banner{bottom:21%}}
 [data-screen=pick] .foot{width:max-content;margin:0 auto;background:var(--fib);padding:.5rem 1.400rem}
 @media(max-height:480px){.vs u{bottom:-2.700rem}}
+
+/* a thumb already has the big button for this one */
+[data-last=touch] .pr.twin{display:none}
+/* touch keeps the panel at the top, where the lesson card would cover the trick call-out: put it beside the card instead */
+#hud.touch:has(.lesson) .pl0 .call{left:32rem;bottom:auto;top:9.500rem;margin:0}

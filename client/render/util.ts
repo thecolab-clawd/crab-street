@@ -95,3 +95,12 @@ export const FOG_GLSL = /* glsl */`
 uniform vec4 uFog; vec3 csFog(vec3 c, float d){ float f=1.-exp(-uFog.a*uFog.a*d*d); return mix(c,uFog.rgb,f); }`;
 /** ShaderMaterials render straight to screen on low, so they need the same output transform as built-in materials. */
 export const OUT_GLSL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+
+/** One merged geometry as several that share its vertices, so the camera can skip what it is not facing. `zone` sorts triangles by centre. */
+export function split(g: THREE.BufferGeometry, zone: (x: number, y: number, z: number) => number, sphere?: (zone: number) => THREE.Sphere) {
+  const ix = g.index!.array, P = g.attributes.position.array, bins = new Map<number, number[]>();
+  for (let t = 0; t < ix.length; t += 3) { const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, k = zone((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3); let q = bins.get(k); if (!q) bins.set(k, q = []); q.push(ix[t], ix[t + 1], ix[t + 2]); }
+  return [...bins].map(([k, q]) => { const o = new THREE.BufferGeometry(); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setIndex(q); if (sphere) o.boundingSphere = sphere(k); else { const b = new THREE.Box3(), v = new THREE.Vector3(); for (const i of q) b.expandByPoint(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); o.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); o.boundingSphere.radius += .5; } return o; });
+}
+/** Scenery out to the horizon, cut into eight slices of compass. The far plane is much nearer than the hills, so each slice is judged by a stand-in ball inside it. */
+export const wedges = (g: THREE.BufferGeometry) => split(g, (x, _y, z) => Math.floor((Math.atan2(x, -z) / (2 * Math.PI) + 1.0625) * 8) % 8, k => new THREE.Sphere(new THREE.Vector3(Math.sin(k * Math.PI / 4) * 400, 0, -Math.cos(k * Math.PI / 4) * 400), 290));

@@ -17,8 +17,8 @@ export const crewInfo = (c: TeamInfo): TeamInfo => ({ name: c.name, short: c.sho
 
 const lum = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const colorGap = (a: string, b: string) => { const x = lum(a), y = lum(b); return Math.hypot((x[0] - y[0]) * .9, (x[1] - y[1]) * 1.2, (x[2] - y[2]) * .7); };
-/** The change shirt: same crew, colours the other way round. */
-export const awayKit = (k: Kit): Kit => ({ ...k, primary: k.secondary, secondary: k.primary });
+/** The change shirt: colours the other way round, and patterns that look the same reversed (hoops, stripes, checks, halves) go plain with trim. */
+export const awayKit = (k: Kit): Kit => ({ ...k, primary: k.secondary, secondary: k.primary, ...(/hoops|stripes|checks|halves/.test(k.pattern) ? { pattern: 'plain' as const, accent: k.primary } : {}) });
 /** Second team changes shirts when the two would look alike from a camera thirty metres up. */
 export function settleKits(a: TeamInfo, b: TeamInfo): [TeamInfo, TeamInfo] {
   if (colorGap(a.kit.primary, b.kit.primary) > 110) return [a, b];

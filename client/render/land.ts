@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FAR_GLSL } from './far.ts';
 import { SKY_GLSL, type Sky } from './sky.ts';
-import { OUT_GLSL, U, canvas, clamp, lerp, rng, smooth, texOf } from './util.ts';
+import { OUT_GLSL, U, canvas, clamp, lerp, rng, smooth, texOf, wedges } from './util.ts';
 
 const hash = (x: number, y: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export function vnoise(x: number, y: number) { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
@@ -36,7 +36,7 @@ void main(){ vec3 N=normalize(n); vec2 p=w.xz/max(1.,k.y); float a=texture2D(uNo
  vec3 c3=texture2D(uNoise,p*.061+w.y*.043).rgb; float bu=smoothstep(.43,.5,a*.5+b*.3+(c2.g-.5)*.22+(c3.g-.5)*.12+.06+(1.-N.y)*.75+(k.x-.5)*.8-smoothstep(120.,330.,alt/max(1.,k.y*.6))*.35); vec3 al=mix(uGr*mix(.7,1.25,c1.r)*mix(.85,1.1,c2.g),uBu*mix(.35,1.55,c2.g)*mix(.7,1.2,c1.g),bu); al=mix(al,uRo*mix(.7,1.2,c2.g),smoothstep(.72,.64,N.y+(c2.g-.5)*.16)*.8); float px=length(fwidth(p)),near=1.-smoothstep(3.,14.,px); float scr=smoothstep(.56,.63,c3.g*.6+c2.r*.4)*(1.-bu)*near; al=mix(al,uBu*mix(.6,1.3,c3.r),scr*.8); al*=mix(1.,mix(.55,1.35,smoothstep(.3,.7,c3.g)),bu*near); al=mix(al,uRo*.8,smoothstep(3.4,1.6,alt+c2.g*2.)); al*=mix(.35,1.,smoothstep(.4,1.5,alt));
  N=normalize(N+vec3(c2.r-.45,0.,c2.g-.45)*mix(.35,1.5,bu)+vec3(c1.g-.45,0.,c1.r-.45)*mix(.3,.9,bu)); float nl=max(0.,dot(N,normalize(kSd+vec3(0.,.12,0.)))); vec3 v=normalize(cameraPosition-w); float back=pow(max(0.,-dot(v,kSd)),4.)*pow(1.-max(0.,dot(N,v)),2.);
  vec3 c=al*(uSunC*(nl+back*.35)+uAmb*(.55+.45*N.y)); gl_FragColor=vec4(air(c,w),1.); ${OUT_GLSL} }` });
-  const land = new THREE.Mesh(g, m); land.frustumCulled = false; land.renderOrder = -4; root.add(land);
+  for (const q of wedges(g)) { const land = new THREE.Mesh(q, m); land.renderOrder = -4; root.add(land); }
 
   if (o.trees?.length) {
     // Real foliage is a cloud of clumps, each lit from above, so that is how the cards are painted: shade in red, cover in alpha.

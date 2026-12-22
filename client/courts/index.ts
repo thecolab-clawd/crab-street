@@ -3,6 +3,7 @@ import type { CourtId, CourtView } from '../../shared/types.ts';
 import type { Stage } from '../render/stage.ts';
 import { createCrowd } from '../chars/crowd.ts';
 import { Batch } from '../render/uber.ts';
+import { LAYER_NOMIRROR } from '../render/util.ts';
 import { toView } from './common.ts';
 import { krd } from './krd.ts';
 import { bluff } from './bluff.ts';
@@ -24,8 +25,10 @@ export async function createCourt(id: CourtId, time: 'default' | 'alt', stage: S
   const alt = time === 'alt', b = id === 'krd' ? krd(alt, stage) : id === 'bluff' ? bluff(alt, stage) : mill(alt, stage);
   const spots = stage.preset.detail ? b.spots : b.spots.filter((_, i) => i % 3 === 0);
   if (spots.length) {
-    const crowd = createCrowd(spots.map(s => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, seated: s.sit })), { seed: 7, shadows: false, colors: TOPS }), tick = b.tick, kill = b.dispose; crowd.mesh.name = 'crowd'; hush(crowd.mesh, id === 'mill' ? .5 : .6, .75); b.root.add(crowd.mesh);
-    b.tick = (dt, t, ex) => { tick?.(dt, t, ex); crowd.update(dt, t, ex); }; b.dispose = () => { crowd.dispose(); kill(); };
+    // one crowd per end and side, so the stands out of shot cost nothing
+    const stands = [spots.filter(s => s.x < -16.5), spots.filter(s => Math.abs(s.x) <= 16.5), spots.filter(s => s.x > 16.5)].filter(l => l.length), tick = b.tick, kill = b.dispose;
+    const crowds = stands.map((l, i) => { const crowd = createCrowd(l.map(s => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, seated: s.sit })), { seed: 7 + i, shadows: false, colors: TOPS }); crowd.mesh.name = 'crowd'; hush(crowd.mesh, id === 'mill' ? .42 : .6, .75); crowd.mesh.traverse(q => q.layers.set(LAYER_NOMIRROR)); b.root.add(crowd.mesh); return crowd; });
+    b.tick = (dt, t, ex) => { tick?.(dt, t, ex); for (const c of crowds) c.update(dt, t, ex); }; b.dispose = () => { crowds.forEach(c => c.dispose()); kill(); };
   }
   return toView(b, stage);
 }

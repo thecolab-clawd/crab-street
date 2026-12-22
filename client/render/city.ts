@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FAR_GLSL } from './far.ts';
 import { SKY_GLSL, type Sky } from './sky.ts';
-import { FOG_GLSL, OUT_GLSL, U, rng, type Rng } from './util.ts';
+import { FOG_GLSL, OUT_GLSL, U, rng, wedges, type Rng } from './util.ts';
 
 /** glass: curtain wall. office: precast with ribbon glazing. flats: balconies. old: brick and punched sashes. plain: no windows. */
 export type Skin = 'glass' | 'office' | 'flats' | 'old' | 'plain' | 'ground';
@@ -60,7 +60,7 @@ void main(){ vec3 N=normalize(n),r=w-cameraPosition; float D=length(r); r/=D; fl
   if(s==0.){ float mul=slot(u.x,0.,.05,a.x); col=mix(col*.8,pane,gl); col*=1.-.25*mul; } else if(s==2.){ float slab=slot(u.y,0.,.075,a.y),rail=slot(u.y,.075,.36,a.y); col=mix(col,pane*.92,gl); col=mix(col,al*amb*1.25+uStr*.02,slab*.85); col=mix(col,col*.6+skyBase(R)*.05,rail*slot(u.x,.1,.84,a.x)*.6); col*=1.-.35*slot(u.y,.8,1.,a.y); } else { col=mix(col,pane,gl); col*=1.-.3*slot(u.y,b.w,b.w+.05,a.y); }
  }
  float low=exp(-up*.03); float air=1.-exp(-D*uAir*(.75+.6*low)); vec3 hz=skyBase(normalize(vec3(r.x,max(.01,r.y*.5),r.z)))+uStr*.10*low; gl_FragColor=vec4(mix(col+c*q.w,hz,air),1.); ${OUT_GLSL} }` });
-    const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = -4; return M;
+    const root = new THREE.Group(); for (const q of wedges(g)) { const M = new THREE.Mesh(q, m); M.renderOrder = -4; root.add(M); } return root;
   }
 }
 
