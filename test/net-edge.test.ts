@@ -56,6 +56,14 @@ test('abuse: too fast, too big, or silent, and the socket is closed', async () =
     const f = await dial(port) as WebSocket; let found = 0, tries = 0; f.on('message', () => { found++; }); for (; tries < 35; tries++) f.send(JSON.stringify({ t: 'join', v: PROTOCOL, me, code: 'CDFG' })); await wait(300); assert.equal(found, 35); f.terminate();
   } finally { await app.close(); }
 });
+test('ping and pong frames are metered like everything else', async () => {
+  const { app, port } = await serve(); try {
+    const kind = async (name: string, spam: (s: WebSocket) => void) => { const s = await dial(port) as WebSocket, c = closed(s); let n = 0; for (; n < 20_000 && s.readyState === 1; n++) { spam(s); if (n % 200 === 0) await wait(1); } assert.equal(await c, 4003, name); };
+    await kind('pings', s => s.ping()); await kind('full pings', s => s.ping(Buffer.alloc(125))); await kind('pongs', s => s.pong());
+    const s = await dial(port) as WebSocket; let back = 0; s.on('pong', () => { back++; }); for (let i = 0; i < 10; i++) { s.ping('x'); await wait(50); } assert.equal(back, 10, 'a polite one is answered'); assert.equal(s.readyState, 1); s.terminate();
+    const f = await dial(port) as WebSocket, cf = closed(f); (f as any)._socket.write(Buffer.concat([Buffer.from([0x02, 0x80, 0, 0, 0, 0]), ...Array.from({ length: 2000 }, () => Buffer.from([0x00, 0x80, 0, 0, 0, 0]))])); assert.notEqual(await cf, 0, 'a message in endless empty pieces');
+  } finally { await app.close(); }
+});
 test('slow loris: a request that never finishes is cut off, the game carries on', async () => {
   const { app, port } = await serve(); try {
     const t0 = Date.now(), c = net.connect(port, '127.0.0.1', () => c.write('GET / HTTP/1.1\r\nHost: x\r\n')), drip = setInterval(() => c.write('X-a: b\r\n'), 500); c.on('error', () => {}); c.on('data', () => {}); await new Promise<void>(ok => c.on('close', () => ok())); clearInterval(drip); assert.ok(Date.now() - t0 < 25_000, `${Date.now() - t0} ms`);

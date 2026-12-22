@@ -15,13 +15,13 @@ An original game. Not affiliated with, or based on assets from, any other footba
 | **The Tour** | A solo career over three courts with bosses and rewards. |
 | **Training** | Drills, then a free kickabout. |
 
-Online has quick match, plus private rooms by four-letter code or link. The keepers are always the computer.
+Online has quick match, plus private rooms by four-letter code or link. Whoever starts a private room can lock it and remove people. The keepers are always the computer.
 
 Facecam is an optional extra for online rooms: webcam and voice between players, off until you turn it on and each person accepts. It connects players directly, so they can see each other's IP address. Details in [docs/facecam.md](docs/facecam.md).
 
 ## Run it
 
-Needs Node.js 20 or newer.
+Needs Node.js 20.11 or newer.
 
 ```sh
 npm ci
@@ -47,7 +47,7 @@ There are no keys, accounts or databases. To let other people in, put it behind 
 | Skill moves | Flick right stick | Flick right stick | O + direction |
 | Step-over | R3 | R3 | V |
 | Emotes | D-pad | D-pad | 1 to 4 |
-| Pause | Menu | Options | Esc |
+| Pause | Menu | Options | Esc (Backspace on the second layout) |
 
 Everything can be rebound. A second keyboard layout uses the arrows and the right-hand keys. Phones get a touch layout in landscape.
 
@@ -69,14 +69,16 @@ Start a shot and press pass for a fake.
 - `client/render`, `client/courts`, `client/chars`, `client/audio`, `client/ui`, `client/game`: three.js renderer, courts, characters, synthesised sound, menus, and the runtime that ties them together.
 - `tools/bake`: sculpts the characters from distance fields into `public/chars/pack.bin`. `node tools/bake.mjs` rebuilds it.
 
-[DESIGN.md](DESIGN.md) has the design and the module contracts.
+[DESIGN.md](DESIGN.md) has the design, the architecture and the module map.
 
 ```sh
 npm run typecheck
 npm test
 ```
 
-The browser tools need Chrome or Chromium; set `CHROME` to its path if it is not found.
+The browser tools need Chrome or Chromium; set `CHROME` to its path if it is not found. `node tools/flow.mjs` plays the game from the menus and checks what happens: `solo`, `keyboard`, `duel` and more.
+
+`node tools/clip.mjs` films a clip. It also needs ffmpeg, which is not installed with the rest because of its size: use your own (on the path, or in `FFMPEG`), or run `npm install --no-save ffmpeg-static`.
 
 ## Licence
 

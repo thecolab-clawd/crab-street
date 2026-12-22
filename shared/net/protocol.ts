@@ -5,7 +5,7 @@ import { Reader, Writer } from './bytes.ts';
 import { decodeEvents, decodeState, encodeEvents, encodeState, type Flat } from './snapshot.ts';
 import type { SimEvent } from '../types.ts';
 
-export const PROTOCOL = 2;             // bump on any wire change, including the order of append-only content tables
+export const PROTOCOL = 3;             // bump on any wire change, including the order of append-only content tables
 /** What a seat means. 'crew': six people, one locked body each. 'duel': two people, a whole team each with switching. */
 export type Format = 'crew' | 'duel';
 export interface FormatDef { seats: number; scope: ControllerDef['scope']; body(seat: number): number; team(seat: number): Team; }
@@ -22,7 +22,7 @@ export const REJOIN_MS = 75_000;       // a dropped player's seat is held this l
 export const INPUT_MAX = 32;           // most inputs one packet may carry
 
 /** Close codes the client acts on. */
-export const CLOSE = { VERSION: 4000, REPLACED: 4001, IDLE: 4002, ABUSE: 4003, FULL: 4004 } as const;
+export const CLOSE = { VERSION: 4000, REPLACED: 4001, IDLE: 4002, ABUSE: 4003, FULL: 4004, KICKED: 4005 } as const;
 
 /* ------------------------------------------------ JSON, client to server. Field shapes are checked in server/validate.ts */
 export interface WireOptions {
@@ -39,7 +39,8 @@ export type ClientMsg =
   | { t: 'me'; me: WirePlayer } | { t: 'seat'; seat: number } | { t: 'ready'; on: boolean }
   | { t: 'options'; options: Partial<WireOptions> } | { t: 'start' } | { t: 'rematch' } | { t: 'lobby' }
   | { t: 'chat'; id: number } | { t: 'leave' }
-  | { t: 'claim' };                                         // duel: the opponent is gone, take the win
+  | { t: 'claim' }                                          // duel: the opponent is gone, take the win
+  | { t: 'kick'; id: number } | { t: 'lock'; on: boolean }; // host of a private room, and kick only between matches. By member id: seats can change hands on the way
 
 /* ------------------------------------------------ JSON, server to client */
 export interface WireSeat extends WirePlayer { id: number; ready: boolean; host: boolean; connected: boolean; ping: number; color: string; }
@@ -47,6 +48,8 @@ export interface WireRoom {
   t: 'room'; phase: 'lobby' | 'starting' | 'playing' | 'results'; code: string; seats: (WireSeat | null)[];
   teams: [Pick<MatchConfig['teams'][0], 'name' | 'short' | 'kit'>, Pick<MatchConfig['teams'][0], 'name' | 'short' | 'kit'>];
   options: WireOptions; countdown: number;
+  locked: boolean;             // nobody new gets in; people with a seat can still come back to it
+  quick: boolean;              // made by quick match: the host is only whoever came first and cannot kick or lock
   claim: number;               // seconds until the person still here may claim the win, 0 = now, -1 = nothing to claim
   forfeit: Team | null;        // who won because the other side left; the score may say otherwise
 }
@@ -59,7 +62,7 @@ export type ServerMsg =
   | { t: 'crew'; tick: number; controllers: ControllerDef[]; lineup: Record<number, LineupEntry> }
   | { t: 'chat'; seat: number; id: number }
   | { t: 'came' | 'went'; name: string; team: 0 | 1 }
-  | { t: 'error'; error: 'not-found' | 'full' | 'version' | 'kicked' | 'lost' };
+  | { t: 'error'; error: 'not-found' | 'full' | 'full-duel' | 'locked' | 'busy' | 'version' | 'kicked' | 'lost' }; // busy: no new room for you now
 
 /* ------------------------------------------------ binary */
 export const C_INPUT = 1, C_PING = 2, S_PONG = 2, S_SNAP = 16;

@@ -26,7 +26,7 @@ export class Room {
   /** Match seeds. The measuring harness replaces it so two versions can play the same matches. */
   static dice = () => randomInt(1, 2 ** 31 - 1);
   phase: RoomPhase = 'lobby'; readonly seats: (Member | null)[]; private readonly fmt: FormatDef;
-  match: Match | null = null; dead = false; private hostId = 0; private nextId = 1; private startAt = 0; private autoAt = 0; private doneAt = 0; private forfeit: Team | null = null; private quitAt = 0;
+  match: Match | null = null; dead = false; locked = false; private hostId = 0; private nextId = 1; private startAt = 0; private autoAt = 0; private doneAt = 0; private forfeit: Team | null = null; private quitAt = 0;
   private teams = pickTeams(); private dirty = true; private sentAt = 0; private pingsAt = 0; private slowAt = 0;
   constructor(readonly code: string, public options: WireOptions, private now: () => number, private onGone: (m: Member) => void, readonly quick = false, readonly owner = '') {
     this.fmt = FORMATS[options.format]; this.seats = new Array(this.fmt.seats).fill(null);
@@ -35,10 +35,18 @@ export class Room {
   get members() { return this.seats.filter((m): m is Member => !!m); }
   get people() { return this.members.filter(m => m.peer).length; }
   get freeSeats() { return this.seats.filter(m => !m).length; }
+  private get duel() { return this.options.format === 'duel'; }
+  /** Somebody who dropped out of a quick duel before it began has nothing to come back to, so their seat is not held against the next arrival. */
+  private get ghost() { return this.quick && this.duel && this.phase === 'lobby' ? this.members.find(m => !m.peer) : undefined; }
+  /** Could quick match put one more person in here? */
+  get open() { return !this.dead && !this.locked && this.options.open && this.people > 0 && (this.freeSeats > 0 || !!this.ghost); }
+  /** One person in a quick duel with nobody to play. */
+  get lonely() { return !this.dead && this.quick && this.duel && this.phase === 'lobby' && this.people === 1; }
 
   /* ---------------------------------------------- coming and going */
   /** Null when full. The seat is on the side with fewer people. */
   join(me: WirePlayer, peer: Peer): Member | null {
+    if (!this.freeSeats && this.ghost) this.leave(this.ghost);
     const count = (t: number) => this.members.filter(m => this.fmt.team(m.seat) === t).length, side = count(1) < count(0) ? 1 : 0;
     const seat = this.seats.map((_, i) => i).filter(i => !this.seats[i]).sort((a, b) => +(this.fmt.team(a) !== side) - +(this.fmt.team(b) !== side) || a - b)[0];
     if (seat === undefined) return null;
@@ -50,7 +58,7 @@ export class Room {
   /** Quick match runs itself: full means go, and a crew does not wait long because bots are fine team-mates. A duel wants a person, so it waits. */
   private wake() {
     if (!this.quick || this.phase !== 'lobby') return;
-    if (!this.freeSeats) this.countdown(COUNTDOWN); else if (!this.autoAt && this.options.format === 'crew') this.autoAt = this.now() + PUBLIC_WAIT;
+    if (this.duel ? this.people === this.fmt.seats : !this.freeSeats) this.countdown(COUNTDOWN); else if (!this.autoAt && !this.duel) this.autoAt = this.now() + PUBLIC_WAIT;
   }
   private get host() { return this.members.find(m => m.id === this.hostId && m.peer); }
   private enter(m: Member, seen = -1) {
@@ -65,24 +73,26 @@ export class Room {
   /** The socket went away. The seat is held; a bot is on the body before the next tick. */
   drop(m: Member, peer: Peer) {
     if (m.peer !== peer || this.seats[m.seat] !== m) return;
-    m.peer = null; leaveSignal(this.members, m, this.now()); m.goneAt = this.now(); m.ready = false; this.quitAt = 0; this.unseat(m); this.pickHost(); this.dirty = true; this.checkVotes();
+    m.peer = null; leaveSignal(this.members, m, this.now()); m.goneAt = this.now(); m.ready = false; this.quitAt = 0; this.unseat(m); this.pickHost(); this.dirty = true; this.checkVotes(); this.checkPair();
   }
   /** Back with the right token: same seat, same body. */
   resume(m: Member, peer: Peer, seen: number): boolean {
     if (this.seats[m.seat] !== m) return false;
     if (m.peer) { const old = m.peer; this.match?.detach(m.seat); m.peer = null; old.close(CLOSE.REPLACED, 'replaced'); }
     m.peer = peer; m.actAt = this.now(); if (!this.host) this.hostId = m.id;
-    this.enter(m, seen); return true;
+    this.enter(m, seen); this.wake(); return true;
   }
   leave(m: Member) {
     if (this.seats[m.seat] !== m) return;
     const last = m.peer ? this.now() - CLAIM_MS : m.goneAt; this.seats[m.seat] = null; m.peer = null; leaveSignal(this.members, m, this.now()); if (this.phase === 'playing') this.quitAt = last; // walking out is not a bad connection: no waiting
     this.unseat(m); this.onGone(m); this.pickHost(); this.say({ t: 'went', name: m.me.name, team: this.fmt.team(m.seat) }); this.dirty = true;
-    this.checkVotes();
+    this.checkVotes(); this.checkPair();
   }
+  /** A duel needs two: with one gone in the countdown it is back to the room to wait, never a match against a bot nobody asked for. */
+  private checkPair() { if (this.duel && this.phase === 'starting' && this.people < this.fmt.seats) this.toLobby(); }
   /** Duel: seconds until the person still here may claim the win, or -1. */
   private claimIn(): number {
-    if (this.options.format !== 'duel' || this.phase !== 'playing' || !this.match || this.match.over || this.people !== 1) return -1;
+    if (!this.duel || this.phase !== 'playing' || !this.match || this.match.over || this.people !== 1) return -1;
     const gone = this.members.find(m => !m.peer)?.goneAt ?? this.quitAt; return gone ? Math.max(0, gone + CLAIM_MS - this.now()) / 1000 : -1; // 0: playing a bot by choice
   }
   private unseat(m: Member) { if (this.match) { this.match.detach(m.seat); if (this.phase === 'playing') this.match.setCrew(this.defs()); } }
@@ -107,6 +117,8 @@ export class Room {
       case 'rematch': if (this.phase !== 'results' || m.ready) return; m.ready = true; this.checkVotes(); break;
       case 'lobby': if (!host || this.phase !== 'results') return; this.toLobby(); break;
       case 'claim': if (this.claimIn() !== 0) return; this.forfeit = this.fmt.team(m.seat); this.match!.concede(this.forfeit); break;
+      case 'kick': { const who = this.members.find(o => o.id === x.id); if (!host || !idle || this.quick || !who || who === m) return; this.kick(who, CLOSE.KICKED, 'kicked'); break; }
+      case 'lock': if (!host || this.quick) return; this.locked = x.on; break;
       case 'chat': { // three quick ones, then one every 1.5 s
         m.chat = Math.max(m.chat, now - 4500); if (m.chat > now - 1500) return; m.chat += 1500; // no state change: just pass it on
         return this.say({ t: 'chat', seat: m.seat, id: x.id });
@@ -120,7 +132,7 @@ export class Room {
       back to the room, to wait for somebody. */
   private checkVotes() {
     if (this.phase !== 'results') return; const p = this.members.filter(m => m.peer);
-    if (this.options.format === 'duel' && p.length < 2) { if (this.members.length < 2 && p.some(m => m.ready)) this.toLobby(); return; }
+    if (this.duel && p.length < 2) { if (this.members.length < 2 && p.some(m => m.ready)) this.toLobby(); return; }
     if (p.length && p.filter(m => m.ready).length * 2 > p.length) this.countdown(COUNTDOWN);
   }
   private countdown(ms: number) { this.phase = 'starting'; this.startAt = this.now() + ms; this.match = null; this.dirty = true; }
@@ -177,7 +189,7 @@ export class Room {
     const until = this.phase === 'starting' ? this.startAt : this.phase === 'lobby' && this.autoAt ? this.autoAt : 0;
     return {
       t: 'room', phase: this.phase, code: this.code, teams: this.teams, options: this.options, countdown: until ? Math.max(0, Math.round(until - this.now())) / 1000 : 0,
-      claim: this.claimIn(), forfeit: this.forfeit,
+      locked: this.locked, quick: this.quick, claim: this.claimIn(), forfeit: this.forfeit,
       seats: this.seats.map(m => m && { ...m.me, id: m.id, ready: m.ready, host: m.id === this.hostId, connected: !!m.peer, ping: m.peer ? m.peer.ping : -1, color: SLOT_COLORS[m.seat] }),
     };
   }

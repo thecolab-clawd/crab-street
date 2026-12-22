@@ -15,6 +15,8 @@ const MAX_FRAME = 4096;               // the largest honest message (a full look
 const HELLO_MS = 10_000, IDLE_OUT = 5 * 60_000; // time to say something; time allowed outside any room
 const BEAT = 2000, DEAD_AFTER = 12_000;
 const FLOOD = 1_000_000;              // unsent bytes at which a socket is beyond saving
+const LINGER = 1000;                  // an abuser gets this long to read why, then the line is cut: a closing socket still costs us whatever it sends
+const MAX_PIECES = 32;                // browsers send messages this small whole
 
 /** Token bucket: `rate` a second, up to `burst` saved up. */
 export class Bucket {
@@ -32,9 +34,9 @@ const JOIN_COST = .5, RESUME_COST = .25; // coming and going disturbs everyone i
 class Conn implements Peer {
   seat: Seat | null = null; ping = -1; pongAt: number; outAt: number; spoke = false; private beatAt = 0;
   // Bursts are generous: after a stalled connection recovers, seconds of input land at once and that is not abuse.
-  private frames: Bucket; private bytes: Bucket; private control: Bucket;
+  private frames: Bucket; private bytes: Bucket; private control: Bucket; private beats: Bucket; private asked = false;
   constructor(readonly ws: WebSocket, readonly from: Origin, now: number) {
-    this.pongAt = this.outAt = now; this.frames = new Bucket(150, 900, now); this.bytes = new Bucket(24_000, 160_000, now); this.control = new Bucket(8, 40, now);
+    this.pongAt = this.outAt = now; this.frames = new Bucket(150, 900, now); this.bytes = new Bucket(24_000, 160_000, now); this.control = new Bucket(8, 40, now); this.beats = new Bucket(5, 40, now);
   }
   get buffered() { return this.ws.bufferedAmount; }
   send(d: Uint8Array | string) {
@@ -43,12 +45,16 @@ class Conn implements Peer {
   }
   close(code: number, reason: string) { this.ws.close(code, reason); }
   allowed(size: number, text: boolean, now: number) { return this.frames.take(1, now) && this.bytes.take(size, now) && (!text || this.control.take(1, now)); }
-  beat(now: number) { this.beatAt = now; if (this.ws.readyState === 1) this.ws.ping(); }
-  pong(now: number) { this.pongAt = now; const rtt = Math.min(999, now - this.beatAt); this.ping = Math.round(this.ping < 0 ? rtt : this.ping * .6 + rtt * .4); }
+  /** Ping and pong frames. An honest client sends one pong for each of our pings and at most a few pings of its own. */
+  allowedBeat(size: number, now: number) { return this.beats.take(1, now) && this.allowed(size, false, now); }
+  /** Too much, too often. */
+  abuse() { if (this.ws.readyState !== 1) return; this.close(CLOSE.ABUSE, 'rate'); setTimeout(() => this.ws.terminate(), LINGER).unref(); }
+  beat(now: number) { this.beatAt = now; this.asked = true; if (this.ws.readyState === 1) this.ws.ping(); }
+  pong(now: number) { if (!this.asked) return; this.asked = false; this.pongAt = now; const rtt = Math.min(999, now - this.beatAt); this.ping = Math.round(this.ping < 0 ? rtt : this.ping * .6 + rtt * .4); }
 }
 
 export class Gateway {
-  private wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false, clientTracking: false });
+  private wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false, clientTracking: false, autoPong: false, maxFragments: MAX_PIECES });
   private conns = new Set<Conn>(); private origins = new Map<string, Origin>(); private salt = randomBytes(32); private w = new Writer();
   private timer: NodeJS.Timeout; private warned = false;
   constructor(private rooms: Rooms, private cfg: ServerConfig, private now: () => number, private log: (m: string) => void = () => {}) { this.timer = setInterval(() => this.sweep(), BEAT); this.timer.unref(); }
@@ -91,11 +97,12 @@ export class Gateway {
   open(ws: WebSocket, from: Origin = this.origin('test')) {
     const c = new Conn(ws, from, this.now()); this.conns.add(c); c.beat(this.now());
     ws.on('error', () => {}); // ws closes the socket itself after a protocol error
-    ws.on('pong', () => c.pong(this.now()));
+    ws.on('pong', (d?: Buffer) => { if (ws.readyState !== 1) return; const now = this.now(); if (c.allowedBeat(d?.length ?? 0, now)) c.pong(now); else c.abuse(); });
+    ws.on('ping', (d: Buffer) => { if (ws.readyState !== 1) return; if (!c.allowedBeat(d.length, this.now())) c.abuse(); else if (c.buffered < FLOOD) ws.pong(d, false, () => {}); });
     ws.on('close', () => { this.conns.delete(c); if (c.seat) { c.seat.room.drop(c.seat.member, c); c.seat = null; } });
     ws.on('message', (d: RawData, bin: boolean) => {
       const b = d as Buffer, now = this.now(); if (ws.readyState !== 1) return;
-      if (!c.allowed(b.length, !bin, now)) return c.close(CLOSE.ABUSE, 'rate');
+      if (!c.allowed(b.length, !bin, now)) return c.abuse();
       try { if (bin) this.binary(c, b, now); else this.text(c, b.toString('utf8'), now); }
       catch { c.close(1011, 'error'); } // should be unreachable; if not, it costs one connection and not the server
     });
@@ -114,12 +121,12 @@ export class Gateway {
       if (c.seat) { c.seat.room.handle(c.seat.member, m); if (m.t === 'leave') { c.seat = null; c.outAt = now; } } return;
     }
     if (c.seat) { c.seat.room.leave(c.seat.member); c.seat = null; c.outAt = now; }
-    const { from } = c; if (!from.tries.take(1, now) || (from.wide && !from.wide.tries.take(1, now))) return fail(m.t === 'resume' ? 'lost' : 'not-found');
+    const { from } = c; if (!from.tries.take(1, now) || (from.wide && !from.wide.tries.take(1, now))) return fail(m.t === 'resume' ? 'lost' : m.t === 'join' ? 'not-found' : 'busy');
     const back = (cost: number) => { from.tries.give(1 - cost); from.wide?.tries.give(1 - cost); }; // wrong guesses and new rooms cost the full price
     if (m.t === 'resume') { c.seat = this.rooms.resume(m.token, c, m.ev); if (c.seat) back(RESUME_COST); else fail('lost'); return; }
     const fresh = () => { let n = 0; for (const r of this.rooms.all()) if (r.owner === from.key) n++; return n < this.roomsEach ? from.key : null; };
     const r = m.t === 'join' ? this.rooms.join(m.code, m.me, c) : m.t === 'quick' ? this.rooms.quick(m.me, c, m.format, fresh) : this.rooms.create(m.me, m.options, c, fresh);
-    if (!r) return fail('full'); if (typeof r === 'string') return fail(r); c.seat = r; if (m.t !== 'create') back(JOIN_COST);
+    if (!r) return fail('busy'); if (typeof r === 'string') return fail(r); c.seat = r; if (m.t !== 'create') back(JOIN_COST);
   }
   sweep() {
     const now = this.now();

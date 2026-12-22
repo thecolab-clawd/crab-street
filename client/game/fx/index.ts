@@ -68,6 +68,7 @@ export class Fx {
       case 'hazard': this.e({ n: 14, x, y: .15, z, spread: 2.4, up: 2.6, life: .6, size: .13, size2: .08, color: new THREE.Color(POWERUPS[e.id]?.color ?? '#fff'), spr: Spr.Drop, grav: 11 }); break;
       case 'save': case 'catch': this.e({ n: e.k === 'save' ? 14 : 5, x, y, z, spread: 2.6, life: .4, size: .14, size2: .02, color: W, gain: 1.4, add: .9, spr: Spr.Star, spin: 5, drag: 2 }); this.e({ n: 1, x, y, z, life: .22, size: .5, size2: 1.8, color: W, add: .8, spr: Spr.Shard }); if (this.sup.active) this.sup.impact(x, y, z); break;
       case 'goal': this.goal(e, s); break;
+      case 'over': this.winner = e.id; break;
     }
   }
   private goal(e: SimEvent, s: MatchState) {
@@ -80,8 +81,9 @@ export class Fx {
   }
   /** Paper keeps falling through a camera cut. */
   cheer(team: number) { this.cele = 3; this.celeTeam = team; for (let i = 0; i < 14; i++) this.parts.emit({ n: 5, x: attackDir(team) * (3 + this.rand() * 11), y: 1.5 + this.rand() * 4.5, z: (this.rand() - .5) * 14, spread: 1, life: 4, size: .12, color: this.kits[team][i % 3], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
-  /** Winners only, behind the results. */
-  confetti(team: number, dt: number) { if (this.rand() < dt * 14) { const c = this.kits[team][(this.rand() * 3) | 0]; this.e({ n: 8, x: (this.rand() - .5) * 22, y: 6.5, z: (this.rand() - .5) * 12, spread: 1, life: 5, size: .13, color: c, spr: Spr.Paper, spin: 8, grav: 2.4, drag: 1.4 }); } }
+  private winner = -1;
+  /** Winners only, behind the results. `team` leads on score; a forfeit says otherwise. */
+  confetti(team: number, dt: number) { if (this.winner >= 0) team = this.winner; if (this.rand() < dt * 14) { const c = this.kits[team][(this.rand() * 3) | 0]; this.e({ n: 8, x: (this.rand() - .5) * 22, y: 6.5, z: (this.rand() - .5) * 12, spread: 1, life: 5, size: .13, color: c, spr: Spr.Paper, spin: 8, grav: 2.4, drag: 1.4 }); } }
   setRain(on: boolean) { this.wet = on || this.config.court === 'krd'; }
   update(f: FxFrame) {
     const { state: s, dt } = f, b = s.ball, d = this.dec; this.t += dt; this.reduced = f.settings.reducedMotion; d.begin();

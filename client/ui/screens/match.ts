@@ -1,6 +1,6 @@
 // Screens that sit on top of a match: pause, a missing pad, full time.
 import type { Screen } from '../shell.ts';
-import type { MatchConfig, MatchState, PlayerStats } from '../../../shared/types.ts';
+import type { MatchConfig, MatchState, PlayerStats, Team } from '../../../shared/types.ts';
 import { TEAM_SIZE, teamOf } from '../../../shared/constants.ts';
 import { crest } from '../art.ts';
 import { big, button, fig, g, h, html, scrawl, sheet, tape } from '../kit.ts';
@@ -17,7 +17,7 @@ export function pause(c: Ctx, by: string | undefined, resume: () => void, score:
   return {
     id: 'pause', wall: 'none', focus0: 'resume', seed: 131, onBack: resume,
     // In a shared match the person who paused runs the menu; anyone may unpause.
-    onMenu(e) { if (e.k === 'start' && !e.repeat) { resume(); return true; } return many && !!who && e.device !== by && e.device !== 'touch'; },
+    onMenu(e) { if ((e.pause || e.k === 'start') && !e.repeat) { resume(); return true; } return many && !!who && e.device !== by && e.device !== 'touch'; },
     prompts: () => [['ok', 'Choose'], ['back', 'Play on', resume]],
     view: () => h('div.pausew', null, sheet('pp', 'trb', null, big(online ? 'Quick word' : 'Paused', 'worn'), h('p', null, online ? 'The others are still playing. Hurry up.' : `${score}${many && who ? ` ${who.name} stopped it.` : ''}`),
       h('div.stackb', null, button('resume', 'Play on', resume, { cls: 'go' }), online && c.app.online.state?.claim === 0 && c.app.online.claimWin ? button('claim', 'Take the win', () => { c.app.online.claimWin!(); resume(); }, { note: 'They have gone' }) : null, online ? null : button('again', 'Start again', () => c.again()), button('settings', 'Settings', () => c.go.settings()), online && c.app.facecam ? button('cam', c.app.facecam.label(), () => c.shell.push(c.app.facecam!.screen(c.shell))) : null, button('howto', 'Moves', () => c.go.howto('skills')), button('quit', sure ? 'Sure? They will talk' : 'Leave', leave, { cls: 'light' }))), tape('left:44rem;top:3rem;transform:rotate(6deg)')),
@@ -40,20 +40,21 @@ export function lost(c: Ctx, slot: number, deviceId: string, done: (to: string |
 }
 
 interface Award { t: string; i: number; }
-function awards(s: MatchState, c: MatchConfig): Award[] {
-  const o = s.stats.map((x, i) => ({ x, i })).filter(q => q.i < TEAM_SIZE * 2), best = (f: (x: PlayerStats) => number) => o.reduce((a, b) => (f(b.x) > f(a.x) ? b : a)), out: Award[] = [];
+/** `forfeit`: this side won because the other one left, so nobody who left gets a prize. */
+function awards(s: MatchState, c: MatchConfig, forfeit: Team | null): Award[] {
+  const o = s.stats.map((x, i) => ({ x, i })).filter(q => q.i < TEAM_SIZE * 2 && (forfeit === null || teamOf(q.i) === forfeit)), best = (f: (x: PlayerStats) => number) => o.reduce((a, b) => (f(b.x) > f(a.x) ? b : a)), out: Award[] = [];
   const score = (x: PlayerStats) => x.goals * 5 + x.assists * 3 + x.megs * 2 + x.tackles + x.tricks * .4, add = (t: string, f: (x: PlayerStats) => number, min: number) => { const b = best(f); if (f(b.x) >= min) out.push({ t, i: b.i }); };
   out.push({ t: 'Best on court', i: best(score).i }); add('Close your legs', x => x.megs, 2); add('Tidy', x => x.tackles, 4); add('Shares nicely', x => x.assists, 2); add('Show-off', x => x.tricks, 6); void c; return out.slice(0, 4);
 }
 export function results(c: Ctx, s: MatchState, cfg: MatchConfig): Screen {
-  const mySlot = c.devices[0]?.slot ?? 0, def = cfg.controllers.find(k => k.slot === mySlot), team = def?.team ?? 0, humans = cfg.controllers.length, draw = s.score[0] === s.score[1], versus = c.meta?.kind === 'same' && new Set(cfg.controllers.map(k => k.team)).size > 1;
-  const win = s.score[0] > s.score[1] ? 0 : 1, won = !draw && win === team, bodies = [0, 1, 2].map(i => team * TEAM_SIZE + i).filter(i => def?.scope !== 'player' || i === def.body);
+  const mySlot = c.devices[0]?.slot ?? 0, def = cfg.controllers.find(k => k.slot === mySlot), team = def?.team ?? 0, humans = cfg.controllers.length, forfeit = (c.meta?.kind === 'online' ? c.app.online.state?.forfeit : null) ?? null, draw = forfeit === null && s.score[0] === s.score[1], versus = c.meta?.kind === 'same' && new Set(cfg.controllers.map(k => k.team)).size > 1;
+  const win = forfeit ?? (s.score[0] > s.score[1] ? 0 : 1), won = !draw && win === team, bodies = [0, 1, 2].map(i => team * TEAM_SIZE + i).filter(i => def?.scope !== 'player' || i === def.body);
   const mine = bodies.reduce((a, i) => { for (const k in a) (a as any)[k] += (s.stats[i] as any)[k]; return a; }, { goals: 0, assists: 0, shots: 0, tackles: 0, megs: 0, tricks: 0, saves: 0, passes: 0, points: 0 } as PlayerStats);
   const tm = c.meta?.kind === 'tour' ? TOUR.find(x => x.id === c.meta!.tourId) : undefined, first = !!tm && won && !profile.data.tour.includes(tm.id); const pay = credFor(mine, won, DIFFS.find(d => d.id === cfg.difficulty)?.pay ?? 1); let gift = '';
   // Paid once, here, and only here: a rebuilt screen never pays again.
   if (tm && won) { const n = first ? tm.cred : Math.round(tm.cred / 4); pay.lines.push([first ? 'Tour prize' : 'Tour, again', n]); pay.total += n; if (first) { profile.data.tour.push(tm.id); if (tm.item) { profile.grant(tm.item.slot, tm.item.id); gift = cosmetic(tm.item.slot as any, tm.item.id)?.name ?? ''; } } }
   const t = profile.data.totals; t.played++; if (won) t.won++; t.goals += mine.goals; t.assists += mine.assists; t.tackles += mine.tackles; t.megs += mine.megs; t.tricks += mine.tricks; profile.earn(pay.total);
-  const word = draw ? 'Level' : versus ? `${cfg.teams[win].name}` : won ? 'You beauty' : 'Dave\'s fault', star = awards(s, cfg), hero = star[0].i, line = cfg.lineup[hero], online = c.meta?.kind === 'online'; let shown = 0, voted = false;
+  const word = draw ? 'Level' : versus ? `${cfg.teams[win].name}` : won ? 'You beauty' : 'Dave\'s fault', star = awards(s, cfg, forfeit), hero = star[0].i, line = cfg.lineup[hero], online = c.meta?.kind === 'online'; let shown = 0, voted = false;
   const again = () => { if (online) { voted = true; c.app.online.rematch(); c.shell.refresh(); } else c.again(cfg); }; let off: (() => void) | null = null;
   return {
     id: 'results', wall: won || versus ? 'orange' : 'ink', focus0: tm && won ? 'next' : 'again', seed: 151, onBack() { c.quitTo(online ? 'online' : c.meta?.kind === 'training' ? 'training' : c.meta?.kind === 'tour' ? 'tour' : 'main'); },
@@ -66,7 +67,7 @@ export function results(c: Ctx, s: MatchState, cfg: MatchConfig): Screen {
       fig({ key: 'hero', look: line.look, kit: cfg.teams[teamOf(hero)].kit, pose: line.celebration, yaw: -.2 }, '', 'position:absolute;right:4rem;bottom:4rem;width:34rem;height:46rem'),
       h('div.aw', null, star.map((a, i) => h('div.awd.pop', { style: `transform:rotate(${[-2, 1.5, -1, 2][i]}deg)` }, h('span.sten', null, a.t), h('b', null, cfg.lineup[a.i].name)))),
       sheet('pay.s-white', 'trbl', null, h('div.sten', null, 'Cred'), pay.lines.map(l => h('div.pl', null, h('span', null, l[0]), h('b', null, (l[1] < 0 ? '' : '+') + l[1]))), h('div.big', { id: 'credsum' }, '+' + Math.round(shown)), gift ? scrawl('and a ball: ' + gift) : null),
-      tm ? h('div.rq', null, scrawl(`"${won ? tm.won : tm.lost}"`)) : null,
+      tm ? h('div.rq', null, scrawl(`"${won ? tm.won : tm.lost}"`)) : forfeit !== null ? h('div.rq', null, scrawl(won ? 'They walked off. It is yours, whatever that says.' : 'You were gone too long. They took the win.')) : null,
       h('div.ract', null, tm && won ? button('next', 'Next crew', () => c.quitTo('tour'), { cls: 'go' }) : null, button('again', online && voted ? 'Waiting on them' : tm && !won ? 'Another go' : online ? 'Rematch' : 'Again', again, { cls: tm && won ? '' : 'go' }), online && c.app.online.state?.seats[c.app.online.state.mySeat]?.host && c.app.online.toLobby ? button('lob', 'Back to the room', () => c.app.online.toLobby!()) : null, button('done', 'Done', () => c.shell.goBack(), { cls: 'light' }))),
   };
 }

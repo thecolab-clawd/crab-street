@@ -87,16 +87,18 @@ export function createInput(getSettings: () => Settings): InputManager {
       const m = structuredClone(mapOf(cap).key!), a = cap.capture!.a, swapped = bindKey(m, a, c); save(cap, m); return finish(cap, { ok: true, swapped });
     }
     if (typing() && c !== 'Enter' && c !== 'NumpadEnter' && c !== 'Escape') return;
-    if (/^(Arrow|Page|Space$|Tab$|Backspace$|Enter$|Slash$|Quote$)/.test(c)) e.preventDefault(); // no scrolling, no quick-find, no native click on top of ours
+    if (/^(Arrow|Page|Space$|Tab$|Backspace$|Enter$|Slash$|Quote$)/.test(c) || e.key === '/' || e.key === "'" || inMap(kb1, c) || inMap(kb2, c)) e.preventDefault(); // no scrolling, no quick-find on any layout, no native click on top of ours, no browser shortcut on a key somebody plays with
     if (e.repeat || down.has(c)) return;
     down.add(c); tapped.add(c);
     const one = MENU1[c], two = MENU2[c], d = two && !one ? kb2 : kb1; let k: MenuKey = one ?? two ?? 'any'; const map = mapOf(d).key!, user = KEY_ACTIONS.find(a => map[a].includes(c));
     if (k === 'any' && user === 'pause') k = 'start'; else if (k === 'start' && user && user !== 'pause') k = 'any'; // a rebound pause key works; a key bound to playing never pauses
-    push(d, k); used(active.has('kb2') && inMap(kb2, c) ? kb2 : kb1);
+    const pause = pauses(c), by = pause && !one && mapOf(kb2).key!.pause.includes(c) ? kb2 : d; push(by, by !== d && k === 'any' ? 'start' : k, pause); used(active.has('kb2') && inMap(kb2, c) ? kb2 : kb1);
   }
   const inMap = (d: Dev, c: string) => { const m = mapOf(d).key!; return KEY_ACTIONS.some(a => m[a].includes(c)); };
-  function push(d: Dev, k: MenuKey) { queue.push({ device: d.info.id, k, repeat: false }); if (k === 'up' || k === 'down' || k === 'left' || k === 'right') d.menuHeld.set(k, now + REPEAT_DELAY); }
-  function onKeyUp(e: KeyboardEvent) { down.delete(e.code); const k1 = MENU1[e.code], k2 = MENU2[e.code]; if (k1) kb1.menuHeld.delete(k1); if (k2) kb2.menuHeld.delete(k2); }
+  /** Escape and the pause key of either layout, unless somebody in this match plays with that key. */
+  const pauses = (c: string) => ![kb1, kb2].some(d => active.has(d.info.id) && KEY_ACTIONS.some(a => a !== 'pause' && mapOf(d).key![a].includes(c))) && (c === 'Escape' || [kb1, kb2].some(d => mapOf(d).key!.pause.includes(c)));
+  function push(d: Dev, k: MenuKey, pause: boolean) { queue.push({ device: d.info.id, k, repeat: false, pause }); if (k === 'up' || k === 'down' || k === 'left' || k === 'right') d.menuHeld.set(k, now + REPEAT_DELAY); }
+  function onKeyUp(e: KeyboardEvent) { if (e.code.startsWith('Meta')) down.clear(); /* macOS never reports the release of a key let go while Cmd is down */ down.delete(e.code); const k1 = MENU1[e.code], k2 = MENU2[e.code]; if (k1) kb1.menuHeld.delete(k1); if (k2) kb2.menuHeld.delete(k2); }
   function onBlur() { down.clear(); tapped.clear(); mouseBtn.clear(); for (const d of devs.values()) d.menuHeld.clear(); touch.release(); }
   const mouseAim = () => !!getSettings().mouseAim;
   function onMouse(e: PointerEvent) { if (e.pointerType !== 'mouse') return; mouseX = e.clientX; mouseY = e.clientY; mouseSeen = true; }
@@ -107,7 +109,7 @@ export function createInput(getSettings: () => Settings): InputManager {
 
   /* ---------------- touch */
   const touch = new TouchPad(); let touchWanted = false;
-  touch.onStart = () => queue.push({ device: 'touch', k: 'start', repeat: false });
+  touch.onStart = () => queue.push({ device: 'touch', k: 'start', repeat: false, pause: true });
   touch.onUse = () => used(touchDev());
   const touchDev = () => devs.get('touch') ?? (() => { const d = add({ id: 'touch', kind: 'touch', family: 'touch', name: 'Touch', connected: true, raw: 'touch' }); emit({ t: 'connected', device: d.info }); return d; })();
   function onAnyTouch(e: PointerEvent) { if (e.pointerType === 'touch') used(touchDev()); else if (e.pointerType === 'mouse' && e.type === 'pointerdown' && lastId === 'touch') used(kb1); }
@@ -178,8 +180,9 @@ export function createInput(getSettings: () => Settings): InputManager {
       for (let i = 0; i < 18; i++) { const on = p.b[i] > .55; if (!on) d.capture.base.delete(i); else if (!d.capture.base.has(i)) { const m = { ...mapOf(d).pad! }, a = d.capture.a as Action, s = bindPad(m, a, i); save(d, m); for (let j = 0; j < 18; j++) if (p.b[j] > .3) w.add(j); return finish(d, { ok: true, swapped: s }); } }
       return;
     }
-    const pz = mapOf(d).pad!.pause;
-    for (const [k0, i] of PRESS) { const k = i === pz && i >= 8 ? 'start' : i === 9 && pz >= 8 && pz !== 9 ? 'any' : k0, on = p.b[i] > (w.has(i) ? .3 : .55); if (on && !w.has(i)) { w.add(i); menu.push({ device: d.info.id, k, repeat: false }); used(d); } else if (!on) w.delete(i); }
+    const pm = mapOf(d).pad!, pz = pm.pause, pauses = (i: number) => i === pz || (i === 9 && !ACTIONS.some(a => pm[a] === 9)); // Start still pauses when nothing else took it
+    for (const [k0, i] of PRESS) { const k = i === pz && i >= 8 ? 'start' : i === 9 && pz >= 8 && pz !== 9 ? 'any' : k0, on = p.b[i] > (w.has(i) ? .3 : .55); if (on && !w.has(i)) { w.add(i); menu.push({ device: d.info.id, k, repeat: false, pause: pauses(i) }); used(d); } else if (!on) w.delete(i); }
+    if (pz > 11) { const on = p.b[pz] > (w.has(pz) ? .3 : .55); if (on && !w.has(pz)) { w.add(pz); menu.push({ device: d.info.id, k: pz > 15 ? 'start' : 'any', repeat: false, pause: true }); used(d); } else if (!on) w.delete(pz); } // the d-pad and the guide button are not in PRESS
     const sx = Math.abs(p.lx) > Math.abs(p.ly) * 1.25, sy = Math.abs(p.ly) > Math.abs(p.lx) * 1.25;
     for (const [k, i] of NAV) {
       const t = d.menuHeld.has(k) ? .35 : .6, on = p.b[i] > .5 || (k === 'up' ? sy && p.ly < -t : k === 'down' ? sy && p.ly > t : k === 'left' ? sx && p.lx < -t : sx && p.lx > t);
@@ -211,7 +214,7 @@ export function createInput(getSettings: () => Settings): InputManager {
     setActive(ids) { active = new Set(ids); },
     read,
     flush(id) {
-      for (const d of devs.values()) if (!id || d.info.id === id) { if (d.info.kind === 'pad' && d.info.connected) poll(d); d.flickT = 0; d.armed = false; d.latch.clear(); for (const a of ACTIONS) if (held(d, a)) d.ignore.add(a); }
+      for (const d of devs.values()) if (!id || d.info.id === id) { if (d.info.kind === 'pad' && d.info.connected) poll(d); if (d.info.kind === 'keyboard') d.menuHeld.clear(); d.flickT = 0; d.armed = false; d.latch.clear(); for (const a of ACTIONS) if (held(d, a)) d.ignore.add(a); }
       tapped.clear(); touch.tapped.clear(); touch.flick = null;
     },
     rumble(id, strong, weak, ms) {

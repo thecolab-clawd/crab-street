@@ -12,6 +12,7 @@ export interface NetLobbyState extends LobbyState {
   format: Format;              // 'crew': six seats, seat = body. 'duel': two seats, seat = team, each playing the whole side
   claim: number;               // duel, opponent gone: seconds until claimWin() works, 0 = now, -1 = nothing to claim
   forfeit: Team | null;        // winner because the other side left; overrides the score
+  locked: boolean; quick: boolean;
 }
 export type NetPlayer = OnlinePlayer & Pick<WirePlayer, 'autoSwitch'>;
 export type NetOptions = OnlineOptions & { format?: Format }; // 'crew' when left out; fixed once the room exists
@@ -28,6 +29,9 @@ export interface OnlineClient extends OnlineApi {
   onMatch(cb: (s: MatchSession) => void): () => void;
   /** Host, from the results screen: everyone back to the lobby now. */
   toLobby(): void;
+  /** Host of a private room, between matches: this person goes, and may only come back while the room is unlocked. */
+  kick(seat: number): void;
+  setLocked(on: boolean): void;
   /** After a page reload: is there a seat we may still get back? */
   readonly canResume: boolean;
   resume(): void;
@@ -82,7 +86,7 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
   function publish() {
     shown = Math.ceil(left()); shownClaim = claimLeft();
     const seats = room ? room.seats.map((s, i) => s && { name: s.name, characterId: s.characterId, look: s.look, superId: s.superId, celebration: s.celebration, seat: i, slot: i, ready: s.ready, host: s.host, you: s.id === myId, connected: s.connected, ping: s.ping, color: s.color }) : new Array(FORMATS[wanted].seats).fill(null);
-    state = { phase, code: room?.code ?? '', seats, mySeat: seats.findIndex(s => s?.you), teams: room?.teams ?? [noTeam, noTeam], options: room?.options ?? noOptions, countdown: phase === 'starting' ? shown : 0, autoStart: phase === 'lobby' ? shown : 0, ping, error, format: room?.options.format ?? wanted, claim: shownClaim, forfeit: room?.forfeit ?? null };
+    state = { phase, code: room?.code ?? '', seats, mySeat: seats.findIndex(s => s?.you), teams: room?.teams ?? [noTeam, noTeam], options: room?.options ?? noOptions, countdown: phase === 'starting' ? shown : 0, autoStart: phase === 'lobby' ? shown : 0, ping, error, format: room?.options.format ?? wanted, claim: shownClaim, forfeit: room?.forfeit ?? null, locked: !!room?.locked, quick: !!room?.quick };
     emit({ t: 'state', state });
   }
   const setPhase = (p: LobbyPhase) => { phase = p; publish(); };
@@ -112,7 +116,7 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
   }
   function dropped(code: number) {
     const live = open; hang(); tellCam();
-    if (code === CLOSE.VERSION) return fail('version'); if (code === CLOSE.IDLE || code === CLOSE.ABUSE) return fail('kicked'); if (code === CLOSE.REPLACED) return fail('lost');
+    if (code === CLOSE.VERSION) return fail('version'); if (code === CLOSE.IDLE || code === CLOSE.ABUSE || code === CLOSE.KICKED) return fail('kicked'); if (code === CLOSE.REPLACED) return fail('lost');
     if (live || !lostAt) { lostAt = env.now(); tries = 0; }
     if (token ? env.now() - lostAt > REJOIN_MS : tries >= 3) return fail(token ? 'lost' : 'offline');
     if (session?.status === 'live') session.status = 'reconnecting';
@@ -165,7 +169,7 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
     },
     quickMatch(me, format = 'crew') { wanted = format; enter({ t: 'quick', v: PROTOCOL, me, format }, 'searching'); },
     leave, setSeat: seat => say({ t: 'seat', seat }), setLook: me => say({ t: 'me', me }), setReady: on => say({ t: 'ready', on }), setOptions: options => say({ t: 'options', options }),
-    start: () => say({ t: 'start' }), rematch: () => say({ t: 'rematch' }), toLobby: () => say({ t: 'lobby' }), claimWin: () => say({ t: 'claim' }), chat: id => say({ t: 'chat', id }),
+    start: () => say({ t: 'start' }), rematch: () => say({ t: 'rematch' }), toLobby: () => say({ t: 'lobby' }), claimWin: () => say({ t: 'claim' }), kick: seat => { const s = room?.seats[seat]; if (s) say({ t: 'kick', id: s.id }); }, setLocked: on => say({ t: 'lock', on }), chat: id => say({ t: 'chat', id }),
     shareUrl: () => (room ? `${env.page}?room=${room.code}` : env.page),
     get canResume() { return !token && !!saved(); }, resume() { const s = saved(); if (!s) return; enter(null, 'connecting'); take(s.t); },
     get inputDelay() { return inputDelay; }, set inputDelay(on) { inputDelay = on; if (session) session.delay = on; },

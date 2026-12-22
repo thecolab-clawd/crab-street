@@ -42,7 +42,7 @@ export class App implements AppApi {
   restart() { const l = this.last; if (l) void this.startMatch({ ...l.config, seed: (l.config.seed * 48271 + 11) >>> 1 }, this.devicesNow(l.devices)).catch(() => {}); }
   private devicesNow(d: SlotDevice[]) { const m = this.engine?.runner.devices; return m ? d.map(x => ({ slot: x.slot, deviceId: m.get(x.slot) ?? x.deviceId })) : d; }
   /** Back to the menus. Walking away from a running room or its results gives up the seat too, or the others get a ghost and the next match opens on top of the menu. Going back to the lobby keeps it. */
-  quit() { const room = this.online.state?.phase; if (room === 'results' || room === 'playing') this.online.leave(); this.token++; this.engine?.stopMatch(); this.input.setActive([]); this.input.flush(); audio.menuMusic(); this.engine?.menu.show(this.shot); this.engine?.showCourt(...this.wantCourt); }
+  quit() { const room = this.online.state?.phase; if (room === 'results' || room === 'starting' || room === 'playing') this.online.leave(); this.token++; this.engine?.stopMatch(); this.input.setActive([]); this.input.flush(); audio.menuMusic(); this.engine?.menu.show(this.shot); this.engine?.showCourt(...this.wantCourt); }
   endMatch() { this.token++; this.engine?.stopMatch(); this.input.setActive([]); audio.menuMusic(); this.engine?.menu.show(this.shot); }
   setSlotDevice(slot: number, deviceId: string | null) {
     const r = this.engine?.runner, ss = r?.session; if (!r || !ss) return; if (deviceId) { for (const [k, v] of r.devices) if (v === deviceId && k !== slot) r.devices.delete(k); r.devices.set(slot, deviceId); this.input.flush(deviceId); } else r.devices.delete(slot);
@@ -60,7 +60,7 @@ export class App implements AppApi {
     // No frames arrive in a hidden tab. A local match waits; an online one keeps listening so it is current on return.
     document.addEventListener('visibilitychange', () => { clearInterval(this.bg); const r = this.engine?.runner; if (!document.hidden) {
         this.lastT = performance.now(); // coming back to a local match: land on the pause menu, not in the middle of a tackle
-        if (this.engine?.playing && r?.session && !r.session.online && r.show?.mode !== 'over' && !this.ui?.blocking) for (const t of ['keydown', 'keyup'] as const) dispatchEvent(new KeyboardEvent(t, { code: 'Escape', key: 'Escape' })); return; } if (r?.session?.online) { let t = performance.now(); this.bg = window.setInterval(() => { const n = performance.now(); r.session?.update((n - t) / 1000, () => ({ mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 })); t = n; }, 200); } });
+        if (this.engine?.playing && r?.session && !r.session.online && r.show?.mode !== 'over' && !this.ui?.blocking) this.ui?.pause?.(); return; } if (r?.session?.online) { let t = performance.now(); this.bg = window.setInterval(() => { const n = performance.now(); r.session?.update((n - t) / 1000, () => ({ mx: 0, mz: 0, ax: 0, az: 0, buttons: 0 })); t = n; }, 200); } });
   }
   tick(dt: number, now: number) {
     try {

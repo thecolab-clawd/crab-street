@@ -70,6 +70,8 @@ export function readMessage(text: string): ClientMsg | 'version' | null {
     case 'chat': { const id = whole(own(x, 'id'), 0, QUICK_CHAT.length - 1); return id === undefined ? null : { t, id }; }
     case 'ready': { const on = own(x, 'on'); return typeof on === 'boolean' ? { t, on } : null; }
     case 'options': { const o = own(x, 'options'); return isObj(o) ? { t, options: o as Partial<WireOptions> } : null; } // checked field by field against the room's own options
+    case 'kick': { const id = whole(own(x, 'id'), 1, 2 ** 31); return id === undefined ? null : { t, id }; }
+    case 'lock': { const on = own(x, 'on'); return typeof on === 'boolean' ? { t, on } : null; }
     case 'start': case 'rematch': case 'lobby': case 'leave': case 'claim': return { t };
   }
   return null;

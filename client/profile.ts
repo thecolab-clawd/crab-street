@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto', resScale: 1, fpsCap: 0, motionBlur: false, shake: 1, camera: 'tele', camZoom: 1,
   master: .8, music: .6, sfx: .9, crowd: .7, ui: .7, mutedTracks: [],
   rumble: true, assistAim: .6, autoSwitch: 'full', bindings: {}, glyphs: 'auto', touchScale: 1, touchLeft: false, mouseAim: false, radar: false, hints: true,
-  colorblind: 'off', reducedMotion: false, bigText: false, playerMarkers: 'team', ballTrail: true,
+  inputDelay: false, colorblind: 'off', reducedMotion: false, bigText: false, playerMarkers: 'team', ballTrail: true,
 };
 const CHOICES: Partial<Record<keyof Settings, readonly unknown[]>> = {
   quality: ['auto', 'low', 'medium', 'high', 'ultra'], fpsCap: [0, 30, 60, 120], camera: ['tele', 'street', 'chase'], autoSwitch: ['off', 'passes', 'full'],
@@ -88,17 +88,41 @@ export function credFor(st: PlayerStats, won: boolean, pay: number) {
   return { lines, total };
 }
 
-class Profile {
-  data: Save; private timer = 0; private subs = new Set<() => void>();
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Two tabs changed the same save. `base` is what both started from. What was earned adds up, lists keep what either gained, and for the rest
+    whatever this tab changed wins. */
+export function mergeSave(base: Save, mine: Save, theirs: Save): Save {
+  const out: any = structuredClone(theirs), b: any = base, m: any = mine;
+  const pick = (o: any, b: any, m: any, keys: string[]) => { for (const k of keys) if (!same(b[k], m[k])) o[k] = structuredClone(m[k]); };
+  const add = (o: any, b: any, m: any, keys: string[]) => { for (const k of keys) o[k] = Math.max(0, (o[k] ?? 0) + (m[k] ?? 0) - (b[k] ?? 0)); };
+  const join = (o: any, b: any, m: any, k: string) => { o[k] = [...o[k].filter((x: string) => m[k].includes(x) || !b[k].includes(x)), ...m[k].filter((x: string) => !b[k].includes(x) && !o[k].includes(x))]; };
+  add(out, b, m, ['cred']); add(out.totals, b.totals, m.totals, Object.keys(m.totals)); add(out.seen, b.seen, m.seen, Object.keys(m.seen)); for (const k of ['owned', 'tour', 'drills']) join(out, b, m, k);
+  pick(out, b, m, ['name', 'ball', 'active', 'tourChar']); pick(out.quick, b.quick, m.quick, Object.keys(m.quick)); pick(out.looks, b.looks, m.looks, ['0', '1', '2']);
+  pick(out.settings, b.settings, m.settings, Object.keys(m.settings).filter(k => k !== 'mutedTracks')); join(out.settings, b.settings, m.settings, 'mutedTracks'); return parseSave(out);
+}
+/** Other tabs may have the game open too, so the file is never simply overwritten: `base` remembers what it said when this tab last looked. */
+export class Profile {
+  data: Save; private base: Save | null; private timer = 0; private subs = new Set<() => void>(); private syncs = new Set<() => void>();
   constructor() {
-    let raw: unknown = null; try { raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* damaged or blocked: start fresh */ }
-    this.data = parseSave(raw);
-    try { addEventListener('pagehide', () => this.flush()); } catch { /* not in a page */ }
+    this.data = this.read() ?? parseSave(null); this.base = structuredClone(this.data);
+    try { addEventListener('pagehide', () => this.flush()); addEventListener('storage', e => { if (e.key === KEY) this.pull(); }); } catch { /* not in a page */ }
   }
+  private read(): Save | null { try { const t = localStorage.getItem(KEY); return t === null ? null : parseSave(JSON.parse(t)); } catch { return null; /* damaged or blocked: start fresh */ } }
+  /** Same objects, new contents: open screens hold on to `settings` and `quick`. */
+  private adopt(s: Save) { const { settings, quick } = this.data; Object.assign(this.data, s, { settings: Object.assign(settings, s.settings), quick: Object.assign(quick, s.quick) }); }
+  /** Another tab saved. Take it in, on top of anything here that is not saved yet. */
+  private pull() { const there = this.read(); if (!there || !this.base || same(there, this.base)) return; this.adopt(same(this.data, this.base) ? structuredClone(there) : mergeSave(this.base, this.data, there)); this.base = there; for (const f of this.syncs) f(); }
   get settings() { return this.data.settings; }
   /** Batched: sliders change this many times a second. */
   save() { for (const f of this.subs) f(); clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 250) as unknown as number; }
-  flush() { clearTimeout(this.timer); try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode or full: play on */ } }
+  /** Writes only what changed here, and checks the file first: the storage event may still be on its way, and never reaches a page being closed. */
+  flush() {
+    clearTimeout(this.timer); if (this.base && same(this.data, this.base)) return;
+    const there = this.base && this.read(); if (there && !same(there, this.base)) this.adopt(mergeSave(this.base!, this.data, there));
+    try { localStorage.setItem(KEY, JSON.stringify(this.data)); this.base = structuredClone(this.data); } catch { if (there) this.base = there; /* private mode or full: play on */ }
+  }
+  /** The save changed under us, in another tab. */
+  onSync(f: () => void) { this.syncs.add(f); return () => { this.syncs.delete(f); }; }
   onChange(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   owns(slot: CosmeticSlot | 'char', id: string) { return owns(this.data, slot, id); }
   earn(n: number) { this.data.cred = Math.min(9999999, this.data.cred + Math.max(0, Math.round(n))); this.save(); }
@@ -110,7 +134,7 @@ class Profile {
   grant(slot: string, id: string) { const k = slot + ':' + id; if (!this.data.owned.includes(k)) { this.data.owned.push(k); this.save(); } }
   seen(k: string) { return this.data.seen[k] ?? 0; }
   see(k: string) { this.data.seen[k] = this.seen(k) + 1; this.save(); }
-  reset() { this.data = parseSave(null); this.save(); }
+  reset() { this.data = parseSave(null); this.base = null; this.save(); }
 }
 export const profile = new Profile();
 export { defaultLook };

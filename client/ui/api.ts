@@ -69,10 +69,13 @@ export interface LobbyState {
   ping: number;                // ms, -1 unknown
   error: OnlineError | null;
   format?: 'crew' | 'duel';
+  locked?: boolean;            // nobody new gets in
+  quick?: boolean;             // made by quick match: its host cannot kick or lock
+  forfeit?: Team | null;       // who won because the other side left. Overrules the score
   claim?: number;              // duel, opponent gone: seconds until claimWin() works, 0 = now, -1 = nothing to claim
   autoStart?: number;          // quick match: seconds until it kicks off by itself. In 'results', seat.ready means voted for a rematch
 }
-export type OnlineError = 'not-found' | 'full' | 'offline' | 'lost' | 'version' | 'kicked';
+export type OnlineError = 'not-found' | 'full' | 'full-duel' | 'locked' | 'busy' | 'offline' | 'lost' | 'version' | 'kicked';
 export type OnlineEvent =
   | { t: 'state'; state: LobbyState }
   | { t: 'chat'; seat: number; phrase: number }        // index into QUICK_CHAT
@@ -97,6 +100,8 @@ export interface OnlineApi {
   shareUrl(): string;
   claimWin?(): void;
   toLobby?(): void;            // host, from results
+  kick?(seat: number): void;   // host of a private room, between matches
+  setLocked?(on: boolean): void; // host of a private room
   readonly canResume?: boolean; resume?(): void; // after a page reload
 }
 
@@ -166,6 +171,8 @@ export interface UiHandle {
   /** Something broke and the player should know. Goes back to the main menu when dismissed. */
   fatal(message: string): void;
   toast(message: string, color?: string): void;
+  /** Open the pause menu, as if the player had asked. Does nothing outside a match or when a menu is already up. */
+  pause?(): void;
   /** True while a menu wants all input: the runtime should feed neutral input to the sim. */
   readonly blocking: boolean;
 }

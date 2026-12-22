@@ -19,7 +19,7 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL crab-street
 
 - **Run exactly one process per address.** Two processes behind a load balancer do not share rooms, so half of all room codes would "not exist". To grow, use a bigger core or run separate sites. More cores do not help one process.
 - **Restarting ends every match.** Deploy when it is quiet. `/healthz` returns `{"ok":true,"rooms":n,"players":n}`; players 0 is a good moment.
-- Host close to the players. In simulated tests at 80 ms of ping your own player is almost never corrected; at 200 ms the ball and other players still drift from the truth and are eased back. There is an optional setting, `inputDelay`, off by default, which holds a player's own buttons back about 4 ticks on a slow line for a steadier picture.
+- Host close to the players. In simulated tests at 80 ms of ping your own player is almost never corrected; at 200 ms the ball and other players still drift from the truth and are eased back. There is an optional setting, "Steady a slow line" under Settings, Play, off by default, which holds a player's own buttons back about 4 ticks on a slow line for a steadier picture.
 
 ## Settings
 
@@ -39,6 +39,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL crab-street
 
 - One address may have a tenth of `MAX_ROOMS` standing at once, or a quarter of `MAX_PER_ADDRESS` if that is more. A dropped player's room counts until it expires.
 - Making a room or guessing a wrong code costs one try, joining half, coming back a quarter. An address has 20 tries (or `MAX_PER_ADDRESS` if larger) and earns one every two seconds.
+- Every frame a client sends counts against its limits, pings and pongs included. A client that floods is told so and cut off a second later.
+- Whoever starts a private room can lock it and remove people from it between matches. Quick matches have nobody in charge.
 - With IPv6 the limits are per /64, and eight times as much per /48.
 - Requests that dribble in are cut off after a few seconds, idle ones after 30.
 

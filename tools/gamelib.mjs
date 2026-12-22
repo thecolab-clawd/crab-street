@@ -1,5 +1,5 @@
 // Shared by shot.mjs and clip.mjs: build, serve and open the game in a scripted browser.
-import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { execSync, spawn } from 'node:child_process';
+import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url'; import { execSync, spawn } from 'node:child_process';
 import { launch } from './chrome.mjs';
 export const root = path.resolve(import.meta.dirname, '..');
 export const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const [k, ...v] = a.slice(2).split('='); return [k, v.length ? v.join('=') : true]; }));
@@ -28,6 +28,12 @@ export async function gameServer() {
   await esbuild.build({ entryPoints: [src + '/server/index.ts'], outfile: OUT + '/server.mjs', bundle: true, format: 'esm', platform: 'node', target: 'node20', define: { DEBUG: 'true' }, loader: { '.bin': 'binary' }, logLevel: 'error', banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" }, external: ['bufferutil', 'utf-8-validate'] });
   const port = 20000 + Math.floor(Math.random() * 30000), p = spawn(process.execPath, [OUT + '/server.mjs'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => p.kill());
   await new Promise(r => { p.stdout.once('data', r); setTimeout(r, 2500); }); return { url: `http://127.0.0.1:${port}/`, close: () => p.kill() };
+}
+/** The real server inside this process, so a test can reach into its rooms: set a score, fill a seat, refuse new rooms. */
+export async function labServer() {
+  await esbuild.build({ entryPoints: [src + '/server/app.ts'], outfile: OUT + '/lab.mjs', bundle: true, format: 'esm', platform: 'node', target: 'node20', define: { DEBUG: 'true' }, loader: { '.bin': 'binary' }, logLevel: 'error', banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" }, external: ['bufferutil', 'utf-8-validate'] });
+  const { startServer } = await import(pathToFileURL(OUT + '/lab.mjs')), app = await startServer({ host: '127.0.0.1', port: 0, root: OUT + '/public', origins: 'same', proxyHeader: '', maxRooms: 60, maxConns: 100, maxPerAddress: 50 }, m => console.log('  [server]', m));
+  return { url: `http://127.0.0.1:${app.port}/`, rooms: app.rooms, close: () => app.close() };
 }
 export async function open(url, { w = 640, h = 360, quality = 'low', settings = {}, query = '', scale = 1, browser, init } = {}) {
   const b = browser ?? await launch(); const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale }), page = await ctx.newPage(), errors = [];

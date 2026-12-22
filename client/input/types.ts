@@ -19,7 +19,7 @@ export const KEY_MOVES = ['up', 'down', 'left', 'right', 'skill'] as const;
 export type KeyAction = Action | typeof KEY_MOVES[number];
 
 export type MenuKey = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'alt' | 'alt2' | 'tabL' | 'tabR' | 'start' | 'any';
-export interface MenuEvent { device: string; k: MenuKey; repeat: boolean; }
+export interface MenuEvent { device: string; k: MenuKey; repeat: boolean; /** This press pauses a running match. Nothing else about an event may: what a key means in menus says nothing about play. */ pause?: boolean; }
 
 /** Glyph names on top of the actions: menu buttons and whole sticks. */
 export type GlyphName = KeyAction | 'ok' | 'back' | 'alt' | 'alt2' | 'tabL' | 'tabR' | 'start' | 'move' | 'aim' | 'dpad' | 'navLR';

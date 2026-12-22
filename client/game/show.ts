@@ -33,6 +33,7 @@ export class Show {
   /** Ask the runner to run the sim quickly through dead time once the film is over. */
   hurry(s: MatchState) { return !this.online && this.mode === 'play' && (s.phase === Phase.Intro || (s.phase === Phase.Goal && this.played)); }
   onEvent(e: SimEvent, s: MatchState) {
+    if (e.k === 'over') this.winner = e.id;
     if (e.k === 'goal') { this.goalInfo = { team: e.id === 1 ? 1 : 0, scorer: e.p >= 0 ? e.p : s.ball.last, assist: e.q, at: this.rec.clock }; this.mode = 'goal'; this.t = 0; this.played = false; this.lineState = null; }
     if (e.k === 'kickoff' && this.mode !== 'play' && this.mode !== 'over') this.toPlay(false);
   }
@@ -140,10 +141,11 @@ export class Show {
     this.reel++; this.t = 0; const had = !!this.replayState; this.replayState = null; if (had) { this.h.clear(); this.h.mode('play'); } if (this.reel === 1 && this.best && this.best !== this.clip) this.beginReplay(this.best, 0, true); void live;
   }
   private doOver(dt: number, live: MatchState): { pose: Pose; dt: number } {
-    const win = live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; if (!this.lineState) { this.podium(live, win); this.h.clear(); this.h.cheer(win); } 
+    const win = this.winner >= 0 ? this.winner : live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; if (!this.lineState) { this.podium(live, win); this.h.clear(); this.h.cheer(win); } 
     if (this.replayState) { const r = this.film(dt); if (r.end) { this.finish(); this.nextReel(live); } return { pose: this.p, dt: r.dt }; }
     const k = this.reel % 4, dur = k === 0 ? 3.6 : 3.2; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, this.lineState!, this.p); if (this.t >= dur) { this.nextReel(live); if (!this.replayState) this.finish(); } return { pose: this.p, dt };
   }
   private finish() { if (!this.doneSent) { this.doneSent = true; this.h.done(); } }
+  private winner = -1; // as the match announced it: after a forfeit the score says something else
   private wall = 0; private doneSent = false; private angle = .6;
 }

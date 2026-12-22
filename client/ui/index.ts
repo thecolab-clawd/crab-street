@@ -18,6 +18,7 @@ import { creator, locker, people } from './screens/people.ts';
 import { howto, settings } from './screens/settings.ts';
 import { lost, pause, results } from './screens/match.ts';
 export type * from './api.ts';
+declare const DEBUG: boolean;
 
 export function createUI(app: AppApi): UiHandle {
   const shell = new Shell(app), hud = new MatchHud(app.input, () => openPause(undefined)); let live: MatchConfig | null = null, isOnline = false, loader: ReturnType<typeof loading> | null = null, booted = false, turn = 0;
@@ -46,7 +47,7 @@ export function createUI(app: AppApi): UiHandle {
   void pick; void base;
   const menuUp = () => shell.stack.length > 0, resume = () => { shell.clear(); app.input.flush(); app.resume(); touch(); if (!isOnline) checkPads(); };
   const touch = () => app.input.setTouchVisible(!!live && !menuUp() && c.devices.some(d => d.deviceId === 'touch'));
-  function openPause(by?: string) { if (!live || menuUp()) return; app.pause(); shell.sfx('tear'); const s = hud.scoreText(); shell.push(pause(c, by, resume, s)); touch(); }
+  function openPause(by?: string) { if (!live || menuUp()) return; app.pause(); app.input.flush(); /* a direction held in play must not run through the menu */ shell.sfx('tear'); const s = hud.scoreText(); shell.push(pause(c, by, resume, s)); touch(); }
   function openLost(d: SlotDevice) {
     if (!live) return; if (!isOnline) app.pause(); shell.sfx('error');
     shell.push(lost(c, d.slot, d.deviceId, to => { app.setSlotDevice(d.slot, to); if (to) d.deviceId = to; else c.devices = c.devices.filter(x => x !== d); hud.setDevices(c.devices); if (hud.lessons && to) hud.lessons.setDevice(to); const i = shell.stack.findIndex(s => s.id === 'lost'); if (i >= 0) shell.stack.splice(i, 1); after(); }));
@@ -69,13 +70,14 @@ export function createUI(app: AppApi): UiHandle {
       const d = c.devices[0], id = e.device.id === 'kb2' ? 'kb1' : e.device.id; if (d.deviceId !== id) { d.deviceId = id; app.setSlotDevice(d.slot, id); hud.setDevices(c.devices); hud.lessons?.setDevice(id); touch(); }
     }
   });
+  profile.onSync(() => { app.settingsChanged(profile.settings, []); if (menuUp()) shell.refresh(); });
   app.online.on(e => { if (e.t === 'chat' && live && isOnline) hud.chat(e.seat, e.phrase); });
   shell.onStack = () => { document.body.classList.toggle('playing', !menuUp()); touch(); };
 
   const handle: UiHandle = {
     hud, get blocking() { return menuUp(); },
     update(dt) {
-      if (live && isOnline) hud.claim = app.online.state?.claim ?? -1; if (live && !menuUp()) { const p = app.input.menuEvents().find(e => e.k === 'start' && !e.repeat && (e.device === 'touch' || c.devices.some(d => d.deviceId === e.device))) ?? app.input.menuEvents().find(e => e.k === 'back' && !e.repeat && e.device === 'kb1'); if (p) { openPause(p.device); return; } }
+      if (live && isOnline) hud.claim = app.online.state?.claim ?? -1; if (live && !menuUp()) { const p = app.input.menuEvents().find(e => e.pause && !e.repeat && (app.input.device(e.device)?.kind !== 'pad' || c.devices.some(d => d.deviceId === e.device))); if (p) { openPause(p.device); return; } }
       shell.update(dt);
     },
     matchStarted(config, devices, online) {
@@ -83,11 +85,12 @@ export function createUI(app: AppApi): UiHandle {
       hud.lessons = c.meta?.kind === 'training' && c.meta.drill !== undefined ? new Lessons(c.meta.drill, c.devices[0]?.deviceId ?? 'kb1', app.input, app) : null; hud.setDevices(c.devices); hud.setVisible(true); loader = null; shell.clear(); touch(); checkPads();
     },
     matchOver(s, config) { if (!live) return; live = null; app.input.setTouchVisible(false); hud.setVisible(false); if (isOnline) app.endMatch?.(); else app.quit(); shell.reset(results(c, structuredClone(s), config)); if (!isOnline) app.input.flush(); },
+    pause() { openPause(undefined); },
     progress(v, label) { if (loader) loader.set(v, label); },
     fatal(message) { turn++; live = null; hud.setVisible(false); app.input.setTouchVisible(false); const s: Screen = { id: 'fatal', wall: 'ink', onBack: () => c.quitTo('main'), prompts: () => [], view: () => h('div.wait', null, big('Well, bugger', 'worn'), h('p', null, message), button('ok', 'Back to the menu', () => c.quitTo('main'), { cls: 'go' })) }; shell.reset(s); },
     toast: (m, col) => shell.toast(m, col),
   };
-  (window as any).__ui = { shell, c, hud, handle, fighters: rosterFighter, crew: (id: string) => crewInfo(crewById(id)) }; // for tools and tests
+  if (DEBUG || new URLSearchParams(location.search).has('dev')) (window as any).__ui = { shell, c, hud, handle, fighters: rosterFighter, crew: (id: string) => crewInfo(crewById(id)) }; // for tools and tests
   access(); app.audio.menuMusic(); void sheet;
   const code = /^[A-Z]{4}$/.exec((new URLSearchParams(location.search).get('room') ?? '').toUpperCase())?.[0];
   const begin = () => { booted = true; if (code) { history.replaceState(null, '', location.pathname); shell.reset(main(c), online(c, code)); } else shell.replace(main(c)); };

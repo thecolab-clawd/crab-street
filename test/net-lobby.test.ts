@@ -39,7 +39,7 @@ test('a page reload gets the seat back; a stolen or stale token gets nothing', (
 });
 test('errors reach the UI', () => {
   const w = new World(NET, 1, { MAX_ROOMS: '1' }), p = new Player(w, 'A', 1); p.api.joinRoom('ZZZZ', p.me()); w.run(500); assert.deepEqual([phase(p), p.api.state!.error], ['closed', 'not-found']);
-  const ps = lobby(w, 6), x = new Player(w, 'G', 9); x.api.joinRoom(ps[0].api.state!.code, x.me()); w.run(500); assert.equal(x.api.state!.error, 'full'); x.api.createRoom(x.me(), options); w.run(500); assert.equal(x.api.state!.error, 'full');
+  const ps = lobby(w, 6), x = new Player(w, 'G', 9); x.api.joinRoom(ps[0].api.state!.code, x.me()); w.run(500); assert.equal(x.api.state!.error, 'full'); x.api.createRoom(x.me(), options); w.run(500); assert.equal(x.api.state!.error, 'busy', 'no new rooms is not a full room'); x.api.quickMatch(x.me(), 'duel'); w.run(500); assert.equal(x.api.state!.error, 'busy');
   x.dead = true; x.api.quickMatch(x.me()); w.run(10_000); assert.equal(x.api.state!.error, 'offline'); w.close();
 });
 test('names, codes and messages from strangers', () => {
@@ -64,7 +64,7 @@ test('forty rooms come and go and leave nothing', () => {
 test('one address cannot fill the server with rooms, not even by hanging up on them', () => {
   const w = new World({ rtt: 10, jitter: 0, stallEvery: 0, stallMs: 0 }, 2, { MAX_ROOMS: '60' }); let made = 0;
   for (let i = 0; i < 30; i++) { const p = new Player(w, 'S' + i, i + 1); p.api.createRoom(p.me(), options); w.run(300); if (p.api.state?.code) made++; p.dead = p.stopped = true; p.sock.gone(1006); w.run(2200); }
-  assert.ok(made >= 6 && w.rooms.size <= 6, `${made} made, ${w.rooms.size} standing`); const q = new Player(w, 'Q', 99); q.api.quickMatch(q.me()); w.run(300); assert.equal(q.api.state!.error, 'full'); w.run(80_000); q.api.quickMatch(q.me()); w.run(300); assert.equal(phase(q), 'lobby', 'and it wears off'); w.close();
+  assert.ok(made >= 6 && w.rooms.size <= 6, `${made} made, ${w.rooms.size} standing`); const q = new Player(w, 'Q', 99); q.api.quickMatch(q.me()); w.run(300); assert.equal(q.api.state!.error, 'busy'); w.run(80_000); q.api.quickMatch(q.me()); w.run(300); assert.equal(phase(q), 'lobby', 'and it wears off'); w.close();
 });
 test('coming and going to annoy a room runs out', () => {
   const w = new World({ rtt: 4, jitter: 0, stallEvery: 0, stallMs: 0 }, 2), [a] = lobby(w, 1), x = new Player(w, 'X', 5); let came = 0; a.api.on(e => { if (e.t === 'joined') came++; }); const code = a.api.state!.code;
@@ -91,8 +91,36 @@ test('duel: a rematch takes both, and the one left behind waits in the room', ()
 });
 test('a closed tab: the link or the button in a new one leads back to the same seat, but an open tab is left alone', () => {
   const w = new World(NET, 4), [a, b] = ['A', 'B'].map((n, i) => new Player(w, n, i + 1)), tab = (p: Player, seed: number) => new Player(w, 'new', seed, w.net, 60, new Map(), p.shelf); a.api.createRoom(a.me(), duel); w.run(400); const code = a.api.state!.code; b.api.joinRoom(code, b.me()); w.run(400); a.api.start(); w.run(8000);
-  const twin = tab(b, 20); assert.equal(twin.api.canResume, false, 'two open tabs are two people'); twin.api.joinRoom(code, twin.me()); w.run(500); assert.equal(twin.api.state!.error, 'full'); twin.stopped = true;
+  const twin = tab(b, 20); assert.equal(twin.api.canResume, false, 'two open tabs are two people'); twin.api.joinRoom(code, twin.me()); w.run(500); assert.equal(twin.api.state!.error, 'full-duel'); twin.stopped = true;
   b.shut(); w.run(1000); const c = tab(b, 21); assert.equal(c.api.canResume, true); c.api.joinRoom(code.toLowerCase(), c.me()); w.run(1500); assert.equal(phase(c), 'playing'); assert.equal(c.api.state!.mySeat, 1); assert.equal(c.api.state!.seats[1]!.name, 'B'); assert.equal(tab(b, 22).api.canResume, false, 'taken');
   c.shut(); w.run(500); const d = tab(c, 23); d.api.resume(); w.run(1500); assert.equal(phase(d), 'playing');
   d.shut(); w.run(100); const kept = new Map(d.shelf); w.run(77_000); const e = new Player(w, 'E', 24, w.net, 60, new Map(), kept); e.api.joinRoom(code, e.me()); w.run(1500); assert.equal(phase(e), 'playing', 'seat gone: joins as anyone would'); assert.equal(e.api.state!.seats[1]!.name, 'E'); assert.equal(e.api.state!.error, null); w.close();
+});
+
+test('quick duel: an opponent who goes in the countdown leaves you waiting for the next one, not playing a bot', () => {
+  for (const how of ['leaves', 'drops'] as const) {
+    const w = new World(NET, 7), [a, b, c] = ['A', 'B', 'C'].map((n, i) => new Player(w, n, i + 1)); a.api.quickMatch(a.me(), 'duel'); w.run(400); b.api.quickMatch(b.me(), 'duel'); w.run(1000); assert.equal(phase(a), 'starting'); const code = a.api.state!.code;
+    if (how === 'leaves') b.api.leave(); else { b.dead = true; b.sock.gone(1006); } w.run(300); assert.equal(phase(a), 'lobby', how); w.run(8000); assert.equal(phase(a), 'lobby', 'and stays there'); assert.equal(a.session, null);
+    c.api.quickMatch(c.me(), 'duel'); w.run(400); assert.equal(c.api.state!.code, code, 'the next arrival gets the seat, held or not'); w.run(4500); assert.deepEqual([phase(a), phase(c)], ['playing', 'playing']); assert.equal(w.rooms.people, 2); w.close();
+  }
+  const w = new World(NET, 8), [a, b] = ['A', 'B'].map((n, i) => new Player(w, n, i + 1)); a.api.quickMatch(a.me(), 'duel'); w.run(400); b.api.quickMatch(b.me(), 'duel'); w.run(1000); b.sock.gone(1006); w.run(40); assert.ok(w.run(6000, () => phase(a) === 'starting' && !!a.api.state!.seats[1]?.connected), 'a blink is forgiven'); w.run(5000); assert.deepEqual([phase(a), phase(b)], ['playing', 'playing']); w.close();
+});
+test('quick duel: two people left waiting in different rooms are put together', () => {
+  const w = new World(NET, 9), [a, b, c, d] = ['A', 'B', 'C', 'D'].map((n, i) => new Player(w, n, i + 1)); for (const p of [a, b, c, d]) { p.api.quickMatch(p.me(), 'duel'); w.run(400); } assert.equal(w.rooms.size, 2); b.api.leave(); d.api.leave(); w.run(1500);
+  assert.equal(c.api.state!.code, a.api.state!.code); assert.equal(w.rooms.size, 1); assert.deepEqual(a.api.state!.seats.map(s => s?.name).sort(), ['A', 'C']); assert.ok(c.api.state!.seats[c.api.state!.mySeat]!.you); w.run(5000); assert.deepEqual([phase(a), phase(c)], ['playing', 'playing']); c.sock.gone(1006); assert.ok(w.run(6000, () => a.api.state!.seats.every(s => s?.connected)), 'and the new seat can be come back to'); w.run(500); assert.equal(phase(c), 'playing'); w.close();
+});
+test('private duel: leaving in the countdown goes back to the room; a crew just takes a bot', () => {
+  const w = new World(NET, 10), [a, b, c, d] = ['A', 'B', 'C', 'D'].map((n, i) => new Player(w, n, i + 1)); a.api.createRoom(a.me(), duel); w.run(400); b.api.joinRoom(a.api.state!.code, b.me()); w.run(400); a.api.start(); w.run(1000); assert.equal(phase(a), 'starting'); b.api.leave(); w.run(5000); assert.equal(phase(a), 'lobby');
+  c.api.createRoom(c.me(), options); w.run(400); d.api.joinRoom(c.api.state!.code, d.me()); w.run(400); c.api.start(); w.run(1000); d.api.leave(); w.run(5000); assert.equal(phase(c), 'playing'); w.close();
+});
+test('the host can send somebody home and lock the door', () => {
+  const w = new World(NET, 11), [a, b, c] = lobby(w, 3), code = a.api.state!.code, late = new Player(w, 'L', 9), at = (p: Player) => p.api.state!.mySeat;
+  b.api.kick!(at(c)); b.api.setLocked!(true); a.api.kick!(at(a)); w.run(400); assert.equal(a.api.state!.seats.filter(Boolean).length, 3, 'host only, and never yourself'); assert.equal(a.api.state!.locked, false);
+  a.api.setLocked!(true); w.run(300); assert.equal(b.api.state!.locked, true); late.api.joinRoom(code, late.me()); w.run(400); assert.equal(late.api.state!.error, 'locked'); b.sock.gone(1006); assert.ok(w.run(6000, () => a.api.state!.seats[at(b)]?.connected === true), 'a dropped player still gets back in'); w.run(300); assert.equal(phase(b), 'lobby');
+  const token = [...w.rooms.all()][0].seats[at(c)]!.token; a.api.kick!(at(c)); w.run(400); assert.deepEqual([phase(c), c.api.state!.error], ['closed', 'kicked']); assert.equal(c.api.canResume, false); assert.equal(w.rooms.resume(token, {} as any, 0), null); assert.equal(a.api.state!.seats.filter(Boolean).length, 2); c.api.joinRoom(code, c.me()); w.run(400); assert.equal(c.api.state!.error, 'locked');
+  a.api.setOptions({ open: true }); w.run(300); late.api.quickMatch(late.me()); w.run(400); assert.notEqual(late.api.state!.code, code, 'quick match respects the lock'); late.api.kick!(1); late.api.setLocked!(true); w.run(300); assert.equal(late.api.state!.locked, false, 'nobody owns a quick match');
+  a.api.setLocked!(false); w.run(300); c.api.joinRoom(code, c.me()); w.run(400); assert.equal(phase(c), 'lobby'); a.api.start(); w.run(5000); a.api.kick!(at(c)); w.run(300); assert.equal(phase(c), 'playing', 'not in the middle of a match'); w.close();
+});
+test('too many tries says so, instead of blaming the code', () => {
+  const w = new World({ rtt: 4, jitter: 0, stallEvery: 0, stallMs: 0 }, 2), x = new Player(w, 'X', 5); for (let i = 0; i < 30; i++) { x.api.joinRoom('CDFG', x.me()); w.run(20); } x.api.quickMatch(x.me()); w.run(50); assert.equal(x.api.state!.error, 'busy'); w.close();
 });

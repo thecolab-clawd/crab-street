@@ -15,4 +15,4 @@ League Gothic, Barlow Condensed, Big Shoulders Stencil, Covered By Your Grace.
 | n8ao | CC0-1.0 |
 | ws | MIT |
 | esbuild, TypeScript, Playwright (development only) | MIT, Apache-2.0, Apache-2.0 |
-| ffmpeg-static (development only, for clips) | GPL-3.0; not shipped with the game |
+| ffmpeg (optional, for making clips; not installed or shipped with the game) | GPL or LGPL, depending on the build |
