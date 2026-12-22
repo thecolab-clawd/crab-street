@@ -82,7 +82,7 @@ export interface PlayerState {
   hit: number;                // 0..1: this tackle, skill or kick has already had its effect
   burst: number;              // 0..60: ticks left of the change of pace a finished trick earns
   meetT: number;              // 0..60: ticks until this body is next due to play the ball, 1 on the last tick before contact. 0 = nothing planned
-  meetFoot: number;           // what plays it: 0 left foot, 1 right foot, 2 head. Holds after contact, until the next plan
+  meetFoot: number;           // what plays it: 0 left foot, 1 right foot, 2 head. Holds after contact, until the next plan. A keeper about to save: 0 left hand, 1 right hand, 2 both, or his body
   meetY: number;              // 0..4: height of the ball at that contact, metres
 }
 export interface BallState {

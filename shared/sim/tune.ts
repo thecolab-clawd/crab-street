@@ -26,7 +26,7 @@ export const BALL = {
 export const TOUCH = { reach: .62, receiver: .85, opp: .46, height: 1.45, heightOpp: 1.1, heightHung: .5, window: 2.4, hard: 17, hardOpp: 13.5, take: .5, grace: 40, block: .42, strikeH: 2.35, moonH: 3.7, wallH: 3, buffer: 8, bufferTarget: 40 };
 export const PASS = {
   arrive: 7, arriveHard: 12.5, minSpeed: 7, maxSpeed: 21, chargeTicks: 24, contact: 2, dur: 14, lobContact: 3, lobDur: 18,
-  stickPull: .16, maxPull: .16, cone: 1.25, lead: .92, err: .035,
+  stickPull: .16, maxPull: .16, cone: 1.25, lead: 1, through: 2, err: .035,
 };
 export const SHOT = {
   chargeTicks: 38, contact: 5, dur: 24, min: 15.5, max: 26.5, statSpeed: .09, place: 1.52, err: .034, errOver: .05, errRun: .022, errTurn: .035, errPress: .02,
@@ -42,7 +42,7 @@ export const TACKLE = {
 };
 export const HEAT = {
   meg: 22, tackle: 7, slide: 7, wallpass: 10, wallrun: 14, volley: 14, bicycle: 24, header: 8, beat: 10, goal: 8, concede: 20, pass: 1.6, save: 6,
-  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .14, gain: .23,
+  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .14, gain: .21,
   behind: .8, behindMax: 3,      // the crowd likes a comeback: extra a second for each goal a side is down, up to this many. The meter is the only thing that ever leans
 };
 /** Finishing a trick inside its last part flows straight into the next move or kick. */
