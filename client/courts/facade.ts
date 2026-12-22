@@ -1,6 +1,6 @@
 // Street-front buildings with modelled windows. Rooms behind the glass come from createRooms.
 import { Batch, em, sf, type Surf } from '../render/uber.ts';
-import type { Win } from '../render/sky.ts';
+import type { Win } from '../render/city.ts';
 import type { Rng } from '../render/util.ts';
 import { DARK, GALV, neon } from './props.ts';
 export interface FacadeO { x: number; z: number; ry: number; w: number; y0: number; h: number; wall: Surf; trim: Surf; style: 'villa' | 'deco' | 'block' | 'ware'; lit: number; depth?: number; floor?: number }
@@ -15,7 +15,7 @@ export function facade(b: Batch, wins: Win[], R: Rng, o: FacadeO) {
   }
   // Parapet with a bit of character per style.
   b.box(o.trim, o.w + .5, .22, .6, 0, o.h - .1, .12); b.box(o.wall, o.w, .8, .3, 0, o.h, -.1); b.box(o.trim, o.w + .16, .1, .44, 0, o.h + .8, -.1);
-  if (o.style === 'villa') { b.cyl(o.wall, 1.6, 1.6, .3, 0, o.h + .1, .05, 24, Math.PI / 2); b.torus(o.trim, 1.6, .09, 0, o.h + .15, .1, 0, 0, 6, 28); for (const e of [-1, 1]) { b.box(o.trim, .4, 1.3, .4, e * (o.w / 2 - .3), o.h, -.1); b.ball(o.trim, .24, e * (o.w / 2 - .3), o.h + 1.5, -.1, 10); } }
+  if (o.style === 'villa') { /* stepped gable with a cornice and a date panel, the usual finish on a 1910s shop row */ b.box(o.wall, 4.6, 1.25, .34, 0, o.h + .75, -.08); b.box(o.trim, 5, .16, .6, 0, o.h + 1.98, -.06); b.box(o.wall, 2.6, .6, .34, 0, o.h + 2.12, -.08); b.box(o.trim, 2.9, .13, .55, 0, o.h + 2.7, -.06); b.box(o.trim, 2.7, .62, .06, 0, o.h + 1.08, .1); for (const e of [-1, 1]) b.box(o.trim, .3, 1.25, .46, e * 2.3, o.h + .75, -.06); for (let i = 0; i < Math.floor(o.w / .8); i++) b.box(o.trim, .16, .22, .26, -o.w / 2 + .5 + i * .8, o.h - .32, .16); for (const e of [-1, 1]) { b.box(o.trim, .4, 1.3, .4, e * (o.w / 2 - .3), o.h, -.1); b.ball(o.trim, .24, e * (o.w / 2 - .3), o.h + 1.5, -.1, 10); } }
   if (o.style === 'deco') for (let i = -2; i <= 2; i++) b.box(o.wall, .5, 1.6 - Math.abs(i) * .35, .35, i * .55, o.h, .05);
   b.bar(GALV, .06, [o.w / 2 - .25, 0, .12], [o.w / 2 - .25, o.h, .12], 6); b.pop();
 }

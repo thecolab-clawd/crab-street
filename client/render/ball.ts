@@ -10,7 +10,7 @@ const exp = (s: string) => s.replace(/WOOL/g, WOOL).replace(/RETRO/g, RETRO);
 /** Displace on the GPU for shapes that change the silhouette; everything else is relief in the normal. */
 const VERT: Record<string, string> = {
   1: 'transformed*=1.+(H(normalize(position))-.07)*.8;',
-  2: 'vec3 d0=normalize(position); float f0=floor(uTime*9.),b0=h31(vec3(floor(d0.y*5.+.5),f0,7.)); transformed.xz+=step(.8,b0)*(vec2(h31(vec3(f0,1.,floor(d0.y*5.+.5))),h31(vec3(f0,2.,3.)))-.5)*.09; transformed=mix(transformed,floor(transformed*22.+.5)/22.,step(.86,h31(vec3(f0,3.,3.))));',
+  2: 'vec3 d0=normalize(position); float f0=floor(uTime*9.),b0=h31(vec3(floor(d0.y*5.+.5),f0,7.)); transformed.xz+=step(.8,b0)*(vec2(h31(vec3(f0,1.,floor(d0.y*5.+.5))),h31(vec3(f0,2.,3.)))-.5)*.05; transformed=mix(transformed,floor(transformed*46.+.5)/46.,step(.86,h31(vec3(f0,3.,3.))));',
 };
 function skinMaterial(id: string, k: Skin, fancy: boolean) {
   const rich = fancy && !!k.physical, m = rich ? new THREE.MeshPhysicalMaterial(k.physical as THREE.MeshPhysicalMaterialParameters) : new THREE.MeshStandardMaterial(); m.envMapIntensity = k.env ?? 1.15;

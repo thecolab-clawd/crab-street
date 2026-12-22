@@ -109,7 +109,7 @@ export class Batch {
       const glow = new Float32Array(b.n * 3); if (lights.length) bake(b.a[0], b.a[1], b.n, lights, glow); g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 3));
       g.setIndex(new THREE.BufferAttribute(b.n > 65535 ? b.idx.slice(0, b.ni) : new Uint16Array(b.idx.subarray(0, b.ni)), 1));
       const M = new THREE.Mesh(g, shell ? mats.shell : mats.solid); M.receiveShadow = true; M.castShadow = key.endsWith('s'); M.frustumCulled = !shell; if (key[0] === 'd') { M.layers.set(LAYER_NOMIRROR); M.userData.detail = 1; } root.add(M);
-      if (shell) { const G = new THREE.Mesh(g, mats.ghost); G.renderOrder = 5; G.frustumCulled = false; G.layers.set(LAYER_NOMIRROR); root.add(G); }
+      if (shell && key[0] !== 'd') { const G = new THREE.Mesh(g, mats.ghost); G.renderOrder = 5; G.frustumCulled = false; G.layers.set(LAYER_NOMIRROR); root.add(G); }
     });
     this.bins.clear(); return root;
   }
@@ -126,7 +126,7 @@ attribute vec3 aCol, aGlow; attribute vec4 aMat; attribute vec2 aFx; varying vec
 ${shell ? HIT_GLSL + '\nattribute vec4 aOut; varying float vGhost;' : 'uniform float uTime;'}`)
       .replace('#include <begin_vertex>', `vec3 transformed=position; vCol=aCol; vGlow=aGlow; vMat=aMat; vUv0=uv; vFx=uFx[int(aFx.x+.5)];
 if(aFx.y>0.){ vec3 q=(modelMatrix*vec4(position,1.)).xyz; float a=sin(uTime*2.1+q.x*1.7+q.z*1.3)+.5*sin(uTime*3.7+q.x*3.1+q.y*2.); transformed+=vec3(.25,.12,1.)*a*aFx.y; }
-${shell ? `if(aOut.w>0.){ float k=hitWave(position)*min(aOut.w,.3)*(aOut.w>.5?smoothstep(1.1,3.6,position.y):1.); transformed.xz+=aOut.xy*k; } vGhost=smoothstep(.0,1.2,dot(cameraPosition.xz,aOut.xy)-aOut.z)*step(.01,dot(aOut.xy,aOut.xy));` : ''}
+${shell ? `if(aOut.w>0.){ float k=hitWave(position)*min(aOut.w,.3)*(aOut.w>.5?smoothstep(1.1,3.6,position.y):1.); transformed.xz+=aOut.xy*k; } vGhost=smoothstep(-.05,.45,dot(cameraPosition.xz,aOut.xy)-aOut.z)*step(.01,dot(aOut.xy,aOut.xy));` : ''}
 
 #ifdef USE_INSTANCING
 vWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
@@ -139,7 +139,7 @@ vCol*=instanceColor;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray; uniform sampler2DArray uLay,uLayN; uniform sampler2D uAtlas,uNoise; uniform float uWet; varying vec3 vCol, vGlow, vWP, vWN; varying vec4 vMat; varying vec2 vUv0; varying float vFx; ${shell ? 'varying float vGhost;' : ''}
 vec4 csT; vec3 csN;`)
-      .replace('#include <map_fragment>', `${kind === 'shell' ? 'if(vGhost>.004) discard;' : kind === 'ghost' ? 'if(vGhost<=.004) discard; diffuseColor.a=mix(1.,.07,vGhost)*smoothstep(1.5,5.,length(vViewPosition));' : ''}
+      .replace('#include <map_fragment>', `${kind === 'shell' ? 'if(vGhost>.004) discard;' : kind === 'ghost' ? 'if(vGhost<=.004) discard; diffuseColor.a=mix(1.,.035,vGhost)*smoothstep(2.,6.,length(vViewPosition));' : ''}
 vec2 gx=dFdx(vUv0),gy=dFdy(vUv0); float lay=floor(vMat.w+.5); csN=vec3(0.,0.,1.);
 if(lay>14.5){ csT=textureGrad(uAtlas,vUv0,gx,gy); if(csT.a<.4) discard; csT.a=1.; }
 else { vec2 f=vec2(1.,-1.); csT=textureGrad(uLay,vec3(vUv0*f,lay),gx*f,gy*f); csN=textureGrad(uLayN,vec3(vUv0*f,lay),gx*f,gy*f).xyz*2.-1.; }

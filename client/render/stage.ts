@@ -7,7 +7,8 @@ import { PITCH } from '../../shared/constants.ts';
 import { GradeEffect } from './grade.ts';
 import { FloorMirror } from './mirror.ts';
 import { LAYER_NOENV, LAYER_NOMIRROR, U, clamp, noiseTex } from './util.ts';
-import { ORDER, PRESETS, gpuName, guess, isSoftware, type Preset } from './quality.ts';
+import { Governor } from './governor.ts';
+import { PRESETS, gpuName, guess, isSoftware, type Preset } from './quality.ts';
 
 type Look = CourtView['look'];
 export interface Stage {
@@ -28,7 +29,8 @@ export interface Stage {
   dispose(): void;
 }
 /** Extra hints a court may hang on its root for the stage. Optional, so any CourtView works. */
-export interface CourtHints { mirror?: number; envAt?: [number, number, number]; envPower?: number; hideInMirror?: THREE.Object3D[]; ao?: number; vignette?: number; fogColor?: string; }
+export interface CourtHints { mirror?: number; envAt?: [number, number, number]; envPower?: number; hideInMirror?: THREE.Object3D[]; ao?: number; vignette?: number; fogColor?: string;
+  /** Things to paint once per context (skies), and once per frame before the scene (water). */ prep?(r: THREE.WebGLRenderer): void; pre?(r: THREE.WebGLRenderer, s: THREE.Scene, c: THREE.PerspectiveCamera): void; }
 
 export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   let set = settings, q: Quality = settings.quality === 'auto' ? 'high' : settings.quality;
@@ -43,7 +45,8 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   const mirror = new FloorMirror(), pmrem = new THREE.PMREMGenerator(renderer), listeners = new Set<(q: Quality) => void>();
   let preset = PRESETS[q], view: CourtView | null = null, look: Look | null = null, hints: CourtHints = {}, envRT: THREE.WebGLRenderTarget | THREE.WebGLCubeRenderTarget | null = null;
   let composer: EffectComposer | null = null, grade: GradeEffect | null = null, bloom: BloomEffect | null = null, dof: DepthOfFieldEffect | null = null, dofPass: EffectPass | null = null;
-  let scale = 1, ema = 1 / 60, slowFor = 0, fastFor = 0, focus = 0, lost = false, W = 0, H = 0, calls = 0, tris = 0;
+  const gov = new Governor(q, settings.quality === 'auto', settings.fpsCap || 60);
+  let scale = 1, focus = 0, lost = false, W = 0, H = 0, calls = 0, tris = 0;
   const flashC = new THREE.Vector4(1, 1, 1, 0), prevVP = new THREE.Matrix4(), vp = new THREE.Matrix4();
 
   function buildPost() {
@@ -64,6 +67,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   function applyLook() {
     if (!look) return; const fc = new THREE.Color(hints.fogColor ?? '#0a0d14'); scene.fog = look.fog > 0 ? new THREE.FogExp2(fc, look.fog) : null; U.uFog.value.set(fc.r, fc.g, fc.b, look.fog);
     renderer.toneMappingExposure = look.exposure; grade?.set(look); if (bloom) bloom.intensity = look.bloom;
+    if (grade) grade.uniforms.get('grain')!.value = set.reducedMotion ? 0 : .016;
     if (grade && hints.vignette !== undefined) grade.uniforms.get('vig')!.value = hints.vignette;
   }
   /** Fit the key light's shadow box to the pitch (tight) or pitch plus the dressing around it (wide), and snap it to texels. */
@@ -83,7 +87,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
   function makeEnv() {
     envRT?.dispose(); envRT = null; scene.environment = null; if (!view) return;
     const t = new THREE.Scene(), old = view.root.parent, at = hints.envAt ?? [0, 2, 0], tm = renderer.toneMapping; t.add(view.root); U.uMirrorK.value = 0; renderer.toneMapping = THREE.NoToneMapping;
-    try { envRT = pmrem.fromScene(t, 0, .3, 400, { size: preset.env, position: new THREE.Vector3(...at) }) as THREE.WebGLRenderTarget; scene.environment = envRT.texture; scene.environmentIntensity = hints.envPower ?? 1; }
+    try { envRT = pmrem.fromScene(t, 0, .3, 600, { size: preset.env, position: new THREE.Vector3(...at) }) as THREE.WebGLRenderTarget; scene.environment = envRT.texture; scene.environmentIntensity = hints.envPower ?? 1; }
     catch (e) { console.warn('stage: environment capture failed', e); }
     renderer.toneMapping = tm; if (old) old.add(view.root);
   }
@@ -95,19 +99,14 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     mirror.resize(W * dpr, H * dpr, (hints.mirror ?? 0) > 0 ? preset.mirror : 0);
   }
   function setQuality(n: Quality) {
-    q = n; preset = PRESETS[q]; scale = 1; buildPost(); setupSun(); resize(); makeEnv(); applyLook(); listeners.forEach(f => f(q));
+    q = n; preset = PRESETS[q]; scale = 1; gov.reset(q); buildPost(); setupSun(); resize(); makeEnv(); applyLook(); listeners.forEach(f => f(q));
   }
-  /** Resolution first, preset second. Never climbs a preset by itself: bouncing is worse than either. */
   function adapt(dt: number) {
-    if (software || set.quality === 'ultra' || dt > .25 || document.hidden) return;
-    ema += (dt - ema) * .05; const want = 1 / (set.fpsCap || 60);
-    if (ema > want * 1.18) { slowFor += dt; fastFor = 0; } else if (ema < want * 1.05) { fastFor += dt; slowFor = 0; } else slowFor = fastFor = 0;
-    if (slowFor > .8 && scale > .62) { scale = Math.max(.6, scale - .1); slowFor = 0; resize(); }
-    else if (slowFor > 4 && set.quality === 'auto' && q !== 'low') { slowFor = 0; setQuality(ORDER[ORDER.indexOf(q) - 1]); }
-    else if (fastFor > 6 && scale < 1) { scale = Math.min(1, scale + .1); fastFor = 0; resize(); }
+    if (software || set.quality === 'ultra' || document.hidden) return; gov.auto = set.quality === 'auto'; gov.fps = Math.min(60, set.fpsCap || 60);
+    const v = gov.push(dt); if (!v) return; if (v.quality) setQuality(v.quality); else if (v.scale) { scale = v.scale; resize(); }
   }
   const onLost = (e: Event) => { e.preventDefault(); lost = true; };
-  const onRestored = () => { lost = false; buildPost(); setupSun(); resize(); makeEnv(); applyLook(); };
+  const onRestored = () => { lost = false; hints.prep?.(renderer); buildPost(); setupSun(); resize(); makeEnv(); applyLook(); };
   cv.addEventListener('webglcontextlost', onLost); cv.addEventListener('webglcontextrestored', onRestored);
   const ro = new ResizeObserver(() => resize()); ro.observe(cv);
   buildPost(); resize();
@@ -118,7 +117,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     setCourt(v, l) {
       if (view && view !== v) scene.remove(view.root);
       view = v; look = l ?? v?.look ?? null; hints = (v?.root.userData.hints as CourtHints) ?? {}; if (v) scene.add(v.root);
-      buildPost(); setupSun(); resize(); makeEnv(); applyLook();
+      gov.reset(q); buildPost(); setupSun(); resize(); makeEnv(); applyLook();
     },
     applySettings(s) {
       const before = set; set = s; if (s.quality !== before.quality) setQuality(s.quality === 'auto' ? guess(gpuName(renderer.getContext() as WebGL2RenderingContext)) : s.quality);
@@ -129,6 +128,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
       if (lost) return; adapt(dt); renderer.info.reset();
       flashC.w = Math.max(0, flashC.w - dt * (flashC.w * 7 + .15));
       scene.updateMatrixWorld(); camera.updateMatrixWorld();
+      hints.pre?.(renderer, scene, camera);
       if (mirror.rt) { mirror.render(renderer, scene, camera, hints.mirror ?? 0, hints.hideInMirror ?? []); renderer.shadowMap.autoUpdate = U.uMirrorK.value <= 0; }
       if (composer && grade) {
         const u = grade.uniforms; u.get('flashC')!.value.copy(flashC); vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

@@ -28,7 +28,7 @@ export interface ShellOpts {
   /** Where the wall strip lives in the atlas: v of the top row's top edge, height of one row. */ mural: { v1: number; rowH: number };
 }
 export function createShell(o: ShellOpts, mats: UberSet, p: Preset) {
-  const b = new Batch(), O = outline(), root = new THREE.Group(), T = .2, row = PERIMETER / ROWS; b.cast = true;
+  const b = new Batch(), fix = new Batch(), O = outline(), root = new THREE.Group(), T = .2, row = PERIMETER / ROWS; b.cast = true; fix.detail = true;
   const mouth = (a: Pt, c: Pt) => (a.side === 1 || a.side === 3) && Math.abs((a.z + c.z) / 2) < GW;
   const out = (a: Pt, c: Pt, w = 1) => { const nx = a.nx + c.nx, nz = a.nz + c.nz, l = Math.hypot(nx, nz), x = nx / l, z = nz / l; b.out = [x, z, ((a.x + c.x) / 2) * x + ((a.z + c.z) / 2) * z + T, w]; };
   const strip = (S: Surf, q: [number, number, number][], n: [number, number, number][], uv: number[]) => b.raw(S, q.flat(), n.flat(), uv, [0, 1, 2, 0, 2, 3], b.m);
@@ -46,10 +46,13 @@ export function createShell(o: ShellOpts, mats: UberSet, p: Preset) {
   // Posts outside the mesh; rails follow the curve. Offsets keep them off the playing face.
   const po = .09; let last = -9;
   for (let i = 0; i < O.length - 1; i++) {
-    const a = O[i], c = O[i + 1], hole = mouth(a, c), px = (q: Pt) => q.x + q.nx * po, pz = (q: Pt) => q.z + q.nz * po; out(a, c, 1);
+    const a = O[i], c = O[i + 1], hole = mouth(a, c), px = (q: Pt) => q.x + q.nx * po, pz = (q: Pt) => q.z + q.nz * po; out(a, c, 1); fix.out = b.out;
     for (const [y, r] of [[CH, .038], [WH + .05, .026], [3.35, .02]] as const) if (!(hole && y < GH)) b.bar(o.rail, r, [px(a), y, pz(a)], [px(c), y, pz(c)], p.detail ? 7 : 5);
     if (hole) b.bar(o.rail, .03, [px(a), GH + .1, pz(a)], [px(c), GH + .1, pz(c)], 6);
-    if (a.s - last > 2.45 && !(Math.abs(a.z) < GW + .2 && a.side % 2)) { last = a.s; b.cyl(o.post, .046, .046, CH - WH + .5, px(a), WH - .5, pz(a), p.detail ? 9 : 6); b.ball(o.post, .062, px(a), CH + .03, pz(a), 8); b.box(o.post, .14, .02, .14, px(a), WH, pz(a), Math.atan2(a.nx, a.nz)); for (const y of [2.2, 3.35, 4.5]) b.cyl(o.rail, .056, .056, .05, px(a), y, pz(a), 8); }
+    if (a.s - last > 2.45 && !(Math.abs(a.z) < GW + .2 && a.side % 2)) { last = a.s; b.cyl(o.post, .046, .046, CH - WH + .5, px(a), WH - .5, pz(a), p.detail ? 9 : 6); b.ball(o.post, .062, px(a), CH + .03, pz(a), 8); b.box(o.post, .14, .02, .14, px(a), WH, pz(a), Math.atan2(a.nx, a.nz)); for (const y of [2.2, 3.35, 4.5]) b.cyl(o.rail, .056, .056, .05, px(a), y, pz(a), 8); 
+      // what holds the mesh on: a flat tension bar up the post and a wire tie every half metre, twisted off on the outside
+      if (p.detail) { const tx = a.nz * .06, tz = -a.nx * .06; fix.bar(o.rail, .009, [a.x + a.nx * .055 + tx, WH + .05, a.z + a.nz * .055 + tz], [a.x + a.nx * .055 + tx, CH, a.z + a.nz * .055 + tz], 4); for (let y = WH + .32; y < CH; y += .56) { fix.torus(o.rail, .057, .005, px(a), y, pz(a), Math.PI / 2 + .16, 0, 4, 10); fix.bar(o.rail, .005, [px(a) + a.nx * .058, y, pz(a) + a.nz * .058], [px(a) + a.nx * .1 + tx, y - .03, pz(a) + a.nz * .1 + tz], 3); } } }
+    if (p.detail && !hole) for (const [y, d] of [[WH + .13, .012], [CH - .12, .02]] as const) fix.bar(o.rail, .006, [a.x + a.nx * .05, y - d * (i % 2), a.z + a.nz * .05], [c.x + c.nx * .05, y - d * ((i + 1) % 2), c.z + c.nz * .05], 3);
   }
   // Goals: chunky round frame, back stanchions, ground bar. aOut.w gives the shake; no ghosting.
   for (const e of [-1, 1]) {
@@ -60,7 +63,7 @@ export function createShell(o: ShellOpts, mats: UberSet, p: Preset) {
     for (const z of [-GW - .14, GW + .14]) { b.box(o.back, GD + .1, WH, .1, e * (HL + GD / 2 + .1), 0, z); }
     b.box(o.back, .12, .5, GW * 2 + .5, e * (HL + GD + .12), 0, 0);
   }
-  b.out = [0, 0, 0, 0]; const shell = b.build(mats, o.lights, true); root.add(shell);
+  b.out = [0, 0, 0, 0]; const shell = b.build(mats, o.lights, true); root.add(shell); if (p.detail) { root.add(fix.build(mats, o.lights, true)); } // too fine to ghost, shade or mirror
 
   // Cage mesh: one alpha-blended sheet. Mips average the wires down to a haze, so it never shimmers.
   const P: number[] = [], N: number[] = [], UVs: number[] = [], Ou: number[] = [], Ix: number[] = []; const rowsN = p.detail ? 9 : 5;
@@ -90,7 +93,7 @@ function wireTex(kind: 'chain' | 'net', size: number) {
   const S = Math.max(256, size), c = canvas(S, S, x => {
     x.fillStyle = '#800000'; x.fillRect(0, 0, S, S); const s = S / REP; x.lineCap = 'round';
     const line = (pts: [number, number][], w: number) => { for (const [lw, col] of [[w, '#50ff00'], [w * .55, '#b0ff00'], [w * .2, '#ffff00']] as const) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); pts.forEach(([a, b]) => x.lineTo(a, b)); x.stroke(); } };
-    if (kind === 'chain') for (let i = -1; i <= REP; i++) { const zig = (o: number) => Array.from({ length: REP * 2 + 5 }, (_, k): [number, number] => [(i + .5) * s + (k % 2 ? .53 : -.03) * s * o + (o < 0 ? s * .5 : 0), (k - 2) * s / 2]); line(zig(1), S * .017); line(zig(-1), S * .017); }
+    if (kind === 'chain') for (let i = -1; i <= REP; i++) { const pts: [number, number][] = []; for (let k = -2; k <= REP * 2 + 2; k++) { const right = (k + i) & 1, x = (i + (right ? 1.045 : -.045)) * s, y = k * s / 2; pts.push([x, y - s * .035], [x, y + s * .035]); } line(pts, S * .0165); }
     else { for (let i = -REP; i <= REP * 2; i++) { line([[i * s, 0], [i * s + S, S]], S * .017); line([[i * s, 0], [i * s - S, S]], S * .017); } x.fillStyle = '#d0ff00'; for (let j = 0; j <= REP * 2; j++) for (let i = 0; i <= REP * 2; i++) if ((i + j) % 2 === 0) { x.beginPath(); x.arc(i * s / 2, j * s / 2, S * .017, 0, 7); x.fill(); } }
   });
   const t = texOf(c, false); t.anisotropy = 8; return t;
@@ -99,8 +102,8 @@ function netMesh(P: number[], N: number[], T: number[], O: number[], I: number[]
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('aOut', new THREE.Float32BufferAttribute(O, 4)); g.setIndex(I);
   const n = P.length / 3, G1 = new Float32Array(n * 3), G2 = new Float32Array(n * 3); bake(P, N, n, o.lights, G1); bake(P, N.map(v => -v), n, o.lights, G2); g.setAttribute('aGlow', new THREE.BufferAttribute(G1.map((v, i) => Math.max(v, G2[i])), 3));
   const rep = 1 / (o.cell * REP);
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: wireTex(o.kind, o.size) }, uC: { value: new THREE.Color(o.color) }, uLit: { value: new THREE.Color(o.lit) }, uA: { value: o.alpha }, uAvg: { value: o.kind === 'chain' ? .2 : .17 }, uHit: U.uHit, uHitV: U.uHitV, uTime: U.uTime, uBall: U.uBall, uFog: U.uFog },
-    vertexShader: `attribute vec4 aOut; attribute vec3 aGlow; varying vec2 q; varying vec3 l; varying float gh,D; uniform vec4 uBall; ${HIT_GLSL} void main(){ vec3 p=position; q=uv*${rep.toFixed(4)}; ${o.goal ? `float k=hitWave(p)*.42; p+=normal*k*aOut.w; vec3 e=uBall.xyz-p; float d=length(e); p.y-=.03*aOut.w; p+=normal*aOut.w*.0; if(d<.75){ float push=max(0.,.2-dot(p-uBall.xyz,normal))*smoothstep(.75,.1,d); p+=normal*min(push,.42); } gh=0.;` : `p.xz+=aOut.xy*hitWave(p)*.32*aOut.w; gh=smoothstep(0.,1.2,dot(cameraPosition.xz,aOut.xy)-aOut.z);`} l=aGlow; vec4 v=viewMatrix*vec4(p,1.); D=-v.z; gl_Position=projectionMatrix*v; }`,
-    fragmentShader: `uniform sampler2D uT; uniform vec3 uC,uLit; uniform float uA,uAvg; varying vec2 q; varying vec3 l; varying float gh,D; ${FOG_GLSL} void main(){ vec4 t=texture2D(uT,q); float w=max(fwidth(q.x),fwidth(q.y))*4.; float a=mix(t.g,uAvg,smoothstep(.1,.27,w))*uA*mix(1.,.06*smoothstep(1.5,5.,D),gh); if(a<.004) discard; vec3 c=uC*(uLit+l)*mix(.55,1.35,smoothstep(.3,1.,t.r)); gl_FragColor=vec4(csFog(c,D),a); ${OUT_GLSL} }` });
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: wireTex(o.kind, o.size) }, uC: { value: new THREE.Color(o.color) }, uLit: { value: new THREE.Color(o.lit) }, uA: { value: o.alpha }, uAvg: { value: o.kind === 'chain' ? .2 : .17 }, uHit: U.uHit, uHitV: U.uHitV, uTime: U.uTime, uBall: U.uBall, uFog: U.uFog, uNoise: U.uNoise },
+    vertexShader: `attribute vec4 aOut; attribute vec3 aGlow; varying vec2 q; varying vec3 l; varying float gh,D; varying vec2 vR; uniform sampler2D uNoise; uniform vec4 uBall; ${HIT_GLSL} void main(){ vec3 p=position; q=uv*${rep.toFixed(4)}; ${o.goal ? `float k=hitWave(p)*.42; p+=normal*k*aOut.w; vec3 e=uBall.xyz-p; float d=length(e); p.y-=.03*aOut.w; p+=normal*aOut.w*.0; if(d<.75){ float push=max(0.,.2-dot(p-uBall.xyz,normal))*smoothstep(.75,.1,d); p+=normal*min(push,.42); } gh=0.;` : `p.xz+=aOut.xy*hitWave(p)*.32*aOut.w; gh=smoothstep(-.05,.45,dot(cameraPosition.xz,aOut.xy)-aOut.z);`} l=aGlow; vR=vec2(textureLod(uNoise,uv*vec2(.031,.09)+.13,0.).r*smoothstep(2.6,0.,uv.y-1.1)+textureLod(uNoise,uv*vec2(.013,.05),0.).g*.35,1.); vec4 v=viewMatrix*vec4(p,1.); D=-v.z; gl_Position=projectionMatrix*v; }`,
+    fragmentShader: `uniform sampler2D uT; uniform vec3 uC,uLit; uniform float uA,uAvg; varying vec2 q; varying vec3 l; varying float gh,D; varying vec2 vR; ${FOG_GLSL} void main(){ vec4 t=texture2D(uT,q); float w=max(fwidth(q.x),fwidth(q.y))*4.; float a=mix(t.g,uAvg,smoothstep(.1,.27,w))*uA*vR.y*smoothstep(.35,1.7,D)*mix(1.,.05*smoothstep(3.,7.,D),gh); if(a<.004) discard; vec3 c=mix(uC,vec3(.34,.15,.07),${o.kind === 'chain' ? 'smoothstep(.52,.8,vR.x)*.75' : '0.'})*(uLit+l)*mix(.45,1.5,smoothstep(.3,1.,t.r)); gl_FragColor=vec4(csFog(c,D),a); ${OUT_GLSL} }` });
   const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.layers.set(o.goal ? 0 : LAYER_NOMIRROR); if (!o.goal) M.layers.enable(LAYER_NOENV); return M;
 }

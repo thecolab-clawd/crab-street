@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import type { Stage } from '../render/stage.ts';
 import { createFloor } from '../render/floor.ts';
 import { Batch, em, sf, uberSet, type BakeLight } from '../render/uber.ts';
-import { createCity, createRooms, createSea, createSky, type SkyOpts, type Tower, type Win } from '../render/sky.ts';
+import { createRooms, type Win } from '../render/city.ts';
 import { createHalos, createMotes, createRain, createShafts, type Halo } from '../render/air.ts';
-import { U, rng, LAYER_NOENV, OUT_GLSL } from '../render/util.ts';
+import { rng } from '../render/util.ts';
 import { createShell } from './pitch.ts';
 import { keyLight, lamp, type Built, type Spot } from './common.ts';
 import { Atlas, POSTERS, crab, floorArt, halftone, piece, poster, rollerEdges, splat, text, textM, weather } from './art.ts';
 import { DARK, GALV, RUB, acUnit, bin, bleacher, cone, crate, dish, door, drum, ladder, neon, pallet, planter, sofa, softPath, tank, vending } from './props.ts';
 import { facade, signBox } from './facade.ts';
+import { skyline } from './skyline.ts';
 const PINK = '#ff1f7a', CYAN = '#16d8ff', AMBER = '#ffb050';
 
 export function krd(rain: boolean, stage: Stage): Built {
@@ -76,21 +77,17 @@ export function krd(rain: boolean, stage: Stage): Built {
   for (let i = 0; i < loop.length - 1; i++) { if (i === F.length - 1) continue; const a = loop[i], c = loop[i + 1], n = 8; b.sag(RUB, .012, a, c, .75, 10, 4); b.bar(DARK, .035, [a[0], 0, a[2]], a); for (let k = 0; k < n; k++) { const t = (k + .5) / n, x = a[0] + (c[0] - a[0]) * t, y = a[1] + (c[1] - a[1]) * t - 3 * t * (1 - t), z = a[2] + (c[2] - a[2]) * t, h = k % 5 === 2 ? '#ff6f4a' : '#ffc47a'; b.cyl(RUB, .025, .02, .07, x, y - .07, z, 6); b.ball(em(h, 7), .055, x, y - .12, z, low ? 6 : 9, 1.15); halos.push({ p: [x, y - .12, z], c: h, s: .42, i: .5 }); } } b.bar(DARK, .035, [-16.6, 0, 10], [-16.6, 5.2, 10]);
 
   // ---- the street and what is across it
-  const V = sf('blocks', '#8f8878', .9), T = sf('concrete', '#c9bfa8', .8); const A = '#a85a44';
-  const facs: [number, number, number, number, number, string, 'villa' | 'deco' | 'block', number][] = [[-29, -27, 0, 12, 20, A, 'villa', .5], [-15.5, -27.5, 0, 14, 22, '#c9b58e', 'deco', .6], [-1.4, -27, 0, 13.4, 18.6, '#4f7f80', 'villa', .62], [12.6, -27.8, 0, 14, 23, '#7c4438', 'block', .6], [27, -27, 0, 14, 19.5, '#b8a48a', 'villa', .5]];
-  for (const [x, z, ry, w, h, c, style, lit] of facs) facade(b, wins, R, { x, z, ry, w, y0: -13.2, h, wall: sf(c === A || style === 'block' ? 'brick' : 'blocks', c, .9), trim: T, style, lit });
-  facade(b, wins, R, { x: -33, z: -4, ry: Math.PI / 2, w: 24, y0: -13.2, h: 21.5, wall: sf('brick', '#8f4a3a', .9), trim: T, style: 'deco', lit: .5 }); facade(b, wins, R, { x: 33, z: -3, ry: -Math.PI / 2, w: 24, y0: -13.2, h: 20.5, wall: V, trim: sf('concrete', '#6f7680', .8), style: 'block', lit: .55 }); facade(b, wins, R, { x: -14, z: 27, ry: Math.PI, w: 26, y0: -10, h: 24, wall: sf('brick', '#70453a', .9), trim: T, style: 'villa', lit: .55 }); facade(b, wins, R, { x: 14, z: 28, ry: Math.PI, w: 27, y0: -10, h: 19, wall: V, trim: T, style: 'block', lit: .6 });
+  const V = sf('concrete', '#8f8878', .9), T = sf('concrete', '#c9bfa8', .8); const A = '#a85a44';
+  // Two and three storeys, as the real road is: parapets end below the eye, and one gap looks straight down a side street to the water.
+  const facs: [number, number, number, number, number, string, 'villa' | 'deco' | 'block', number][] = [[-31, -27, 0, 13, 13.4, A, 'villa', .4], [-17.6, -27.4, 0, 13.6, 14.4, '#c9b58e', 'deco', .45], [-2.4, -27, 0, 16.4, 12.6, '#7d9490', 'villa', .45], [19.2, -27.6, 0, 14, 14.8, '#7c4438', 'block', .45], [33.2, -27, 0, 13.6, 12.4, '#b8a48a', 'villa', .4]];
+  for (const [x, z, ry, w, h, c, style, lit] of facs) facade(b, wins, R, { x, z, ry, w, y0: -13.2, h, wall: sf(c === A || style === 'block' ? 'brick' : 'concrete', c, .9), trim: T, style, lit });
+  facade(b, wins, R, { x: -33, z: -4, ry: Math.PI / 2, w: 24, y0: -13.2, h: 17.5, wall: sf('brick', '#8f4a3a', .9), trim: T, style: 'deco', lit: .5 }); facade(b, wins, R, { x: 33, z: -3, ry: -Math.PI / 2, w: 24, y0: -13.2, h: 15.6, wall: V, trim: sf('concrete', '#6f7680', .8), style: 'block', lit: .55 }); facade(b, wins, R, { x: -14, z: 27, ry: Math.PI, w: 26, y0: -10, h: 24, wall: sf('brick', '#70453a', .9), trim: T, style: 'villa', lit: .55 }); facade(b, wins, R, { x: 14, z: 28, ry: Math.PI, w: 27, y0: -10, h: 19, wall: V, trim: T, style: 'block', lit: .6 });
   b.box(sf('gravel', '#23262d', .9), 120, .1, 12.6, 0, -13.3, -20.8); for (const z of [-26, -15.6]) b.box(slab, 120, .16, 2, 0, -13.25, z); for (let x = -40; x < 40; x += 4) b.box(em('#cfd4d8', .25), 1.8, .02, .12, x, -13.2, -20.8);
-  for (const [x, s, h, c, y] of [[-15.5, 'HOT CHIPS', 1.1, AMBER, 5.9], [12.6, 'KEBABS', 1.1, PINK, 6.4], [-28.5, 'LAUNDRY', 1, CYAN, 3.8]] as const) { b.push(x, y, -26.4); signBox(b, s, h, c, 5.5, c === PINK ? 1 : 0); b.pop(); halos.push({ p: [x, y + .5, -26], c, s: 6, i: .11 }); }
-  for (const [x, y, z, ry, s, c] of [[-32.6, 3.4, 3, Math.PI / 2, 'RECORDS', CYAN], [-12, 6.6, 26.6, Math.PI, 'BINGO', AMBER], [13, 4.6, 27.6, Math.PI, 'TATTOO', PINK]] as const) { b.push(x, y, z, ry); signBox(b, s, 1.3, c, 6); b.pop(); halos.push({ p: [x * .98, y + .6, z * .98], c, s: 6, i: .12 }); }
+  for (const [x, s, h, c, y] of [[-8.6, 'HOT CHIPS', .5, AMBER, .75], [14.7, 'KEBABS', .7, PINK, 2.7], [-30.5, 'LAUNDRY', .8, CYAN, 1.6]] as const) { b.push(x, y, -26.4); signBox(b, s, h, c, 5.5, c === PINK ? 1 : 0); b.pop(); halos.push({ p: [x, y + .5, -26], c, s: 6, i: .11 }); }
+  for (const [x, y, z, ry, s, c] of [[-32.6, 1.6, 6, Math.PI / 2, 'RECORDS', CYAN], [-12, 6.6, 26.6, Math.PI, 'BINGO', AMBER], [13, 4.6, 27.6, Math.PI, 'TATTOO', PINK]] as const) { b.push(x, y, z, ry); signBox(b, s, 1.3, c, 6); b.pop(); halos.push({ p: [x * .98, y + .6, z * .98], c, s: 6, i: .12 }); }
   for (let x = -36; x < 40; x += 9) { b.box(sf('steel', '#3c4048', .6, .3), 8.4, .18, 2.6, x, -9.6, -26); b.bar(DARK, .06, [x, -13, -16.4], [x, -7.4, -16.4]); b.bar(DARK, .04, [x, -7.4, -16.4], [x, -7.1, -17.8]); b.ball(em('#ffd8a0', 8), .16, x, -7.15, -17.9, 8, .6); halos.push({ p: [x, -7.2, -17.9], c: '#ffbf70', s: 2.6, i: .4 }); b.box(em(R.pick([AMBER, PINK, CYAN, '#fff0d0']), 1.6), 6.4, 1.5, .1, x, -12.2, -26.75); }
 
-  // ---- skyline
-  const tw: Tower[] = [], cr = rng(88), put = (t: Tower) => { if (!tw.some(o => Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 1 && Math.abs(o.z - t.z) < (o.d + t.d) / 2 + 1)) tw.push(t); }; for (let i = 0; i < 190; i++) { const x = cr.r(-170, 170), z = cr.r(-190, -62), k = Math.exp(-((x + 30) ** 2) / 5200); put({ x, z, w: cr.r(9, 20), d: cr.r(9, 18), h: cr.r(12, 24) + k * cr.r(8, 62), y0: -20, c: cr.pick(['#1c2740', '#232f49', '#2b3247', '#1a2236', '#303a52']), lit: cr.r(.25, .6) }); } for (let i = 0; i < 70; i++) { const a = cr.r(-.5, 3.7), r = cr.r(62, 120); put({ x: Math.cos(a) * r, z: Math.sin(a) * r * .9 + 12, w: cr.r(10, 20), d: cr.r(10, 20), h: cr.r(14, 40), y0: -20, c: cr.pick(['#1c2740', '#232f49', '#2b3247']), lit: cr.r(.25, .5) }); }
-  const city = createCity(tw); root.add(city); b.push(-52, -18, -148); { const S = sf('concrete', '#8f9cb0', .7), n: [number, number][] = [[5, 0], [2.3, 12], [1.9, 62], [4.6, 66], [5.4, 69], [5.2, 72.5], [3.4, 74], [3.2, 77], [1.2, 78.5], [1, 88], [.42, 88.6], [.3, 108], [0, 109]]; b.lathe(S, n, 0, 0, 0, 18); for (const [r, y, c] of [[5.5, 70.6, CYAN], [4.8, 67, PINK], [3.5, 75.6, CYAN]] as const) b.torus(em(c, 5), r, .32, 0, y, 0, Math.PI / 2, 0, 5, 26); b.ball(em('#ff2418', 14, 2), .5, 0, 109, 0, 8); } b.pop(); halos.push({ p: [-52, 91, -148], c: '#ff3020', s: 6, i: .6, ch: 2 }, { p: [-52, 53, -146], c: CYAN, s: 20, i: .2 });
-  { const hill = sf('plain', '#1b2740', 1), pr: [number, number][] = [[190, 0], [120, 7], [62, 19], [34, 28], [16, 33], [8, 33.5], [0, 32]]; b.lathe(hill, pr, 120, -24, -400, 40); b.lathe(hill, pr.map(([r, y]) => [r * .7, y * .45]), -190, -24, -390, 30); }
-  const sunDir = new THREE.Vector3(-.75, .02, -.66), so: SkyOpts = rain ? { zenith: '#0a1220', mid: '#18283c', horizon: '#3d3f55', ground: '#0b111c', sun: sunDir, sunColor: '#ff9a70', sunI: 0, glow: '#ff5a6a', glowI: .16, cloud: .85, cloudLit: '#3a3f55', cloudDark: '#121a28', stars: 0, aurora: 0 } : { zenith: '#0a1c40', mid: '#1f4f8c', horizon: '#e0876a', ground: '#0d1526', sun: sunDir, sunColor: '#ffb080', sunI: 0, glow: '#ff6a4a', glowI: .5, cloud: .42, cloudLit: '#d9779a', cloudDark: '#1c2f58', stars: .5, aurora: 0 };
-  root.add(createSky(so)); const sea = createSea(so, -24, '#0a1a30', '#12304c', low ? 20 : 40, [{ p: [-52, 50, -148], c: CYAN, i: .5 }]); sea.position.z = -500; root.add(sea);
+  const S = skyline(rain, stage, halos); root.add(S.root, S.traffic);
 
   // ---- assemble
   root.add(b.build(mats, L)); if (wins.length) root.add(createRooms(wins, rng(12)));
@@ -99,21 +96,15 @@ export function krd(rain: boolean, stage: Stage): Built {
   const sh = createShell({ cap: sf('steel', '#c9ccd0', .45, .3), back: sf('blocks', '#6b717c', .9), post: sf('steel', '#2b3038', .45, .7), rail: sf('steel', '#363c46', .4, .75), goal: sf('steel', '#f4f1e6', .32, .05), lights: L, mesh: { kind: 'chain', color: '#93a2b4', alpha: .62, cell: .1, lit: '#59657c' }, net: { color: '#f3f0e6', cell: .115 }, mural: at.mural }, mats, p); root.add(sh.root); junk.push(sh);
   // turning fans
   const fans: THREE.Object3D[] = []; for (const [x, y, z, r] of [[8.3 + .255, .12 + 1.25 * .45, -11.2 + .39, .4], [8.3 + .255, 1.3 + .12 + 1.1 * .45, -11.3 + .365, .35], [10 + .26, .12 + 1.2 * .45, -11.9 + .37, .38]] as const) { const f = new Batch(); for (let i = 0; i < 4; i++) { f.push(0, 0, 0, 0, 1, 0, i * Math.PI / 2); f.box(sf('plain', '#4a525a', .6), .16, r * .92, .02, 0, .02, 0, .5); f.pop(); } const g = f.build(mats, []); g.position.set(x, y, z); g.children.forEach(c => c.layers.set(3)); root.add(g); fans.push(g); }
-  root.add(createHalos(halos), createShafts([{ a: [0, 4.6, -13.2], b: [0, -2, -8], w0: [4, .3], w1: [6, 2], c: PINK, i: .035, ch: 7 }, { a: [-14, 9.5, 8], b: [-3, 0, 0], w0: [.25, .25], w1: [4.6, 3.4], c: '#cfe0ff', i: .05 }, { a: [14, 9.5, 8], b: [4, 0, 0], w0: [.25, .25], w1: [4.6, 3.4], c: '#cfe0ff', i: .04 }], low ? 3 : 5), createMotes(260 * p.particles | 0, [-17, .2, -12, 17, 6, 10], '#ffd8b0', .012, .7), traffic());
+  root.add(createHalos(halos), createShafts([{ a: [0, 4.6, -13.2], b: [0, -2, -8], w0: [4, .3], w1: [6, 2], c: PINK, i: .035, ch: 7 }, { a: [-14, 9.5, 8], b: [-3, 0, 0], w0: [.25, .25], w1: [4.6, 3.4], c: '#cfe0ff', i: .05 }, { a: [14, 9.5, 8], b: [4, 0, 0], w0: [.25, .25], w1: [4.6, 3.4], c: '#cfe0ff', i: .04 }], low ? 3 : 5), createMotes(260 * p.particles | 0, [-17, .2, -12, 17, 6, 10], '#ffd8b0', .012, .7));
   if (rain) root.add(createRain(low ? 700 : 2600 * p.particles | 0, '#a8c4e8'));
   // real lights: floodlight key, hemisphere from the sky, then neon as rims in order of worth
   const sun = new THREE.Vector3(-.62, 1, .34); root.add(keyLight(sun, rain ? '#cfe0ff' : '#ffe9d2', rain ? 2.9 : 3.6), new THREE.HemisphereLight(rain ? '#5f7ba6' : '#6f93d6', '#3a2a3c', rain ? .75 : .95), lamp(0, PINK, 38, [-1, 4, -11.4], 24), lamp(1, CYAN, 38, [12, 4, -9.5], 22), lamp(2, CYAN, 30, [-13, 4, -9], 20), lamp(3, AMBER, 36, [-17, 3.6, 4], 18));
   return {
     root, wet: rain ? 1 : .55, spots, look: { exposure: rain ? 1.12 : 1.05, bloom: rain ? .85 : .7, fog: rain ? .0085 : .0045, sun, grade: { lift: [.006, .008, .022], gamma: [1.0, 1.0, 1.03], gain: [1.03, 1, 1.02], saturation: 1.1 } },
-    hints: { mirror: 1, fogColor: rain ? '#1b2436' : '#33406a', envAt: [0, 2.2, -1], envPower: 1.15 },
+    hints: { mirror: 1, fogColor: rain ? '#1b2436' : '#33406a', envAt: [0, 2.2, -1], envPower: 1.15, prep: S.sky.bake },
     path: [[[-34, 26, 34], [-4, 2, -8], 48], [[-24, 12, 6], [6, 1, -12], 46], [[-8, 3.4, 5], [6, 2.6, -14], 46], [[9, 2.1, 3], [-2, 2.4, -12], 44], [[6, 6, 13], [0, 1, -3], 40], [[0, 8, 16], [0, .5, -.8], 37]],
-    tick(dt) { fans.forEach((f, i) => (f.rotation.z -= dt * (5 + i))); }, dispose() { junk.forEach(j => j.dispose()); root.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); }); },
+    tick(dt) { fans.forEach((f, i) => (f.rotation.z -= dt * (5 + i))); }, dispose() { S.dispose(); junk.forEach(j => j.dispose()); root.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); }); },
   };
 }
 function crabBadge(b: Batch) { b.cyl(sf('plain', '#e8dcc0', .6), .5, .5, .03, 0, .5, 0, 24, Math.PI / 2); b.cyl(sf('plain', '#c23a2a', .6), .42, .42, .035, 0, .5, 0, 24, Math.PI / 2); }
-/** Headlights and tail-lights sliding along the street below. */
-function traffic() {
-  const n = 44, g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('iA', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? (i >> 1) % 4 : ((i >> 2) * .618) % 1)), 2)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime }, vertexShader: 'attribute vec2 iA; uniform float uTime; varying vec2 q; varying vec3 c; void main(){ q=position.xy; float s=iA.y<1.5?1.:-1.,o=mod(iA.y,2.)*1.4-.7; float x=(fract(iA.x+s*uTime*.055)-.5)*110.; vec4 v=viewMatrix*vec4(x,-12.6,-20.8+s*2.+o,1.); c=s>0.?vec3(1.,.86,.62)*1.6:vec3(1.,.05,.02)*1.5; v.xy+=position.xy*(s>0.?1.1:.7); gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 q; varying vec3 c; void main(){ float a=max(0.,1.-length(q)); gl_FragColor=vec4(c*(a*a*a+3.*pow(a,12.)),1.); ${OUT_GLSL} }` });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 6; M.layers.set(LAYER_NOENV); return M;
-}

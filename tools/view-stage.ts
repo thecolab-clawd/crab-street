@@ -7,7 +7,7 @@ import { BALLS } from '../shared/content/balls.ts';
 import type { BallView, CourtView, MatchState, SimEvent } from '../shared/types.ts';
 const W = window as any, Q = new URLSearchParams(location.search), cv = document.querySelector('canvas')!;
 const get = HTMLCanvasElement.prototype.getContext as any; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, a: any) { return get.call(this, t, t.startsWith('webgl') ? { ...a, preserveDrawingBuffer: true } : a); } as any;
-const st = createStage(cv, { quality: Q.get('q') || 'high', resScale: 1, fpsCap: 0, motionBlur: false } as any); W.stage = st;
+const st = createStage(cv, { quality: Q.get('q') || 'high', resScale: 1, fpsCap: 0, motionBlur: false, reducedMotion: !!Q.get('still') } as any); W.stage = st;
 let court: CourtView | null = null, ball: BallView | null = null, time = 20; const men = new THREE.Group(); st.scene.add(men);
 const P = [[-3, -2, '#e8482c'], [2.4, 1.6, '#e8482c'], [6, -4.5, '#e8482c'], [1, -.6, '#f2ead8'], [5.4, 3, '#f2ead8'], [9.5, -.5, '#f2ead8'], [-14.2, .3, '#20242c'], [14.2, -.4, '#20242c']] as const;
 for (const [x, z, c] of P) {
@@ -18,7 +18,12 @@ for (const [x, z, c] of P) {
 }
 const state = { ball: { x: 1.6, y: .13, z: 1.1, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0 }, players: P.map(([x, z]) => ({ x, y: 0, z })) } as unknown as MatchState;
 const look = (p: number[], a: number[], f: number) => { st.camera.position.set(p[0], p[1], p[2]); st.camera.up.set(0, 1, 0); st.camera.lookAt(a[0], a[1], a[2]); st.camera.fov = f; st.camera.updateProjectionMatrix(); };
+/** The runtime's own broadcast framing (client/game/cameras.ts) for a ball at rest at x, z: pitch, distance, field of view. */
+const play = (x: number, z: number, pitch: number, d: number, fov: number, k: number, kz: number) => { const X = Math.max(-11.5, Math.min(11.5, x)), Z = z * kz; look([X * k, .6 + Math.sin(pitch) * d, Z + Math.cos(pitch) * d], [X, .6, Z], fov); };
 const CAMS: Record<string, () => void> = {
+  tele: () => play(0, 0, .44, 14.4, 37, .93, .34), teleL: () => play(-11.5, -3, .44, 14.4, 37, .93, .34), teleR: () => play(11.5, 3, .44, 14.4, 37, .93, .34), st: () => play(0, 0, .27, 9.6, 47, .9, .6), stL: () => play(-11, 0, .27, 9.6, 47, .9, .6), stR: () => play(11, 0, .27, 9.6, 47, .9, .6),
+  /** Candidate for the runtime: a flatter, slightly wider lens that lets the horizon into the top of the frame. */ rec: () => play(0, 0, .34, 14.6, 40, .93, .34), recL: () => play(-11, 0, .34, 14.6, 40, .93, .34), recR: () => play(11, 0, .34, 14.6, 40, .93, .34),
+  sea: () => look([0, 4, -13], [-4, .5, -60], 40), far: () => look([0, 5, -13], [0, 9, -120], 26), farL: () => look([0, 5, -13], [-90, 9, -100], 26), farR: () => look([0, 5, -13], [90, 9, -100], 26), loom: () => look([-6.4, 1.9, -8.95], [-9.4, 1.4, -12], 44), cone: () => look([-10, 1.8, -9.4], [-11.6, 1.8, -14], 40), brick: () => look([-20, 2.4, -10], [-24, 3.4, -17], 44), shaft: () => look([14, 2, 6], [-10, 6, -10], 62), boat: () => look([-3.6, .9, -14.2], [-10, -.6, -17.6], 46), roofs: () => look([4, 4.5, -13], [12, -3, -60], 50), floor: () => look([.6, .55, 3.2], [1.6, 0, .6], 46), mesh: () => look([3, 2.4, -5.6], [5.4, 2.6, -8.7], 42), wall: () => look([-1, 1.1, -5.6], [1.6, .7, -8.7], 40),
   game: () => look([0, 7.2, 13.9], [0, .6, 0], 37), gameL: () => look([-9, 7.2, 13.9], [-9.7, .6, 0], 37), gameR: () => look([9, 7.2, 13.9], [9.7, .6, 0], 37), street: () => look([1.8, 3.3, 9.8], [2, .6, 0], 47),
   low: () => look([-7, 1.1, 5.2], [3, 1.5, -5], 52), low2: () => look([6, .9, -4], [-9, 2.2, 5], 55), low3: () => look([-3, 1.3, -6.5], [1, 1.8, 6], 55), goal: () => look([-19.6, 3.2, 1.2], [0, .6, 0], 46), goal2: () => look([17.4, 1.5, -2.6], [4, .8, 1.4], 48), net: () => look([11.5, 1.2, 2.8], [15.6, 1, -.2], 50), hero: () => look([1.2, .5, 3.4], [1, 1.2, -4], 42), wide: () => look([-20, 11, 22], [2, 1, -4], 48), back: () => look([12, 14, -30], [0, 0, 0], 50),
 };
@@ -36,5 +41,10 @@ W.shot = (k: string) => {
   if (k.startsWith('fly')) court!.flyby(+k.slice(3) / 100, st.camera); else if (k === 'balls') { W.balls(); look([0, .75, 1.55], [0, .1, .16], 36); } else if (k === 'ballsfar') look([0, 8, 14], [0, .5, -1], 12); else if (k === 'focus') { look([1.2, .5, 3.4], [1, 1.2, -4], 42); st.setFocus(3); } else CAMS[k]();
   if (k === 'net') { Object.assign(state.ball, { x: 15.95, y: .9, z: .5 }); court!.onEvent({ k: 'goal', x: 15.9, y: .9, z: .5, v: 1 } as SimEvent); }
   for (let i = 0; i < 2; i++) { time += .07; court!.update(.07, time, .4, state); ball!.update(state.ball, .07); st.render(.07); } if (k === 'net') Object.assign(state.ball, { x: 1.6, y: .13, z: 1.1 }); if (k === 'focus') st.setFocus(0); return st.info();
+};
+/** One frame of a 60 Hz run: a slow pan along the pitch, or a locked-off camera, so every change between frames is the scene's own. */
+W.frame = (k: string, i: number, pan: number) => {
+  if (Q.get('bare')) { men.visible = false; if (ball) ball.root.visible = false; } if (k.startsWith('fly')) court!.flyby(+k.slice(3) / 100, st.camera); else CAMS[k](); const c = st.camera; c.position.x += pan * i / 60; c.updateMatrixWorld();
+  if (i === 0) time = 20; time += 1 / 60; court!.update(1 / 60, time, .4, state); st.render(1 / 60); return st.info();
 };
 W.ready = true;

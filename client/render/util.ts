@@ -78,6 +78,8 @@ export const U = {
 /** Objects on this layer are skipped by the floor mirror and the environment capture. */
 export const LAYER_NOMIRROR = 3;
 export const LAYER_NOENV = 4;
+/** Objects also on this layer show up in the sea. */
+export const LAYER_SEA = 5;
 let hitI = 0;
 export function addHit(x: number, y: number, z: number, strength: number) {
   hitI = (hitI + 1) % 4; U.uHit.value[hitI].set(x, y, z, U.uTime.value);

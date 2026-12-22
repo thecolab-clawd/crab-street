@@ -31,14 +31,14 @@ const DRAW: Record<(typeof LAYERS)[number], Draw> = {
     }
     blotch(h, w, R, 160, 2, 9, .35); speck(h, w, R, 7000, .16); blotch(c, w, R, 24, 30, 120, .16, 0, 160); drips(c, w, R, 16, .12); speck(c, w, R, 4000, .08); return 3.2;
   },
-  concrete(h, c, r, w, R) { fill(h, w, 140); blotch(h, w, R, 90, 6, 60, .12); speck(h, w, R, 9000, .12); crack(h, w, R, 5, g(20, .9), 1.6); fill(c, w, 206); blotch(c, w, R, 60, 14, 130, .1); speck(c, w, R, 9000, .08); crack(c, w, R, 5, g(40, .5), 1.4); drips(c, w, R, 18, .09); fill(r, w, 226); blotch(r, w, R, 40, 20, 120, .16); return 1.8; },
+  concrete(h, c, r, w, R) { fill(h, w, 140); blotch(h, w, R, 90, 6, 60, .12); speck(h, w, R, 9000, .12); crack(h, w, R, 5, g(40, .7), 1); fill(c, w, 206); blotch(c, w, R, 60, 14, 130, .1); speck(c, w, R, 9000, .08); crack(c, w, R, 5, g(18, .75), 1); drips(c, w, R, 18, .09); fill(r, w, 226); blotch(r, w, R, 40, 20, 120, .16); return 1.8; },
   planks(h, c, r, w, R) {
     fill(h, w, 20); fill(c, w, 60); fill(r, w, 235); const N = 8, bh = w / N;
     for (let j = 0; j < N; j++) {
       const y = j * bh, k = R.r(170, 240), cut = R.r(0, w); h.fillStyle = g(R.r(140, 185)); h.fillRect(0, y + 1.6, w, bh - 3.2); c.fillStyle = `rgb(${k},${k - 6 | 0},${k - 14 | 0})`; c.fillRect(0, y + 1.6, w, bh - 3.2);
       for (const x of [h, c]) { x.save(); x.beginPath(); x.rect(0, y + 2, w, bh - 4); x.clip(); }
       for (let q = 0; q < 26; q++) { const yy = y + R.r(0, bh), a = R.r(.05, .32), amp = R.r(1, 5), ph = R.r(0, 6.28), lw = R.r(.6, 2); for (const x of [h, c]) { x.strokeStyle = g(x === h ? 40 : 50, a); x.lineWidth = lw; x.beginPath(); for (let i = 0; i <= 16; i++) x.lineTo(i / 16 * w, yy + Math.sin(i / 16 * 6.283 + ph) * amp); x.stroke(); } }
-      if (R.chance(.7)) { const kx = R.r(30, w - 30), ky = y + bh * R.r(.3, .7), s = R.r(3, 7); for (const x of [h, c]) for (let q = 3; q > 0; q--) { x.fillStyle = g(q % 2 ? 40 : 120, .5); x.beginPath(); x.ellipse(kx, ky, s * q * .8, s * q * .42, 0, 0, 7); x.fill(); } }
+      if (R.chance(.7)) { const kx = R.r(30, w - 30), ky = y + bh * R.r(.3, .7), s = R.r(3, 7); for (const x of [h, c]) for (let q = 3; q > 0; q--) { x.fillStyle = g(q % 2 ? 60 : 130, .34); x.beginPath(); x.ellipse(kx, ky, s * q * .8, s * q * .42, 0, 0, 7); x.fill(); } }
       for (const x of [h, c]) x.restore();
       h.fillStyle = g(10); h.fillRect(cut, y, 2.4, bh); c.fillStyle = g(40, .8); c.fillRect(cut, y, 2.4, bh);
       for (const d of [-9, 9]) for (const v of [.25, .75]) { h.fillStyle = g(230); c.fillStyle = g(70, .8); for (const x of [h, c]) { x.beginPath(); x.arc((cut + d + w) % w, y + bh * v, 1.9, 0, 7); x.fill(); } }

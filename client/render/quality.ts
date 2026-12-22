@@ -16,11 +16,15 @@ export const isSoftware = (gpu: string) => /swiftshader|llvmpipe|software/i.test
 export function gpuName(gl: WebGL2RenderingContext) {
   const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
 }
-export function guess(gpu: string): Quality {
+/** Starting preset for 'auto'. The governor only ever steps down, so this errs low for anything that shares its memory with the CPU. */
+export function classify(gpu: string, phone: boolean, tablet = false): Quality {
   if (isSoftware(gpu)) return 'low';
-  const touch = matchMedia('(pointer: coarse)').matches, mobile = touch && Math.min(screen.width, screen.height) < 900;
-  if (mobile) return /apple gpu|adreno \(tm\) (7[3-9]|8)|xclipse|immortalis/i.test(gpu) ? 'medium' : 'low';
-  if (/rtx|radeon rx [67]\d{3}|apple m\d+ (pro|max|ultra)|arc a7/i.test(gpu)) return 'ultra';
-  if (/hd graphics [2-5]\d{3}|uhd graphics 6|mali|adreno|gt 7|gtx [67]\d0m?/i.test(gpu)) return 'medium';
-  return 'high';
+  if (phone) return /apple gpu|adreno \(tm\) (7[3-9]|8)|xclipse|immortalis|mali-g(7[1-9]|[6-9]1[05])\d?/i.test(gpu) && !/mali-g(57|52|68)/i.test(gpu) ? 'medium' : 'low';
+  if (tablet) return 'medium';
+  if (/rtx [3-9]0[6-9]0|rtx [2-5]080|radeon rx (6[7-9]|7[7-9]|9)\d{2}|apple m\d+ (max|ultra)/i.test(gpu)) return 'ultra';
+  if (/rtx|gtx (9[6-8]0|1[06][5-8]0)|quadro|radeon (rx|pro)|arc\W*(tm\W*)?\s*[ab]\d{3}|apple m\d/i.test(gpu)) return 'high';
+  if (/hd graphics( [2-5]\d{2,3}|\b(?! 6))|gma|mali|adreno|gt [2-7]\d\d|geforce [89]\d{2}m|radeon (hd|r[2-5])/i.test(gpu) && !/uhd/i.test(gpu)) return 'low';
+  // Iris, UHD, Vega and Radeon integrated, and names we are not told: a laptop until proven otherwise.
+  return 'medium';
 }
+export function guess(gpu: string): Quality { const touch = matchMedia('(pointer: coarse)').matches, small = Math.min(screen.width, screen.height) < 600; return classify(gpu, touch && small, touch && !small && /apple gpu|adreno|mali|powervr/i.test(gpu)); }
