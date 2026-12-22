@@ -3,12 +3,13 @@ import { DT, OUTFIELD, PITCH, TEAM_SIZE, attackDir, isKeeper, teamOf } from '../
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN, Phase } from '../types.ts';
 import type { Difficulty, MatchConfig, MatchState, PlayerInput } from '../types.ts';
+import { ease } from './assist.ts';
 import { heading, onBall } from './aiball.ts';
 import { angDiff, atan2, clamp, cos, hyp, quant, rand, segDist, sin } from './math.ts';
 import { LOOK, foresee } from './flight.ts';
 import { emptyInput, levelOf } from './state.ts';
 import { committed } from './strike.ts';
-import { DEFEND, LEVELS, type Level } from './tune.ts';
+import { ASSIST, DEFEND, LEVELS, type Level } from './tune.ts';
 
 export interface Brain {
   i: number; level: Difficulty; rng: number; out: PlayerInput;
@@ -220,7 +221,7 @@ function block(m: Mind, r: number, bx: number): void { // their keeper has it: g
 }
 function pressing(m: Mind, lead: number, bx: number, bz: number, gx: number): void {
   const { s, br, i, L, out } = m, b = s.ball, p = s.players[i], gl = hyp(gx - bx, bz) || 1, db = hyp(b.x - p.x, b.z - p.z), v = lead >= 0 ? s.players[lead] : null;
-  const goalSide = (p.x - b.x) * m.d < .2, gap = lead < 0 ? 0 : db > 3 ? L.press * .7 : L.press;
+  const goalSide = (p.x - b.x) * m.d < .2, room = L.press + (v && v.slot >= 0 ? ASSIST.gap * ease(s, m.c, m.team) : 0), gap = lead < 0 ? 0 : db > 3 ? room * .7 : room;
   let tx = bx + (gx - bx) / gl * gap, tz = bz - bz / gl * gap; if (!goalSide) { tx = bx + (gx - bx) / gl * (gap + .8); }
   goTo(m, tx, tz, db > 2.8 || !goalSide, .12);
   if (db < 2.3 && goalSide && lead >= 0) out.buttons = (out.buttons & ~BTN.SPRINT) | BTN.CLOSE;
@@ -231,7 +232,7 @@ function pressing(m: Mind, lead: number, bx: number, bz: number, gx: number): vo
   if (v.act === Act.FullSend) { if (db < 1.5) press(m, BTN.TACKLE, 2, 0); else if (db < 3.4 && p.stamina > .1) { press(m, BTN.TACKLE | BTN.SPRINT, 2, 0); out.buttons &= ~BTN.CLOSE; } return; }
   if (v.act === Act.Skill) { if (db < 1.4 && rand(br) > L.read && rand(br) < .25) tackle(m); return; }                 // biting at a trick is how you get beaten
   // contain first. The longer he is held up the more it is on; near goal there is no time to be patient
-  const T = L.tackle * (1 + .4 * nature(m.c, i, 'tackle')) * clamp(br.jock / DEFEND.patience, gl < 6 ? .7 : .15, 1), heavy = nature(m.c, i, 'body');
+  const T = L.tackle * (v.slot >= 0 ? 1 - ASSIST.press * Math.min(1, ease(s, m.c, m.team)) : 1) * (1 + .4 * nature(m.c, i, 'tackle')) * clamp(br.jock / DEFEND.patience, gl < 6 ? .7 : .15, 1), heavy = nature(m.c, i, 'body');
   if (heavy > -.3 && hyp(v.x - p.x, v.z - p.z) < 1.05 && rand(br) < (.02 + T) * (.4 + heavy)) { press(m, BTN.TACKLE | BTN.CLOSE, 2, 0); return; }   // big lads lean on people
   if (db < 1.3 && front && gapB > .62 && rand(br) < T * 2.2) return tackle(m);
   if (db < 1.4 && rand(br) < L.rash + (front ? T * .3 : 0)) return tackle(m);

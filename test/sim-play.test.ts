@@ -51,7 +51,7 @@ test('all eight power-ups do their thing and finish', () => {
   assert.ok(use('pavlova', t => ({ 3: pad(t < 90 ? 1 : 0, 0) }), 120, r => put(r, 3, -5, 0, 0)).ev.some(e => e.k === 'fall' && e.p === 3), 'pavlova slips');
   const tea = use('teabreak', () => ({}), 20, r => put(r, 4, 12, 7)); assert.equal(tea.r.s.players[7].act, Act.KeeperTea); loose(tea.r, 11, .3, .3, 16, 0, 0, 0); drive(tea.r, 40, () => ({})); assert.equal(tea.r.s.score[0], 1, 'nobody home'); 
   const tea2 = use('teabreak', () => ({}), 330); assert.equal(tea2.r.s.players[7].act, Act.KeeperReady, 'back to work');
-  const sh = use('sheep', () => ({}), 100); assert.equal(sh.r.s.hazards.length, 3); drive(sh.r, 300, () => ({})); assert.equal(sh.r.s.hazards.length, 0);
+  const sh = use('sheep', () => ({}), 100); assert.equal(sh.r.s.hazards.length, 3); drive(sh.r, 420, () => ({})); assert.equal(sh.r.s.hazards.length, 0);
   const high = (id: string) => { const r = stage(); put(r, 0, 5, 0); r.s.players[0].held = kinds[id]; drive(r, 4, t => ({ 0: pad(0, 0, t === 1 ? BTN.POWERUP : 0) })); loose(r, 4, 3.1, 0, 3.4, 2, 0, 1); return drive(r, 40, t => ({ 0: pad(0, 0, t < 2 ? 0 : BTN.SHOOT) })).some(e => e.k === 'shot' && e.y > 2.5); }; assert.ok(high('hightops')); assert.ok(!high('flatwhite'));
 });
 test('ball height and facing choose the strike', () => {

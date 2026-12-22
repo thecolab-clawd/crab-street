@@ -4,9 +4,10 @@ import { SKILLS } from '../content/skills.ts';
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN } from '../types.ts';
 import { lane, nature, safeLane, openness, press, shotYaw, type Mind } from './ai.ts';
+import { ease } from './assist.ts';
 import { boards } from './wall.ts';
 import { gate } from './skills.ts';
-import { DEFEND, WALL } from './tune.ts';
+import { ASSIST, DEFEND, WALL } from './tune.ts';
 import { angDiff, atan2, clamp, cos, hyp, rand, sin, turnTo } from './math.ts';
 
 const TEA = powerIndex('teabreak'), BOOT = powerIndex('gumboot');
@@ -28,7 +29,7 @@ export function onBall(m: Mind): void {
   if (near < 1.7) br.next--;                 // somebody breathing on you hurries the choice
   for (let j = team * TEAM_SIZE; j < (team + 1) * TEAM_SIZE; j++) if (j !== i && s.players[j].input.buttons & BTN.CALL) { br.next--; break; } // someone is shouting
   if (--br.next <= 0) {
-    br.next = L.decide + Math.floor(rand(br) * 5); const err = (rand(br) + rand(br) - 1) * L.err * 1.6;
+    br.next = L.decide + Math.floor(rand(br) * 5); const err = (rand(br) + rand(br) - 1) * L.err * 1.6 * (1 + ASSIST.wild * ease(s, m.c, team));
     const full = s.heat[team] >= HEAT_MAX; if (full && near > (L.read > .5 ? 1.9 : 1.6) && gd < 22 && rand(br) < .85) { press(m, BTN.SUPER, 2, 0); return; }
     /* shoot */
     const xg = chance(m), relaxedShot = xg * (near < 1 ? .75 : 1);

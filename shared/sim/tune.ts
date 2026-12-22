@@ -13,9 +13,9 @@ export const MOVE = {
 };
 export const DRIB = {
   // [ticks between touches, lead distance at the next touch]
-  close: [15, .42], jog: [19, .57], sprint: [21, 1.03], still: [10, .42],
+  close: [15, .42], jog: [19, .57], sprint: [21, .92], still: [10, .42],
   drag: 3.4, dragSprint: 2.4,                      // the push fades like this, so the ball darts ahead then the runner catches it
-  reach: 1.05, stretch: 1.5, lose: 2.1, minGap: .3, maxPush: 15,
+  reach: .92, stretch: 1.3, lose: 2.1, kick: .98, fetch: 20, minGap: .3, maxPush: 15,
   turn: 4.4, turnSkill: 1.2, turnClose: 1, hook: .7,         // asked to turn or stop, the ball carries on for this many ticks while a foot gets round it
   poke: .3, pokeEdge: .36,        // a defender this near the ball, and this much nearer than its owner, just takes it
 };
@@ -42,8 +42,8 @@ export const TACKLE = {
 };
 export const HEAT = {
   meg: 22, tackle: 7, slide: 7, wallpass: 10, wallrun: 14, volley: 14, bicycle: 24, header: 8, beat: 10, goal: 8, concede: 20, pass: 1.6, save: 6,
-  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .14, gain: .29,
-  behind: .6, behindMax: 3,      // the crowd likes a comeback: extra a second for each goal a side is down, up to this many. The meter is the only thing that ever leans
+  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .14, gain: .23,
+  behind: .8, behindMax: 3,      // the crowd likes a comeback: extra a second for each goal a side is down, up to this many. The meter is the only thing that ever leans
 };
 /** Finishing a trick inside its last part flows straight into the next move or kick. */
 export const CHAIN = { from: .66, keep: 16, burst: 24, beaten: 42, wrong: 27 };
@@ -53,11 +53,11 @@ export const SPACE = { core: .7, slip: .56, step: .07, own: 1.25, push: 11 };
 export const MEG = { gap: .14, open: .5, jockey: .12, tackling: 1, shuffle: 2.1, push: 7.8, slow: .7, stun: 32 };
 export const KEEPER = {
   speed: 5.2, rush: 6.6, out: 1.5, outFar: 2.6, outAlone: 3.5, reach: 2.05, hands: .3, body: .36, arm: .22, arms: .75, stand: .55, early: .2, cue: .5, ahead: 24, diveSpeed: 6.2, diveDur: 44, hold: 34, holdMax: 120,
-  catchSpeed: 17.5, box: 3.6, slip: .045, tiredAfter: 5 * 3600, // after this much play they get slower, so no match lasts for ever
+  catchSpeed: 17.5, box: 3.6, slip: .035, tiredAfter: 5 * 3600, // after this much play they get slower, so no match lasts for ever
 };
 export const POWER = {
   first: 420, gapMin: 480, gapRand: 420, life: 1100, radius: .8, max: 2,
-  coffee: 1.22, magnetPull: 11, magnetR: 3.6, jandalSpeed: 15, jandalLife: 75, jandalTrip: 40, tea: 90, heavy: 31, heavySlip: .55, boots: .28, pavR: .8, pavLife: 900, sheepSpeed: 2.6, sheepR: .45,
+  coffee: 1.27, magnetPull: 11, magnetR: 3.6, jandalSpeed: 14, jandalLife: 50, jandalTrip: 26, tea: 48, heavy: 31, heavySlip: .55, boots: .28, pavR: .95, pavLife: 900, sheepSpeed: 2.2, sheepTrot: 3.9, sheepAcc: 9, sheepTrip: 4.6, sheepLife: 310, sheepR: .45,
 };
 export const CTRL = { manualHold: 60, tackleHold: 36, autoHold: 50, cycle: 55, defMargin: 3, defFar: 4.4, want: 12, wantBusy: 34, wantLost: 5, coast: 14 };
 export const FLOW = { intro: 240, kickoff: 54, goal: 300, goalTraining: 90, stuckLoose: 170, stuckOwned: 600 };
@@ -72,6 +72,13 @@ export const STRIKE = {
   dur: { [Act.Pass]: PASS.dur, [Act.Lob]: PASS.lobDur, [Act.Shoot]: SHOT.dur, [Act.Volley]: SHOT.dur, [Act.Header]: SHOT.dur, [Act.Bicycle]: 44 } as Record<number, number>,
   spring: 6, springy: 7.8,        // m/s he can leave the ground at, and in moon boots
   acc: 24, slack: .16, bend: 8, tol: .4, nudge: .6,   // m/s2 of adjusting, metres forgiven, and how much the ball helps at the end
+};
+
+/** Help for people against bots, 0..1, by what they chose to play against; `pair` is added when two of them share a team. */
+export const ASSIST = {
+  level: { kickabout: .8, street: .75, legend: .4, nightmare: .15 } as Record<Difficulty, number>, pair: { kickabout: .1, street: .25, legend: .5, nightmare: .25 } as Record<Difficulty, number>,
+  early: .5, earlyFor: 3600,                      // bots are gentler still in the first minute, fading out
+  aim: .55, corner: .7, tackle: .2, reach: .16, miss: .5, poke: .1, press: .5, gap: .5, wild: .8, keeper: .22,
 };
 
 /** Bots without the ball are patient, and with it take a breath: ticks. */

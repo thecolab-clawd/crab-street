@@ -60,12 +60,13 @@ function referee(x: Ctx): void {
   const { s, c } = x, b = s.ball; s.clock++;
   for (const t of [0, 1] as const) addHeat(x, t, (HEAT.perSecond + HEAT.behind * clamp(s.score[1 - t] - s.score[t], 0, HEAT.behindMax)) / 60);
   if (c.mode === 'training') s.heat[0] = Math.min(HEAT_MAX, s.heat[0] + .04);
-  if (b.owner < 0 && inGoal(b) && Math.abs(b.z) < PITCH.goalHalfW && b.y < PITCH.goalH) return goal(x, (b.x > 0 ? 0 : 1) as Team);
+  if (b.owner < OUTFIELD && inGoal(b) && Math.abs(b.z) < PITCH.goalHalfW && b.y < PITCH.goalH) return goal(x, (b.x > 0 ? 0 : 1) as Team);
   if (c.mode === 'panna' && over(x)) return finish(x);
   if (c.seconds > 0 && !s.golden && s.clock >= c.seconds * 60) { if (s.score[0] !== s.score[1]) return finish(x); s.golden = true; emit(x, 'whistle', -1, -1, 1); }
   // stuck: a dead ball nobody can reach, or one shuffled about in the same spot, gets a helpful boot from the crowd
   const still = hyp(b.vx, b.vz) < .5 && b.vy < .5; if (b.owner < 0 && still) s.stuck += 3; else if (b.owner >= 0 && still) s.stuck = Math.min(2000, s.stuck + 1); else s.stuck = Math.max(0, s.stuck - 6);
-  if (b.owner < 0 && s.stuck > FLOW.stuckLoose * 3) {
+  if (b.owner < 0 ? s.stuck > FLOW.stuckLoose * 3 : b.owner < OUTFIELD && s.stuck > FLOW.stuckOwned && hyp(b.x - s.players[b.owner].x, b.z - s.players[b.owner].z) > 1) {
+    b.owner = -1;
     const a = atan2(-b.z, -b.x) + (rand(s) - .5); b.vx = cos(a) * 7; b.vz = sin(a) * 7; b.vy = 4.5; b.kind = 0; b.target = -1; s.stuck = 0; emit(x, 'bounce', -1, -1, .5);
   }
 }
@@ -77,7 +78,7 @@ function mood(x: Ctx, won: Team): void {
   for (let i = 0; i < PLAYERS; i++) { const p = x.s.players[i]; p.act = teamOf(i) === won ? Act.Celebrate : Act.Dejected; p.actT = 0; p.hit = 0; p.actDur = 0; p.skill = -1; p.charge = 0; p.chargeBtn = 0; p.buf = 0; p.bufT = 0; }
 }
 function goal(x: Ctx, team: Team): void {
-  const { s, c } = x, b = s.ball; const by = b.superBy >= 0 && teamOf(b.superBy) === team && b.kind === 3 ? b.superBy : b.last >= 0 && teamOf(b.last) === team ? b.last : b.prev >= 0 && teamOf(b.prev) === team ? b.prev : -1;
+  const { s, c } = x, b = s.ball; b.owner = -1; const by = b.superBy >= 0 && teamOf(b.superBy) === team && b.kind === 3 ? b.superBy : b.last >= 0 && teamOf(b.last) === team ? b.last : b.prev >= 0 && teamOf(b.prev) === team ? b.prev : -1;
   s.score[team]++; s.scorer = by >= 0 ? by : b.last; s.assist = -1;
   if (by >= 0) { s.stats[by].goals++; s.stats[by].points += 200; if (b.prev >= 0 && b.prev !== by && teamOf(b.prev) === team) { s.assist = b.prev; s.stats[b.prev].assists++; s.stats[b.prev].points += 100; } }
   if (c.target > 1 && c.mode !== 'training' && s.score[0] === s.score[1] && s.score[0] === c.target - 1) s.golden = true;   // one each from winning: say so

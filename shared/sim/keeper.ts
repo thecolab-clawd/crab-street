@@ -3,6 +3,7 @@ import { BALL_R, DT, GRAVITY, OUTFIELD, PITCH, TEAM_SIZE, attackDir, isKeeper, t
 import { powerIndex } from '../content/powerups.ts';
 import { Act, BTN, Phase } from '../types.ts';
 import type { PlayerState } from '../types.ts';
+import { help } from './assist.ts';
 import { LOOK, foresee } from './flight.ts';
 import { reward } from './heat.ts';
 import { release, touchBall } from './kick.ts';
@@ -11,7 +12,7 @@ import { tickTimers } from './player.ts';
 import { evading, stumble } from './skills.ts';
 import { emit, levelOf, type Ctx } from './state.ts';
 import { committed } from './strike.ts';
-import { HEAT, KEEPER, LEVELS, POWER, SEND } from './tune.ts';
+import { ASSIST, HEAT, KEEPER, LEVELS, POWER, SEND } from './tune.ts';
 
 const TEA = powerIndex('teabreak');
 const set = (p: PlayerState, a: Act, dur: number) => { p.act = a; p.actT = 0; p.actDur = dur; p.hit = 0; };
@@ -54,7 +55,7 @@ export function stepKeeper(x: Ctx, i: number): void {
     default: {
       if (p.act !== Act.KeeperReady) set(p, Act.KeeperReady, 0); if (has) { set(p, Act.KeeperCatch, 0); break; }
       // tired arms: nobody plays for ever
-      const slow = 1 + clamp((s.clock - KEEPER.tiredAfter) / 3600, 0, 3), th = read(x, i);
+      const slow = (1 + clamp((s.clock - KEEPER.tiredAfter) / 3600, 0, 3)) * (1 - ASSIST.keeper * help(c, team)), th = read(x, i);
       if (th.on && live) {
         p.react++; if (!p.hit) { p.hit = 1; p.actA = clamp(gauss(s) * L.gkErr * slow * clamp(hyp(b.vx, b.vz) / 20, .3, 1.4), -1.4, 1.4); }
         if (p.react >= L.gkReact * slow || b.superT > 0 && p.react > 3) {
