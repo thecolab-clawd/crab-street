@@ -15,8 +15,8 @@ export function outline(step = 1.25, arc = 9): Pt[] {
   const line = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number, side: number, cuts: number[] = []) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / step), t = [...Array.from({ length: n + 1 }, (_, i) => i / n), ...cuts.map(c => c / L)].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 1e-4); for (const k of t) add(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k, nx, nz, side); };
   const corner = (cx: number, cz: number, a0: number, side: number) => { for (let i = 1; i < arc; i++) { const a = a0 + i / arc * Math.PI / 2; add(cx + Math.cos(a) * CR, cz + Math.sin(a) * CR, Math.cos(a), Math.sin(a), side); } };
   const ex = HL - CR, ez = HW - CR;
-  line(-ex, -HW, ex, -HW, 0, -1, 0); corner(ex, -ez, -Math.PI / 2, 4); line(HL, -ez, HL, ez, 1, 0, 1, [ez - GW, ez + GW]); corner(ex, ez, 0, 5);
-  line(ex, HW, -ex, HW, 0, 1, 2); corner(-ex, ez, Math.PI / 2, 6); line(-HL, ez, -HL, -ez, -1, 0, 3, [ez - GW, ez + GW]); corner(-ex, -ez, Math.PI, 7);
+  const row = PERIMETER / ROWS; line(-ex, -HW, ex, -HW, 0, -1, 0, [row]); corner(ex, -ez, -Math.PI / 2, 4); line(HL, -ez, HL, ez, 1, 0, 1, [ez - GW, ez + GW]); corner(ex, ez, 0, 5);
+  line(ex, HW, -ex, HW, 0, 1, 2, [row]); corner(-ex, ez, Math.PI / 2, 6); line(-HL, ez, -HL, -ez, -1, 0, 3, [ez - GW, ez + GW]); corner(-ex, -ez, Math.PI, 7);
   add(-ex, -HW, 0, -1, 0); return o;
 }
 export const PERIMETER = 2 * (2 * (HL - CR) + 2 * (HW - CR)) + 2 * Math.PI * CR;

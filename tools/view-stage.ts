@@ -19,7 +19,7 @@ for (const [x, z, c] of P) {
 const state = { ball: { x: 1.6, y: .13, z: 1.1, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0 }, players: P.map(([x, z]) => ({ x, y: 0, z })) } as unknown as MatchState;
 const look = (p: number[], a: number[], f: number) => { st.camera.position.set(p[0], p[1], p[2]); st.camera.up.set(0, 1, 0); st.camera.lookAt(a[0], a[1], a[2]); st.camera.fov = f; st.camera.updateProjectionMatrix(); };
 const CAMS: Record<string, () => void> = {
-  game: () => look([0, 8, 16], [0, .5, -.8], 37), gameL: () => look([-9, 8, 16], [-10, .5, -.8], 37), gameR: () => look([9, 8, 16], [10, .5, -.8], 37),
+  game: () => look([0, 7.2, 13.9], [0, .6, 0], 37), gameL: () => look([-9, 7.2, 13.9], [-9.7, .6, 0], 37), gameR: () => look([9, 7.2, 13.9], [9.7, .6, 0], 37), street: () => look([1.8, 3.3, 9.8], [2, .6, 0], 47),
   low: () => look([-7, 1.1, 5.2], [3, 1.5, -5], 52), low2: () => look([6, .9, -4], [-9, 2.2, 5], 55), low3: () => look([-3, 1.3, -6.5], [1, 1.8, 6], 55), goal: () => look([-19.6, 3.2, 1.2], [0, .6, 0], 46), goal2: () => look([17.4, 1.5, -2.6], [4, .8, 1.4], 48), net: () => look([11.5, 1.2, 2.8], [15.6, 1, -.2], 50), hero: () => look([1.2, .5, 3.4], [1, 1.2, -4], 42), wide: () => look([-20, 11, 22], [2, 1, -4], 48), back: () => look([12, 14, -30], [0, 0, 0], 50),
 };
 W.load = async (id: any, t: any) => { if (court) { st.setCourt(null); court.dispose(); } court = await createCourt(id, t, st); st.setCourt(court, court.look); ball?.dispose(); ball = createBall(Q.get('ball') || 'classic', st); st.scene.add(ball.root); };
@@ -29,4 +29,4 @@ W.shot = (k: string) => {
   if (k === 'net') { Object.assign(state.ball, { x: 15.95, y: .9, z: .5 }); court!.onEvent({ k: 'goal', x: 15.9, y: .9, z: .5, v: 1 } as SimEvent); }
   for (let i = 0; i < 2; i++) { time += .07; court!.update(.07, time, .4, state); ball!.update(state.ball, .07); st.render(.07); } if (k === 'net') Object.assign(state.ball, { x: 1.6, y: .13, z: 1.1 }); return st.info();
 };
-document.fonts.load('40px Anton').then(() => (W.ready = true));
+W.ready = true;
