@@ -25,7 +25,7 @@ test('a lofted pass finds a man on the run: bots get there and do something with
 test('Dave is where the ball is going: sets himself, dives the right way, in good time, and says when he will have it', () => {
   let dives = 0, right = 0, saves = 0, told = 0, early = 0;
   for (let n = 0; n < 60; n++) {
-    const r = stage({ seed: 200 + n }), z0 = (n % 5 - 2) * 1.2, tz = (n & 1 ? 1 : -1) * (.5 + (n % 7) * .14), v = 17 + n % 6; put(r, 4, -3, 7); drive(r, 40, () => ({})); loose(r, 6.5, .13, z0, 0, 0, 0, 0); r.s.ball.kind = 2; const T = 8.5 / v; r.s.ball.vx = v; r.s.ball.vz = (tz - z0) / T; r.s.ball.vy = 3 + n % 3; const k = r.s.players[7]; let at = -1, was = 0;
+    const r = stage({ seed: 200 + n, humans: [{}, { team: 1 }] }), z0 = (n % 5 - 2) * 1.2, tz = (n & 1 ? 1 : -1) * (.5 + (n % 7) * .14), v = 17 + n % 6; put(r, 4, -3, 7); drive(r, 40, () => ({})); loose(r, 6.5, .13, z0, 0, 0, 0, 0); r.s.ball.kind = 2; const T = 8.5 / v; r.s.ball.vx = v; r.s.ball.vz = (tz - z0) / T; r.s.ball.vy = 3 + n % 3; const k = r.s.players[7]; let at = -1, was = 0;
     for (let t = 0; t < 50; t++) { const ev = drive(r, 1, () => ({})); if (at < 0 && (k.act === Act.KeeperDiveL || k.act === Act.KeeperDiveR)) { at = t; dives++; const b = r.s.ball, zz = b.z + b.vz * (k.x - b.x) / b.vx; if ((zz - k.z) * k.vz > 0) right++; } if (ev.some(e => e.k === 'save')) { saves++; if (was === 1) told++; if (at >= 0 && t - at >= 4) early++; break; } was = k.meetT; }
   } console.log(`${dives} dives, ${right} the right way, ${saves} saves of 60, ${told} on the tick he promised, ${early} dives four ticks ahead or more`);
   assert.ok(dives > 15 && right >= dives * .9); assert.ok(saves > 15); assert.ok(told >= saves * .85);
@@ -48,6 +48,6 @@ test('a kick waits for the foot: a ball two strides off is fetched first, then s
   assert.ok(at > 4 && at < 40, `struck after ${at}`); assert.ok(gap < 1.15, `from ${gap} m`);
 });
 test('walking it over the line is a goal, and nobody hovers over a ball he owns', () => {
-  const r = stage(); put(r, 7, 12, 4); r.s.players[7].act = Act.Fall; r.s.players[7].actDur = 200; put(r, 0, 12.6, 0); give(r, 0); drive(r, 90, () => ({ 0: pad(1, 0) })); assert.equal(r.s.score[0], 1);
+  const r = stage(); put(r, 4, 0, 7); put(r, 7, 12, 4); r.s.players[7].act = Act.Fall; r.s.players[7].actDur = 200; put(r, 0, 12.6, 0); give(r, 0); drive(r, 90, () => ({ 0: pad(1, 0) })); assert.equal(r.s.score[0], 1);
   for (const z of [-1.4, 1.4]) { const h = stage(); put(h, 0, 0, 0); give(h, 0); h.s.ball.x = .4; h.s.ball.z = z; drive(h, 60, () => ({ 0: pad(.2, -Math.sign(z)) })); assert.ok(Math.hypot(h.s.ball.x - h.s.players[0].x, h.s.ball.z - h.s.players[0].z) < 1.3 || h.s.ball.owner !== 0); }
 });

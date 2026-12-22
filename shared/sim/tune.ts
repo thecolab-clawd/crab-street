@@ -76,9 +76,9 @@ export const STRIKE = {
 
 /** Help for people against bots, 0..1, by what they chose to play against; `pair` is added when two of them share a team. */
 export const ASSIST = {
-  level: { kickabout: .8, street: .75, legend: .4, nightmare: .15 } as Record<Difficulty, number>, pair: { kickabout: .1, street: .25, legend: .5, nightmare: .25 } as Record<Difficulty, number>,
-  early: .5, earlyFor: 3600,                      // bots are gentler still in the first minute, fading out
-  aim: .55, corner: .7, tackle: .2, reach: .16, miss: .5, poke: .1, press: .5, gap: .5, wild: .8, keeper: .22,
+  level: { kickabout: .65, street: .65, legend: .38, nightmare: .15 } as Record<Difficulty, number>, pair: { kickabout: .1, street: .15, legend: .42, nightmare: .25 } as Record<Difficulty, number>,
+  early: 1, earlyFor: 3600,                      // bots are gentler still in the first minute, fading out
+  aim: .55, corner: .7, tackle: .2, reach: .16, miss: .5, poke: .1, press: .5, gap: .5, wild: .8, keeper: .22, dozy: .36, fumble: .12,
 };
 
 /** Bots without the ball are patient, and with it take a breath: ticks. */
