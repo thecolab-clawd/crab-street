@@ -74,7 +74,8 @@ export function shirt(c: ShirtCut, s: Ease = {}): Garment {
     m = smooth(subdivide(smooth(m, 2)), 1); if (s.relief) m = puff(m, s.relief); return made = m;
   };
   // Over the shoulder a shirt goes exactly where the skin under it goes. Below the armpit the body of it hangs from the ribs and pelvis, whatever the arm does.
-  const bones = (x: number, y: number, z: number): W => { const t = armT(x, y), top = sstep(1.33, 1.415, y), low = sstep(1.12, c.hem, y) * 0.3, X = min(abs(x), lerp(lerp(0.24, 0.17, sstep(0.95, 1.1, y)), 0.2, sstep(1.25, 1.36, y))) * Math.sign(x), a: W = top < 1 && t < 1 ? blend(borrow(X, max(y, 0.88), z, 0.04, 'trunk'), [[B.hem, 1]], low) : [], b: W = top > 0 || t > 0 ? borrow(x, y, z, 0.02, 'all') : []; return blend(a, b, max(t, top)); };
+  // In front the hem lies on the lap: a lifted thigh carries it up, or the shorts would come through.
+  const bones = (x: number, y: number, z: number): W => { const t = armT(x, y), top = sstep(1.33, 1.415, y), lap = sstep(-0.04, 0.05, z) * sstep(1.09, 0.94, y), low = sstep(1.12, c.hem, y) * 0.3 * (1 - 0.85 * lap), X = min(abs(x), lerp(lerp(0.24, 0.17, sstep(0.95, 1.1, y)), 0.2, sstep(1.25, 1.36, y))) * Math.sign(x), a: W = top < 1 && t < 1 ? blend(borrow(X, max(y, 0.88) - 0.055 * lap, z, 0.04, 'trunk'), [[B.hem, 1]], low) : [], b: W = top > 0 || t > 0 ? borrow(x, y, z, 0.02, 'all') : []; return blend(a, b, max(t, top)); };
   return { sheet, bones, e, c };
 }
 

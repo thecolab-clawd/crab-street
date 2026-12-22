@@ -66,7 +66,7 @@ const HEAD: Clip = { // the whole body is a bow; the neck locks as it goes throu
 export function header(m: Motion, M: Memo, t: number, headY: number) {
   const { p } = m; carry(m); playClip(p, HEAD, t, ss(-9, -5, t)); face(p, 'effort', 0.8 * ss(-6, -1, t)); if (t <= 0 || !M.con) { M.at = m.ahead(Math.max(0, -t)); M.con = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }; }
   // Bring the forehead to the ball: from the hips sideways and forward, from the knees or the jump up and down.
-const w = ss(-7, 0, t) * (1 - ss(1, 9, t)), [x, y, z] = M.at, R = m.R + 0.045, tall = headY - m.hipH, ty = y - 0.02, tz = z - R;
+const w = ss(-7, 0, t) * (1 - ss(1, 9, t)), [x, y, z] = M.at, R = m.R + 0.13, tall = headY - m.hipH, ty = y - 0.07, tz = z - R;
   // The bend is whatever puts the forehead there: hips as near as they can come, then trunk and neck as one lever.
   const hz = clamp(tz - 0.3, -0.3, 0.34), a = Math.asin(clamp((tz - hz) / (tall * 0.96), -0.5, 0.95)), more = (a - 0.46) * w; add(p, { hipX: clamp(x, -0.4, 0.4) * w, hipZ: hz * w, hipY: clamp(ty - tall * 0.96 * Math.cos(a) - m.hipH, -0.42, 0.3) * w, hipRZ: -clamp(x, -0.4, 0.4) * 0.3 * w, hipRX: more * 0.55, spRX: more * 0.3, chRX: more * 0.2, hdRX: -more * 0.5 });
   if (m.airborne > 0.03) { const k = ss(0, 0.25, m.airborne); const d = ss(4, 11, t), f = 0.24 * ss(0, 5, t); m.feet.put(0, 'jump', { x: 0.12, y: lerp(0.04, -Math.min(0.05, m.airborne * 0.4), d), z: lerp(lerp(0, -0.2, k) + f, 0.07, d), pitch: lerp(0.95, 0.75, d) }, 0.1); m.feet.put(1, 'jump', { x: -0.12, y: lerp(0.12 + 0.1 * k, 0, d), z: lerp(lerp(0, -0.12, k) + f, 0.12, d), pitch: lerp(0.9, 0.65, d) }, 0.1); } // then the toes reach for the floor

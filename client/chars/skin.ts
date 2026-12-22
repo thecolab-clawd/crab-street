@@ -29,6 +29,12 @@ vec3 beardZone(vec3 b) {
   float mo = smoothstep(.034, .027, X) * smoothstep(1.6225, 1.6255, b.y - .1 * X) * smoothstep(1.6445, 1.6385, b.y + .28 * X) * step(.12, b.z);
   float ch = smoothstep(.036, .024, X) * smoothstep(1.603, 1.5975, b.y) * smoothstep(1.548, 1.566, b.y) * step(.1, b.z); return vec3(jaw, mo, ch);
 }
+/** A shaved man's shadow over the same ground: one patch with no edges, thin on the cheeks, none on the lips. */
+float shadow(vec3 b) {
+  float X = abs(b.x), edge = 1.624 + 1.05 * max(0., X - .03) - .3 * max(0., X - .068), n = (vn2(b.xy * 210.) - .5) * .008;
+  float low = smoothstep(edge + .012, edge - .022, b.y + n) * smoothstep(1.526, 1.566, b.y + .25 * (b.z - .09)) * smoothstep(.04, .068, b.z), up = smoothstep(.042, .02, X) * smoothstep(1.6475, 1.633, b.y + .3 * X + n) * smoothstep(1.612, 1.622, b.y) * step(.11, b.z);
+  vec2 lip = vec2(X / .031, (b.y - 1.6155) / .0115); return max(low, up) * smoothstep(.75, 1.45, length(lip)) * mix(1., .72, smoothstep(.006, .0, abs(X - .024)) * step(b.y, 1.61));
+}
 `;
 
 /** Writes alb, rgh, normal, gSSS. uFace = (freckles, age, -, 1 for light skin .. 0 for dark). */
@@ -65,7 +71,7 @@ export const CLIPPED = /* glsl */`
     float up = clamp((b.y - 1.655) / .095, -.6, 1.), den = uScalp.w > .5 ? mix(uScalp.y * smoothstep(-.25, .42, up + (b.z > .03 ? -.1 : 0.)), uScalp.x, smoothstep(.45, .95, up)) : mix(uScalp.y, uScalp.x, smoothstep(.5, .9, up)); float m = edge * den;
     if (uScalp.z > .5) m *= 1. - aastep(0., .0012 - abs(b.y - 1.738 - .2 * (b.z - .07))) * step(b.z, .115) * step(.02, b.z) * step(.05, b.x);
     float dots = grains(huv, 1500.), tone = clamp(m * mix(.62 + .75 * dots * (1. - m * .4), 1., far), 0., 1.); alb = mix(alb, mix(alb * vec3(.34, .34, .37), uHair * .72, .5 + .45 * m), tone * .95); rgh = mix(rgh, .8, m); gSSS *= 1. - .85 * m; gSpec *= 1. - .7 * m;
-    vec3 z = beardZone(b); float bd = max(max(z.x * uBeard.x, z.y * uBeard.y), z.z * uBeard.z), fine = mix(.5 + 1.1 * grains(huv + 5., 1250.), 1., far); bd *= (1. - smoothstep(.1, .5, vPaint.x)); alb = mix(alb, mix(alb * vec3(.42, .43, .47), uBrowCol, .55), clamp(bd * mix(.45, 1., bd * bd) * fine * 1.05, 0., .95)); gSpec *= 1. - .6 * bd; rgh = mix(rgh, .6, bd * .6);
+    vec3 z = beardZone(b); vec3 k = uBeard.xyz * step(.8, uBeard.xyz); float bd = max(max(max(z.x * k.x, z.y * k.y), z.z * k.z), shadow(b) * min(uBeard.x, min(uBeard.y, uBeard.z))), fine = mix(.5 + 1.1 * grains(huv + 5., 1250.), 1., far); bd *= (1. - smoothstep(.1, .5, vPaint.x)); alb = mix(alb, mix(alb * vec3(.46, .45, .47), uBrowCol, .62), clamp(bd * mix(.45, 1., bd * bd) * fine * 1.05, 0., .95)); gSpec *= 1. - .6 * bd; rgh = mix(rgh, .6, bd * .6);
     if (uZinc.x > .5) { float q = smoothstep(0., .003, .0055 - abs(b.y - 1.6695 - 1.2 * max(0., X - .012) * X) + .0015 * n2) * step(X, .056) * step(.08, b.z); alb = mix(alb, vec3(.9, .91, .87), q * .95); rgh = mix(rgh, .7, q); }
   }
 `;
@@ -86,7 +92,14 @@ export const LASH = /* glsl */`
     float hair = smoothstep(.46 * (1. - t * .75) + w * .5, .16 * (1. - t), abs(u + (h - .5) * .5 * t)), cov = max(mix(hair, .55 * (1. - t), blur) * step(t, mix(len, len * .6, blur)), step(t, .16) * up); if (cov < .35 + .3 * h21(floor(gl_FragCoord.xy))) discard; alb = mix(vec3(.012, .009, .008), uBrowCol * .5, .3 * (1. - up)); rgh = .5; gSpec = .3; ao = 1.; }
 `;
 export const MOUTH = /* glsl */`
-  alb = mix(vec3(.23, .045, .042), vec3(.5, .15, .14), vPaint.x); rgh = .34; ao *= ao; gDark = mix(.4, .9, vPaint.x); gSpec = mix(.03, .3, vPaint.x);
+  alb = mix(vec3(.23, .045, .042), vec3(.5, .15, .14), vPaint.x); rgh = .34; ao *= ao; gDark = mix(.4, .5, vPaint.x); gSpec = mix(.03, .3, vPaint.x);
+`;
+/** Teeth one by one: dark lines between, rounded corners, a little gum. vPaint = (way round the arch, gum to edge, lower jaw). */
+export const TEETH = /* glsl */`
+  { float s = vPaint.x * 60., low = step(.5, vPaint.z), g = 9., at = 0.; for (int k = 0; k < 7; k++) { g = min(g, abs(s - at)); at += low > .5 ? (k < 2 ? 5.6 : 7.) : (k == 0 ? 8.4 : k == 1 ? 6.6 : 7.4); }
+    float h = vPaint.y, soft = fwidth(s) * .7; if (h > 1.02 - .2 * exp(-g / .55)) discard; if (low > .5 && s > 25.) discard;
+    ao *= mix(1., .3, smoothstep(12., 27., s)); alb = mix(alb, alb * vec3(.93, .84, .7), smoothstep(8., 24., s) * .7 + .25 * (1. - h)); alb *= mix(.45, 1., smoothstep(.0, .5 + soft, g)); alb = mix(vec3(.42, .13, .12), alb, smoothstep(.2, .34, h + .1 * exp(-g / 1.2) * -1.));
+    rgh = .24; }
 `;
 /** Vertex: blend the face, then keep lids and lashes outside the ball they slide over. */
 export const VERT_FX_PARS = (n: number) => /* glsl */`

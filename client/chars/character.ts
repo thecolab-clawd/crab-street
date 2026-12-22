@@ -34,7 +34,7 @@ export class Character implements CharacterView {
     if (old !== this.built) { this.rig.fit(this.built.joints, this.built.inverses); this.surface.wear(this.built.person); this.setLod(this.lod); this.mesh.bind(this.rig.skeleton, new THREE.Matrix4()); this.springs.fit(partsFor(look)); }
     this.actor.fit(look, kit, this.built, hash(look.hair + look.skin + look.top + look.number + look.body + look.head)); this.mesh.scale.setScalar(look.height);
   }
-  setLod(level: 0 | 1 | 2) { this.lod = level; this.mesh.geometry = this.built.lods[level]; }
+  setLod(level: 0 | 1 | 2) { this.lod = level; this.surface.u.uFar.value = level; this.mesh.geometry = this.built.lods[level]; }
   get info() { return { tris: this.built.tris, verts: this.built.verts }; }
 
   update(p: PlayerState, b: BallState, dt: number, time: number) {

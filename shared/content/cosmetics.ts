@@ -53,7 +53,7 @@ export const COSMETICS: CosmeticItem[] = [
     ['longsleeve', 'Long Sleeve', 0, 0, 'For the shady side of the street.'], ['singlet', 'Singlet', 100, 0, 'Sun\'s out.'], ['hoodie', 'Hoodie', 250, 1, 'Drawstrings survive most washes.'],
     ['crophoodie', 'Crop Hoodie', 300, 1, 'Half the hoodie, same price.'], ['bomber', 'Bomber', 500, 2, 'Orange inside. Nobody will know.'],
     ['puffer', 'Puffer Vest', 450, 2, 'Arms cold. Core extremely warm.'], ['swanny', 'Checked Wool Shirt', 600, 2, 'Weighs four kilos wet. Never comes off.'],
-    ['track', 'Track Jacket', 350, 1, 'Zip goes all the way up.'], ['hivis', 'Hi-vis Vest', 400, 2, 'You may now stand anywhere.'],
+    ['track', 'Track Jacket', 350, 1, 'Zip goes all the way up.'], ['hivis', 'Hi-vis Vest', 400, 2, 'You may now stand anywhere.'], ['tails', 'Tailcoat', 1200, 3, 'Dave kept goal in it for years. It has been cleaned.'],
   ], CLOTH_COLORS),
   ...slot('bottom', [
     ['shorts', 'Shorts', 0, 0], ['stubbies', 'Stubbies', 200, 1, 'Brief, and to the point.'], ['longshorts', 'Long Shorts', 0, 0, 'Below the knee, above the law.'],

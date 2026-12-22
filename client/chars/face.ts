@@ -31,7 +31,7 @@ export function poseFace(rig: Skeleton, p: Pose, mood: Mood, blink: number, side
   }
   set(FX.browDown, 0.85 * mad + 0.6 * Math.max(0, -bu)); set(FX.browSad, 1.1 * Math.max(0, -ba) + 0.25 * sad); set(FX.nose, 0.5 * mad * ss(0.4, 0.9, mad) + 0.5 * grit);
   set(FX.squint, (sq * 0.6 + grin * 0.4 * ss(0.3, 1, grin) + mad * 0.28 + grit * 0.3) * (1 - blink)); set(FX.wide, (0.36 + Math.max(0, bu - 0.45) * 0.8 + Math.max(0, -rig.gy) * 1.1) * (1 - blink) * (1 - mad));
-  set(FX.open, open * 0.95); set(FX.frown, sad * 0.85); set(FX.purse, pout * 0.8); set(FX.press, mad * 0.25 * (1 - ss(0.02, 0.2, jaw))); set(FX.snarl, grit * 0.7); set(FX.stretch, grit * 0.6); set(FX.part, 0);
+  set(FX.open, open * 0.95); set(FX.frown, sad * 0.85); set(FX.purse, pout * 0.8); set(FX.press, mad * 0.25 * (1 - ss(0.02, 0.2, jaw))); set(FX.snarl, grit * 0.7); set(FX.stretch, grit * 0.6); set(FX.part, 0.75 * ss(0.05, 0.5, grin) * ss(0.12, 0.5, jaw)); // a laugh lifts the top lip off the teeth
   lid.set(Math.sin(rig.gx), -Math.sin(rig.gy), 0.5 - 0.5 * blink + 0.2 * w[FX.wide], 0.42);
 }
 

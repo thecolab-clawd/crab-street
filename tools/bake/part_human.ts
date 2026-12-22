@@ -35,12 +35,14 @@ const lipsShut = (f: Float32Array) => { const q = REF.map((v, i) => v + f[i]) as
 /* ------------------------------------------------ expressions: what the face can do at runtime, as small moves of the skin */
 const X = (o: Record<string, number>): Recipe => { const r: Recipe = {}; for (const k in o) for (const e of ['caucasian', 'african', 'asian']) for (const n of k.includes('*') ? [k.replace('*', 'left'), k.replace('*', 'right')] : [k]) r[`x/${e}/${n}`] = o[k] / 3; return r; };
 const side = (d: Float32Array, s: 1 | -1) => { const o = d.slice(); for (let v = 0; v < N; v++) { const t = Math.min(1, Math.max(0, (REF[v * 3] * s) / 0.024 + 0.5)), w = t * t * (3 - 2 * t); for (let k = 0; k < 3; k++) o[v * 3 + k] *= w; } return o; };
+/** The source tongue stays up when the jaw drops, which fills the mouth; let it lie behind the lower teeth. */
+const tongueDown = (d: Float32Array) => { for (let v = BODY_N; v < 13606; v++) { const f = Math.min(1, Math.max(0, (REF[v * 3 + 2] - 0.08) / 0.06)); d[v * 3 + 1] -= 0.0245 * f; d[v * 3 + 2] -= 0.016 * f; } return d; };
 const ex = (r: Recipe) => apply(new Float32Array(N * 3), r), L = 1 as const, R = -1 as const;
 /** Order matters: client/chars/face.ts drives them by index (EXPR in rig.ts has the names). */
 export const EXPRESSIONS: Record<string, () => Float32Array> = {
   blinkL: () => ex(X({ 'eye-left-closure': 1 })), blinkR: () => ex(X({ 'eye-right-closure': 1 })), wide: () => ex(X({ 'eye-*-opened-up': 1 })), squint: () => ex(X({ 'eye-*-slit': 1 })),
   browUpL: () => ex(X({ 'eyebrows-left-up': 1 })), browUpR: () => ex(X({ 'eyebrows-right-up': 1 })), browSad: () => ex(X({ 'eyebrows-*-inner-up': 1 })), browDown: () => ex(X({ 'eyebrows-*-down': 1 })),
-  smileL: () => lipsShut(side(ex(X({ 'mouth-corner-puller': 1 })), L)), smileR: () => lipsShut(side(ex(X({ 'mouth-corner-puller': 1 })), R)), frown: () => lipsShut(ex(X({ 'mouth-depression': 1 }))), open: () => ex(X({ 'mouth-open': 1 })),
+  smileL: () => lipsShut(side(ex(X({ 'mouth-corner-puller': 1 })), L)), smileR: () => lipsShut(side(ex(X({ 'mouth-corner-puller': 1 })), R)), frown: () => lipsShut(ex(X({ 'mouth-depression': 1 }))), open: () => tongueDown(ex(X({ 'mouth-open': 1 }))),
   purse: () => lipsShut(ex(X({ 'mouth-pursing': 0.6, 'mouth-protusion': 0.4 }))), press: () => lipsShut(ex(X({ 'mouth-compression': 1 }))), snarl: () => ex(X({ 'mouth-upward-retraction': 0.8, 'nose-*-elevation': 0.6 })), stretch: () => ex(X({ 'mouth-retraction': 1 })),
   part: () => ex(X({ 'mouth-part-later': 1 })), nose: () => ex(X({ 'nose-compression': 0.6, 'nose-*-dilatation': 0.8 })),
 };
@@ -55,6 +57,16 @@ const pick = (d: Float32Array, extra: P3[], eps: number): Morph => { const at: n
 /** How eyeball centres move when the skin moves by d. */
 const eyeMove = (p: Float32Array, d: Float32Array): P3[] => { const q = p.slice(); for (let i = 0; i < q.length; i++) q[i] += d[i]; return ([0, 1] as const).map(s => { const a = eyeCentre(p, s), b = eyeCentre(q, s); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as P3; }); };
 
+const upperTeeth = (() => { const v = [...new Set(tris(PARTS.teeth))], join = new Map(v.map(q => [q, q])), top = (q: number): number => (join.get(q) === q ? q : top(join.get(q)!)); const t = tris(PARTS.teeth); for (let i = 0; i < t.length; i += 3) for (const q of [t[i + 1], t[i + 2]]) join.set(top(q), top(t[i])); const most = v.reduce((a, b) => (REF[b * 3 + 1] > REF[a * 3 + 1] ? b : a)); return new Set(v.filter(q => top(q) === top(most))); })();
+/** Where on its row of teeth a point is: distance round the arch from the middle (6 cm = 255), gum to edge, and which jaw. The shader draws single teeth from it. */
+const toothPaint = (() => {
+  const all = [...new Set(tris(PARTS.teeth))], rows = [true, false].map(up => { const v = all.filter(q => upperTeeth.has(q) === up && REF[q * 3] > -1e-4), out = v.filter(q => !v.some(w => w !== q && Math.abs(Math.atan2(REF[w * 3], REF[w * 3 + 2] - 0.1) - Math.atan2(REF[q * 3], REF[q * 3 + 2] - 0.1)) < 0.12 && Math.hypot(REF[w * 3], REF[w * 3 + 2] - 0.1) > Math.hypot(REF[q * 3], REF[q * 3 + 2] - 0.1) + 0.004)); return { v, line: out.map(q => [REF[q * 3], REF[q * 3 + 2]]).sort((a, b) => Math.atan2(a[0], a[1] - 0.1) - Math.atan2(b[0], b[1] - 0.1)) }; });
+  return (v: number, paint: Uint8Array, o: number) => {
+    const up = upperTeeth.has(v), { v: mine, line } = rows[up ? 0 : 1], x = Math.abs(REF[v * 3]), z = REF[v * 3 + 2], ang = Math.atan2(x, z - 0.1); let s = 0; for (let k = 1; k < line.length; k++) { const a = Math.atan2(line[k - 1][0], line[k - 1][1] - 0.1), b = Math.atan2(line[k][0], line[k][1] - 0.1), l = Math.hypot(line[k][0] - line[k - 1][0], (line[k][1] - line[k - 1][1])) * (b - a > 0.02 ? 1 : 0); s += l * Math.min(1, Math.max(0, (ang - a) / Math.max(1e-4, b - a))); }
+    const near = mine.filter(q => Math.abs(Math.atan2(REF[q * 3], REF[q * 3 + 2] - 0.1) - ang) < 0.12).map(q => REF[q * 3 + 1]), lo = Math.min(...near), hi = Math.max(...near), h = (REF[v * 3 + 1] - lo) / Math.max(1e-4, hi - lo);
+    paint[o] = Math.min(255, (s / 0.06) * 255); paint[o + 1] = 255 * (up ? 1 - h : h); paint[o + 2] = up ? 0 : 255;
+  };
+})();
 export async function human(): Promise<Human> {
   await MeshoptSimplifier.ready; const er = eyeRadius(REF), S = SRC.length, at = new Map(SRC.map((v, i) => [v, i])), re = (a: ArrayLike<number>) => Uint32Array.from(a as number[], v => at.get(v)!);
   // Eyeballs: rings about the line of sight, close together over the iris. Kept in units of the eye's own radius; the runtime puts them in their sockets.
@@ -63,7 +75,8 @@ export async function human(): Promise<Human> {
   const n = S + 2 + ball.length * 2, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ao = new Float32Array(n).fill(1), mat = new Uint8Array(n), paint = new Uint8Array(n * 3), bi = new Uint8Array(n * 4), bw = new Uint8Array(n * 4);
   const lash1 = tris(PARTS.lash), lash = [...lash1, ...lash1.map((_, i, a) => a[i - (i % 3) + 2 - (i % 3)])], /* seen from both sides */ teeth = tris(PARTS.teeth), tongue = tris(PARTS.tongue), all = new Uint32Array([...SKIN_TRIS, ...teeth, ...tongue]), N0 = normalsOf(REF, [...all, ...lash]), occ = rayAO(REF, N0, all, null, 0.06);
   SRC.forEach((v, i) => {
-    pos.set(REF.subarray(v * 3, v * 3 + 3), i * 3); nor.set(N0.subarray(v * 3, v * 3 + 3), i * 3); ao[i] = v < BODY_N ? occ[v] : 1; mat[i] = v < BODY_N ? (inside.has(v) ? MAT.mouth : MAT.skin) : v < 13606 ? MAT.mouth : v < 14992 ? MAT.lash : MAT.teeth;
+    pos.set(REF.subarray(v * 3, v * 3 + 3), i * 3); if (v >= 14992) pos[i * 3 + 1] -= upperTeeth.has(v) ? 0.0055 : 0.004; /* the source teeth sit too high to show under a lifted lip */ nor.set(N0.subarray(v * 3, v * 3 + 3), i * 3); ao[i] = v < BODY_N ? occ[v] : 1; mat[i] = v < BODY_N ? (inside.has(v) ? MAT.mouth : MAT.skin) : v < 13606 ? MAT.mouth : v < 14992 ? MAT.lash : MAT.teeth;
+    if (v >= 13606 && v < 14992) void 0; else if (v >= 14992) toothPaint(v, paint, i * 3); else if (v >= BODY_N) { pos[i * 3 + 1] -= 0.004; pos[i * 3 + 2] -= 0.006; }
     if (v < BODY_N) { paint[i * 3] = LIPS[v] * 255; paint[i * 3 + 1] = flush(v) * 255; } else if (v < 13606) paint[i * 3] = 255;
     if (v < BODY_N) skinBytes([[WEIGHTS[v], 1]], bi, bw, i); else skinBytes([[new Map([[B.head, 1]]), 1]], bi, bw, i);
   });
@@ -76,10 +89,13 @@ export async function human(): Promise<Human> {
   const top = mark(REF, 'neck')[1], crotch = mark(REF, 'l-upper-leg')[1], hiddenTrunk = (v: number) => { const x = Math.abs(REF[v * 3]), y = REF[v * 3 + 1], z = REF[v * 3 + 2], w = WEIGHTS[v], arm = (w.get(B.uarmL) ?? 0) + (w.get(B.uarmR) ?? 0) + (w.get(B.dltL) ?? 0) + (w.get(B.dltR) ?? 0) + (w.get(B.farmL) ?? 0) + (w.get(B.farmR) ?? 0) + (w.get(B.elbL) ?? 0) + (w.get(B.elbR) ?? 0); return y > crotch - 0.22 && y < top - 0.075 - 0.05 * Math.max(0, (z - 0) / 0.1) - (x > 0.1 ? 0.0 : 0) && arm < 0.3 && x < 0.24 || (x > 0.09 && y > 1.36 && y < 1.57 && HEADNESS[v] < 0.1 && arm < 0.5 && x < 0.2); };
   const skinTris: number[] = []; for (let t = 0; t < SKIN_TRIS.length; t += 3) { const q = [SKIN_TRIS[t], SKIN_TRIS[t + 1], SKIN_TRIS[t + 2]]; if (!q.every(hiddenTrunk) && !q.some(v => hiddenTrunk(v) && Math.abs(REF[v * 3]) > 0.1 && REF[v * 3 + 1] > 1.42)) skinTris.push(...q); }
   const attr = new Float32Array(N * 5); for (let v = 0; v < BODY_N; v++) { attr.set(N0.subarray(v * 3, v * 3 + 3), v * 5); attr[v * 5 + 3] = LIPS[v] * 1.6; attr[v * 5 + 4] = inside.has(v) ? 2 : 0; }
-  const P = REF.slice(0, N * 3), scale = MeshoptSimplifier.getScale(P, 3); const cut = (src: Uint32Array, count: number, w: number) => MeshoptSimplifier.simplifyWithAttributes(src, P, 3, attr, 5, [w / scale, w / scale, w / scale, w / scale, w / scale], null, count * 3, 1, ['Regularize', 'LockBorder'])[0];
+  const P = REF.slice(0, N * 3), scale = MeshoptSimplifier.getScale(P, 3); // The rims of the lids stay on the ball and the lips stay met, however far away.
+  const rim = new Uint8Array(N); for (const v of LIP_RINGS[0]) rim[v] = 1; for (const e of [0, 1] as const) { const c = eyeCentre(REF, e); for (let v = 0; v < BODY_N; v++) if (Math.hypot(REF[v * 3] - c[0], REF[v * 3 + 1] - c[1], REF[v * 3 + 2] - c[2]) < er * 1.13 && REF[v * 3 + 2] > c[2] + er * 0.35) rim[v] = 1; }
+  if (process.env.INFO) console.log('locked', rim.reduce((a, b) => a + b, 0));
+  const cut = (src: Uint32Array, count: number, w: number, hold = true) => MeshoptSimplifier.simplifyWithAttributes(src, P, 3, attr, 5, [w / scale, w / scale, w / scale, w / scale, w / scale], hold ? rim : null, count * 3, 1, ['Regularize', 'LockBorder'])[0];
   // Faces keep more than their share: the head is thinned separately from the limbs.
   const isHead = (v: number) => HEADNESS[v] > 0.45, split = (a: ArrayLike<number>) => { const h: number[] = [], r: number[] = []; for (let t = 0; t < a.length; t += 3) (isHead(a[t]) && isHead(a[t + 1]) && isHead(a[t + 2]) ? h : r).push(a[t], a[t + 1], a[t + 2]); return [new Uint32Array(h), new Uint32Array(r)]; };
-  const [h0, r00] = split(skinTris), r0 = cut(r00, 6400, 0.012), l0 = [...h0, ...r0], h1 = cut(h0, 2100, 0.007), r1 = cut(r0, 1900, 0.014), h2 = cut(h1, 700, 0.004), r2 = cut(r1, 1000, 0.004);
+  const [h0, r00] = split(skinTris), r0 = cut(r00, 6400, 0.012), l0 = [...h0, ...r0], h1 = cut(h0, 2100, 0.007), r1 = cut(r0, 1900, 0.014), h2 = cut(h1, 1200, 0.004, false), r2 = cut(r1, 1000, 0.004);
   const lods = [re([...l0, ...teeth, ...tongue, ...lash]), re([...h1, ...r1, ...lash]), re([...h2, ...r2])].map((l, i) => new Uint32Array([...l, ...(i < 2 ? eyeTris : eyeTris.filter((_, t) => Math.floor(t / 3) % (bi0.length / 3) < SEG * 7))]));
 
   /* Everything that makes one person differ from another. */

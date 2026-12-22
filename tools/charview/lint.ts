@@ -47,6 +47,12 @@ class Probe {
     this.shoe = this.shoe.map(all => all.filter((_q, i) => i % Math.max(1, Math.floor(all.length / 260)) === 0));
   }
   skin(q: { v: THREE.Vector3; i: number[]; w: number[] }, out: THREE.Vector3) { const S = this.ch.rig.skeleton; out.set(0, 0, 0); let s = 0; q.i.forEach((i, k) => { a.copy(q.v).applyMatrix4(m.multiplyMatrices(S.bones[i].matrixWorld, S.boneInverses[i])); out.addScaledVector(a, q.w[k]); s += q.w[k]; }); return out.multiplyScalar(1 / s); }
+  /** Skin of the front of the head, taken from the body itself. */
+  brow: { v: THREE.Vector3; i: number[]; w: number[] }[] = [];
+  gapHead(ball: { x: number; y: number; z: number }) {
+    if (!this.brow.length) { const g = (this.ch as unknown as { built: { lods: THREE.BufferGeometry[] } }).built.lods[2], P = g.getAttribute('position'), I = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), eye = this.ch.rig.joints[B.eyeL * 3 + 1], used = new Set(g.index!.array); for (const n of used) if (I.getX(n) === B.head && W.getX(n) > 0.75 && P.getY(n) > eye && P.getZ(n) > 0.06) this.brow.push({ v: new THREE.Vector3().fromBufferAttribute(P, n), i: [B.head], w: [1] }); }
+    let best = 9; b.set(ball.x, ball.y, ball.z); for (const q of this.brow) best = Math.min(best, this.skin(q, c).distanceTo(b)); return best - 0.13;
+  }
   gap(foot: number, ball: { x: number; y: number; z: number }) { let best = 9; b.set(ball.x, ball.y, ball.z); for (const q of this.shoe[foot]) best = Math.min(best, this.skin(q, c).distanceTo(b)); return best - 0.13; }
   /** A pinned foot that still moved: the leg could not reach it, or the body swivelled over it. */
   whyDrag(s: number) { const p = this.ch.pose; if (!p) return ''; const o = s ? PK.ftXR : PK.ftXL, f = this.ch.rig.footPos[s], miss = Math.hypot(f.x - p[o], f.z - p[o + 2]), v = Math.round(Math.hypot(this.v.x, this.v.z) / 2) * 2; return (miss > 0.006 ? '-short' : '') + (p[o + 4] > 0.84 || p[o + 4] < -0.44 ? '-swivel' : '') + '-v' + v + (p[o + 3] > 0.3 ? '-toe' : p[o + 3] < -0.05 ? '-heel' : '-flat'); }
@@ -86,7 +92,7 @@ class Probe {
       if (p.act === 14 && o.act !== 14) { const g = Math.min(this.prevGap[0], this.prevGap[1], this.prevHead, this.trunk(this.last.b)); N('trap contact mm', Math.max(0, g) * 1000, g > 0.05); }
       if (p.act === 13 && p.actT > 3 && f.b.y < 0.4) { const g = Math.min(this.gap(0, f.b), this.gap(1, f.b)); N('skill gap mm', Math.max(0, g) * 1000, g > 0.1); if (g < -0.035) N('skill foot in ball mm', -g * 1000, true); else N('skill foot in ball mm', Math.max(0, -g * 1000), false); }
     }
-    if (!play) { this.prevGap = [this.gap(0, f.b), this.gap(1, f.b)]; this.prevHead = this.bone('head', a).add(b.set(0, 0.12 * this.h, 0)).distanceTo(c.set(f.b.x, f.b.y, f.b.z)) - 0.13 - 0.12 * this.h; }
+    if (!play) { this.prevGap = [this.gap(0, f.b), this.gap(1, f.b)]; this.prevHead = this.gapHead(f.b); }
     this.last = structuredClone(f);
   }
   trunk(b0: { x: number; y: number; z: number }) { b.set(b0.x, b0.y, b0.z); let g = 9; for (const [x, y, r] of [['hips', 'chest', 0.13], ['chest', 'neck', 0.12], ['thighL', 'shinL', 0.075], ['thighR', 'shinR', 0.075], ['shinL', 'footL', 0.055], ['shinR', 'footR', 0.055]] as const) g = Math.min(g, new THREE.Line3(this.bone(x), this.bone(y)).closestPointToPoint(b, true, a).distanceTo(b) - r - 0.13); return g; }
