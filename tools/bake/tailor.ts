@@ -6,7 +6,7 @@ import { BODY_N, WEIGHTS } from './person.ts';
 import { REF, REF_NOR, SKIN_TRIS } from './part_human.ts';
 import { gridField } from './shell.ts';
 import { drape, lazyField, type Drape, type Field } from './sim.ts';
-import { cut, puff, skin, smooth, subdivide, type Fn, type Sheet } from './sheet.ts';
+import { cut, puff, skin, smooth, subdivide, whole, type Fn, type Sheet } from './sheet.ts';
 
 export type W = [number, number][];
 const share = (v: number, ...n: string[]) => n.reduce((a, k) => a + (WEIGHTS[v].get(B[k]) ?? 0), 0), LR = (...n: string[]) => n.flatMap(k => [k + 'L', k + 'R']);
@@ -55,7 +55,10 @@ export function shirt(c: ShirtCut, s: Ease = {}): Garment {
   const S = c.sleeve, f: Sdf = (x, y, z) => {
     const X = abs(x), rx = prof(c.half, y), rz = prof(c.deep, y), zc = prof(TRUNK_Z, y), k = pow(pow(X / rx, 2.3) + pow(abs(z - zc) / rz, 2.3), 1 / 2.3); let d = max((k - 1) * min(rx, rz), y - 1.36);
     if (y > 1.02) d = smin(d, max(bust(x, y, z) - c.off, 1.08 - y, armA(x, y) - 0.12), 0.05); else d = smin(d, max(legsOnly(x, y, z) - 0.024, 0.8 - y), 0.03);
-    if (X > 0.08) { const a = armA(x, y), u = armU(x, y) - (S.sag ? prof(S.sag, a) : 0), t = max(hypot(u, z - 0.012) - prof(S.r, a), -0.02 - a); d = smin(d, t, 0.045); } return d;
+    if (X > 0.08) { const a = armA(x, y), u = armU(x, y) - (S.sag ? prof(S.sag, a) : 0), t = max(hypot(u, z - 0.012) - prof(S.r, a), -0.02 - a); d = smin(d, t, 0.045); }
+    // Each blend above adds a little, and over a shoulder it all adds up to padding: there the cloth lies on the body, and falls free only below.
+    if (y > 1.2) { const a = armA(x, y), loose = lerp(sstep(1.42, 1.3, y), max(sstep(-0.03, 0.05, armU(x, y)), 0.45 * sstep(0.05, 0.2, a)), sstep(0, 0.06, a)); const cap = max(loose, sstep(0.13, 0.08, X)); if (cap < 1) d = max(d, bust(x, y, z) - c.off - 0.06 * cap); }
+    return d;
   };
   const e = {
     hem: ((x, y, z) => (abs(x) > 0.3 ? 0.05 : y - (c.hem - (c.dip ?? 0) * sstep(0.06, -0.06, z) + (c.curve ?? 0) * sstep(0.11, 0.2, abs(x))))) as Fn,
@@ -66,7 +69,7 @@ export function shirt(c: ShirtCut, s: Ease = {}): Garment {
   const armT = (x: number, y: number) => sstep(-0.01, 0.075, e.seam(x, y, 0)), dir = (x: number, t: number, a: number): P3 => { const sg = x < 0 ? -1 : 1; return [sg * sin(a) * t, -lerp(1, cos(a), t), 0]; };
   let made: Sheet | null = null; const sheet = () => {
     if (made) return made; const reach = SHOULDER[0] + (S.end + 0.09) * ARM_DIR[0] + 0.08, fz = lazyField(f, 0.007).d;
-    let m = skin(fz, [-reach, c.hem - 0.06 - (c.dip ?? 0), -0.24], [reach, 1.6, 0.26], s.cell ?? 0.0125); for (const g of [e.hem, e.neck, e.sleeve]) m = cut(m, (x, y, z) => -g(x, y, z));
+    let m = skin(fz, [-reach, c.hem - 0.06 - (c.dip ?? 0), -0.24], [reach, 1.6, 0.26], s.cell ?? 0.0125); for (const g of [e.hem, e.neck, e.sleeve]) m = cut(m, (x, y, z) => -g(x, y, z)); m = whole(m);
     const under = bustField(), legs = legField(), body: Field = { d: (x, y, z) => min(under.d(x, y, z), legs.d(x, y, z)), g: (x, y, z, o) => under.g(x, y, z, o) };
     m = drape(m, { body, gap: (_x, y) => armA(_x, y) > 0.06 && y > 1.2 ? 0.009 : lerp(0.0055, 0.022, sstep(1.13, 1.06, y)), bend: s.bend ?? 0.1, steps: s.steps, pull: (x, y) => dir(x, armT(x, y), 0.6),
       ease: ((x, y) => { const t = armT(x, y), sg = x < 0 ? -1 : 1; return { t: t > 0.5 ? [sg * ARM_DIR[0], ARM_DIR[1], 0] : [0, 1, 0], along: lerp(s.along ?? 1.015, s.sleeveAlong ?? 1.02, t), round: lerp(s.round ?? 1.015, s.sleeveRound ?? 1.01, t) }; }) as Drape['ease'],

@@ -32,7 +32,7 @@
 Dry New Zealand humour, affectionate. Swagger without meanness. The people, crews, clubs and brands are all invented. Te reo Maori place names appear as place names; cultural patterns and practices are not used as decoration.
 
 ## Look
-Stylised and physically based: chunky, sculpted, slightly oversized heads, hands and shoes; clean silhouettes; real cloth, rubber and skin response; strong key light with coloured bounce. Not photoreal, not flat low-poly. Think animated-film toys playing football on a gorgeous set.
+Stylised and physically based: clean silhouettes; real cloth, rubber and skin response; strong key light with coloured bounce. The people are footballers: athletic adults with natural proportions, about seven and a half heads tall, never toys or caricatures. Not photoreal, not flat low-poly. Think a premium sports game on a gorgeous set.
 - **The Rooftop (`krd`):** blue hour, wet-look concrete, hot pink and cyan neon, warm windows, city and harbour skyline. Alternative: rain.
 - **The Wharf (`bluff`):** low golden sun, long shadows, silver timber, containers, fishing boats, moving sea, gulls. Alternative: clear night with floodlights and stars.
 - **The Mill (`mill`):** warm tungsten shafts through dust, red brick, polished boards, giant looms and wool cones, tea station. Alternative: blackout with emergency light and glowing yarn.

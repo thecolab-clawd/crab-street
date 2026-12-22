@@ -149,14 +149,16 @@ vec3 printed(vec3 c, vec3 b, vec3 n) {
 }
 ${SKIN_PARS}${HAIR_PARS}
 float tattoo(vec3 b) {
-  float X = abs(b.x); if (X < .2 || b.y > 1.36 || uPat.z < .5) return 0.;
-  float a = ((X - .178) - (b.y - 1.372)) * .7071, w = atan(b.z + .02, (X - .178 + b.y - 1.372) * .7071) * .045, id = uPat.z; bool left = b.x > 0.;
+  float X = abs(b.x); if (X < .2 || b.y > 1.42 || b.y < 1.05 || uPat.z < .5) return 0.;
+  // Down the arm from the shoulder, round the bend of the elbow, and round the limb.
+  vec3 q0 = vec3(X, b.yz) - vec3(.388, 1.242, .018), D = vec3(.502, -.479, .720), v1 = vec3(-.690, -.723, 0.); float s = dot(q0, D), up = dot(q0, vec3(.6616, -.7498, 0.)); bool fore = s > 0.; if (s > .27) return 0.;
+  float a = fore ? .23 + s * .87 : .23 + min(up, 0.) * .87, w = fore ? atan(dot(q0, cross(D, v1)), dot(q0, v1)) * .045 : atan(q0.z, dot(q0, vec3(-.7498, -.6616, 0.))) * .045, id = uPat.z; bool left = b.x > 0.;
   if (id < 1.5) return left ? max(aastep(.0, .009 - abs(a - .33)), aastep(0., .0045 - abs(a - .355))) : 0.;
   if (id < 2.5) return left ? 0. : aastep(0., .006 - abs(a - .36 - .02 * (abs(fract(w * 24.) - .5) * 4. - 1.))) + aastep(0., .003 - abs(a - .395 - .02 * (abs(fract(w * 24.) - .5) * 4. - 1.)));
   if (id < 3.5) { vec2 q = vec2(w, a) * 85.; return left && a > .28 && a < .45 ? aastep(0., mix(.42, .12, (a - .28) / .17) - length(fract(q) - .5)) : 0.; }
   if (id < 4.5) { float r = (a - .1) / .04; if (a < .1 || a > .46) return 0.; float t = fract(r), e = abs(fract(w * 21. + floor(r) * .5) - .5) * 2.; return left ? aastep(0., (1. - t) * .9 - e) * aastep(.12, t + .2) : 0.; }
   if (id < 5.5) { vec2 q = vec2(w, a) * 55., i = floor(q), g = fract(q) - .5; if (a < .08 || a > .46 || left) return 0.; float k = h21(i), l = k < .4 ? abs(g.x) : k < .75 ? abs(g.y) : length(g) - .22; return aastep(0., .09 - abs(l)); }
-  vec2 q = vec2(w * 40., a * 40.); return a > .1 && a < .2 && !left ? abs(step(.5, fract(q.x)) - step(.5, fract(q.y))) : 0.;
+  vec2 q = vec2(w * 40., a * 40.); return a > .2 && a < .325 && !left ? abs(step(.5, fract(q.x)) - step(.5, fract(q.y))) : 0.;
 }
 `.replaceAll('faceDirectionG', '1.');
 const FRAG_SURFACE = /* glsl */`

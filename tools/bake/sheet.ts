@@ -46,6 +46,15 @@ export function cut(s: Sheet, g: Fn, mode: 'in' | 'both' = 'in'): Sheet {
   }
   return compact(p, r, idx, tag);
 }
+/** Only the largest connected piece. A body field that is open at the neck can leave a scrap of surface inside the garment. */
+export function whole(s: Sheet): Sheet {
+  const up = Int32Array.from({ length: s.p.length / 3 }, (_, i) => i), top = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let t = 0; t < s.idx.length; t += 3) { up[top(s.idx[t])] = top(s.idx[t + 1]); up[top(s.idx[t + 1])] = top(s.idx[t + 2]); }
+  const size = new Map<number, number>(); for (const i of s.idx) size.set(top(i), (size.get(top(i)) ?? 0) + 1);
+  const best = [...size].reduce((a, b) => (b[1] > a[1] ? b : a))[0], idx: number[] = [], tag: number[] = [];
+  for (let t = 0; t < s.idx.length; t += 3) if (top(s.idx[t]) === best) { idx.push(s.idx[t], s.idx[t + 1], s.idx[t + 2]); tag.push(s.tag[t / 3]); }
+  return compact(s.p, s.r, idx, tag);
+}
 /** Tag triangles by where they were cut from. */
 export const tagBy = (s: Sheet, f: (x: number, y: number, z: number, was: number) => number) => { for (let t = 0; t < s.tag.length; t++) { const [a, b, c] = s.idx.subarray(t * 3, t * 3 + 3), m = (k: number) => (s.r[a * 3 + k] + s.r[b * 3 + k] + s.r[c * 3 + k]) / 3; s.tag[t] = f(m(0), m(1), m(2), s.tag[t]); } return s; };
 

@@ -106,10 +106,10 @@ export class Skeleton {
   private arm(p: Pose, s: 'L' | 'R') {
     const o = s === 'L' ? PK.armFL : PK.armFR, m = s === 'L' ? 1 : -1, b = this.bones, F = p[o], A = p[o + 1], T = p[o + 2], E = p[o + 3], W = p[o + 4], H = p[o + 5], C = p[o + 6], grip = p[o + 7], point = p[o + 8];
     // The collarbone takes a share of any raise, as a real one does.
-    const hang = this.trunk ? clamp(1.1 - Math.hypot(A, Math.max(0, F) * 0.6) * 1.1) : 0, lift = C - 0.19 * hang + 0.3 * Math.max(0, Math.sin(A) * 0.8) + 0.22 * Math.max(0, F - 1), fwd = 0.16 * clamp(F, -1, 1.6);
+    const hang = this.trunk ? clamp(1.1 - Math.hypot(A, Math.max(0, F) * 0.6) * 1.1) : 0, lift = C - 0.31 * hang + 0.3 * Math.max(0, Math.sin(A) * 0.8) + 0.22 * Math.max(0, F - 1), fwd = 0.16 * clamp(F, -1, 1.6);
     q2.setFromAxisAngle(Z, m * lift).multiply(q3.setFromAxisAngle(Y, -m * fwd)); b[B['clav' + s]].quaternion.copy(q2);
     q1.copy(q2).invert().multiply(q3.setFromAxisAngle(X, -F)).multiply(q2.setFromAxisAngle(Z, m * A)).multiply(q3.setFromAxisAngle(Y, m * T)).multiply(down[s]); b[B['uarm' + s]].quaternion.copy(q1);
-    if (this.trunk) { const d = b[B['dlt' + s]].position.copy(b[B['uarm' + s]].position); d.x -= m * 0.016 * hang; d.y -= 0.008 * hang; } // the shoulder muscle slides down with a hanging arm
+    if (this.trunk) { const d = b[B['dlt' + s]].position.copy(b[B['uarm' + s]].position); d.x -= m * 0.02 * hang; d.y -= 0.012 * hang; } // the shoulder muscle slides down with a hanging arm
     b[B['farm' + s]].quaternion.copy(up[s]).multiply(q3.setFromAxisAngle(X, -Math.max(0.05, E))).multiply(q2.setFromAxisAngle(Y, m * W * 0.5)).multiply(down[s]);
     b[B['hand' + s]].quaternion.copy(up[s]).multiply(q3.setFromAxisAngle(Y, m * W * 0.5)).multiply(q2.setFromAxisAngle(Z, -m * H)).multiply(down[s]);
     // Fingers curl towards the palm: about the forward axis once the hand hangs down.

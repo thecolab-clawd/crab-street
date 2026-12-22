@@ -5,7 +5,7 @@ import { type P3, type Sdf, abs, bump, clamp, cone, cos, curve, ellipsoid, exp, 
 import { bandS } from './cloth.ts';
 import { bodyW, rigid, type W } from './weights.ts';
 import type { Piece } from './mesh.ts';
-const pc = (sdf: Sdf, x: number, y0: number, y1: number, z0: number, z1: number, cell: number, tris: number, mat: Piece['mat'], bones: Piece['bones'], ao = 0.8, paint?: Piece['paint']): Piece => ({ sdf, ...box3(x, y0, y1, z0, z1), cell, tris, lod: [0.27, 0.045], mat, bones, ao, slack: 1.6, paint });
+const pc = (sdf: Sdf, x: number, y0: number, y1: number, z0: number, z1: number, cell: number, tris: number, mat: Piece['mat'], bones: Piece['bones'], ao = 0.8, paint?: Piece['paint']): Piece => ({ sdf, ...box3(x, y0, y1, z0, z1), cell, tris, lod: [0.27, 0.043], mat, bones, ao, slack: 1.6, paint });
 
 /* ================================================ Clawd */
 {
