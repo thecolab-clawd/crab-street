@@ -41,7 +41,8 @@ export class App implements AppApi {
   resume() { this.input.flush(); this.engine?.runner.setPaused(false); }
   restart() { const l = this.last; if (l) void this.startMatch({ ...l.config, seed: (l.config.seed * 48271 + 11) >>> 1 }, this.devicesNow(l.devices)).catch(() => {}); }
   private devicesNow(d: SlotDevice[]) { const m = this.engine?.runner.devices; return m ? d.map(x => ({ slot: x.slot, deviceId: m.get(x.slot) ?? x.deviceId })) : d; }
-  quit() { this.token++; this.engine?.stopMatch(); this.input.setActive([]); this.input.flush(); audio.menuMusic(); this.engine?.menu.show(this.shot); this.engine?.showCourt(...this.wantCourt); }
+  /** Back to the menus. Walking away from a running room or its results gives up the seat too, or the others get a ghost and the next match opens on top of the menu. Going back to the lobby keeps it. */
+  quit() { const room = this.online.state?.phase; if (room === 'results' || room === 'playing') this.online.leave(); this.token++; this.engine?.stopMatch(); this.input.setActive([]); this.input.flush(); audio.menuMusic(); this.engine?.menu.show(this.shot); this.engine?.showCourt(...this.wantCourt); }
   endMatch() { this.token++; this.engine?.stopMatch(); this.input.setActive([]); audio.menuMusic(); this.engine?.menu.show(this.shot); }
   setSlotDevice(slot: number, deviceId: string | null) {
     const r = this.engine?.runner, ss = r?.session; if (!r || !ss) return; if (deviceId) { for (const [k, v] of r.devices) if (v === deviceId && k !== slot) r.devices.delete(k); r.devices.set(slot, deviceId); this.input.flush(deviceId); } else r.devices.delete(slot);
