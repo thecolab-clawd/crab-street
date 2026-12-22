@@ -85,7 +85,7 @@ export class Actor {
     if (fired) { const [gx, gz] = loc(b.vx, b.vz); T.every = Math.max(5, p.touch); T.last = early > 2 && T.tau > 0.05 ? this.nearer(m.bx, m.bz) : T.foot; T.since = 0; T.done = this.plan(T.last, [m.bx - (gx - m.vx) * dt, m.by, m.bz - (gz - m.vz) * dt], gx, gz, (p.input.buttons & BTN.CLOSE) !== 0); T.gx = (gx - m.vx) * 0.6; T.gz = (gz - m.vz) * 0.6; } this.lastTouch = p.touch;
     if (has && act === Act.Run) {
       const im = Math.hypot(p.input.mx, p.input.mz), v = im > 0.2 ? Math.max(1.5, Math.hypot(p.vx, p.vz)) : 0, [gx, gz] = im > 0.2 ? loc((p.input.mx / im) * v, (p.input.mz / im) * v) : [m.vx * 0.3, m.vz * 0.3]; // Asked to turn, the sim reaches out a foot as soon as the last touch is five ticks old: be on the way already.
-      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = m.speed < 1.4 ? T.last : T.last ? 0 : 1; T.tau = n / 60; // on the spot the same foot minds the ball
+      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = this.feet.partner(T.last, n / 60, m.S.cadence); T.tau = n / 60; // on the spot the same foot minds the ball
       T.pose = this.plan(T.foot, m.ahead(n), gx, gz, (p.input.buttons & BTN.CLOSE) !== 0);
       m.gait.touch = T;
     } else m.gait.touch = undefined;
@@ -112,7 +112,7 @@ export class Actor {
     if (m.airborne > 0.05) this.fell = Math.max(this.fell, m.airborne); else if (this.fell > 0) { this.thud = 0; this.drop = Math.min(1, this.fell * 1.6); this.fell = 0; } this.thud += dt; if (this.thud < 0.4 && (act === Act.Run || act === Act.Header || act === Act.Volley || act === Act.Shoot || act === Act.KeeperCatch || act === Act.KeeperReady || (act === Act.GetUp && M.pick === 3))) { const q = this.drop * hump(0, 0.075, 0.4, this.thud), o = this.pose; o[PK.hipY] -= 0.2 * q; o[PK.hipRX] += 0.3 * q; o[PK.spRX] += 0.22 * q; o[PK.hdRX] -= 0.3 * q; o[PK.hipZ] -= 0.06 * q; o[PK.armAL] += 0.35 * q; o[PK.armAR] += 0.35 * q; }
     // A plan that came out of nowhere, or was dropped, still starts from where the body is.
     if (M.plan !== this.plan0) { if (act === Act.Run) this.ease.kick(M.plan ? 0.15 : 0.24); else if (this.plan0 && M.plan && (act === Act.Dejected || act === Act.Celebrate)) this.ease.kick(0.6); this.plan0 = M.plan; } if (fired && early > 2) this.ease.kick(0.14);
-    if (m.gait.touch) stretch(m, T.foot, T.pose, T.last === T.foot ? 0 : ss(0.15, 0.0, T.tau), 0.05); if (has && T.done && T.since < 0.17) stretch(m, T.last, T.done, ss(0.17, 0.0, T.since), 0.05);
+    if (m.gait.touch) stretch(m, T.foot, T.pose, ss(0.15, 0.0, T.tau), 0.1); if (has && T.done && T.since < 0.17) stretch(m, T.last, T.done, ss(0.17, 0.0, T.since), 0.1);
     this.finish(dt, time); return true;
   }
   /** Menus and set pieces: a named performance on the spot. */

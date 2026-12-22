@@ -92,6 +92,10 @@ export class Feet {
   put(i: number, key: string, t: Partial<FootPose>, ease = 0.08, plant = 0) { const f = this.f[i], v = { ...zero(), ...t }; if (f.key !== key) { f.key = key; this.take(f, v, ease); } f.planted = false; f.auto = false; f.v = 0; this.show(i, v, plant); }
   /** World-locked distance from the hip: beyond this the leg cannot follow. */
   far(i: number) { const f = this.f[i]; return Math.hypot(f.cur.x, f.cur.z); }
+  /** Which foot plays the ball next, tau seconds after foot `last` did: whichever lets him keep running nearest to his own rhythm. At pace that is often the same one again. */
+  partner(last: number, tau: number, cadence: number) {
+    const nat = keys(this.speed, HZ) * cadence, off = (first: number) => { let best = 9; for (let k = first; k < first + 3; k++) { const e = Math.log(k / Math.max(tau, 0.05) / nat); best = Math.min(best, e < 0 ? -3.5 * e : e); } return best; }; return this.speed > 1.4 && off(0.5) <= off(1) ? 1 - last : last; // quick feet are football, slow ones are floating
+  }
   /** Make foot i the next to land. */
   landNext(i: number, u = 0.7) { this.phase = this.stance + u * (1 - this.stance) - i * 0.5; this.phase -= Math.floor(this.phase); this.moving = true; }
   /** Along the way we are going, how far the left foot is ahead of the right, about -1..1. */
@@ -131,7 +135,7 @@ const st = this.stance, nat = clamp(hz, 1.4, 3.2), need = st + 0.76 * (1 - st) -
           const c0 = C(0), cv = C(v), H = f.full * lerp(1, 0.75, odd) * g.lift * (T ? 0.72 : 1) * (1 - 0.35 * effort * (g.lz < 0 ? 1 : 0)), yk = lerp(0.075 * hump(0, 0.45, 1, v), at('y', v), fwd) * H, land = lerp(lerp(0.05, 0.3, back), at('p', 1), fwd) - (g.lz < -0.08 ? 0.22 : 0);
           const pt = lerp(0.3 * hump(0, 0.35, 0.9, v) + land * ss(0.6, 1, v), at('p', v) * lerp(1, f.full, 1 - ss(0.75, 1, v)), fwd);
           const t: FootPose = { x: lead.x + dx * cv + (a.x - (lead.x + dx * c0)) * k + sd * 0.025 * hump(0.15, 0.45, 0.8, v), y: Math.max(a.y * (1 - ss(0, 0.6, v)) + yk, 0.024 * ss(0, 0.12, v) * (v >= 1 && !(T && f.near > 0.12) ? 0 : 1)), z: lead.z + dz * cv + (a.z - (lead.z + dz * c0)) * k, pitch: lerp(a.pitch, pt, ss(0, 0.22, v)), yaw: lerp(a.yaw, 0.06 + g.toes * 0.6 + 0.2 * side, ss(0, 0.6, v)), roll: a.roll * (1 - v) };
-          if (T) this.meet(t, i, T); this.show(i, t, ss(0.6, 0.97, v));
+          if (T) this.meet(t, i, T); this.show(i, t, ss(0.6, 0.97, v) * (T ? 1 - f.near : 1)); // a foot out at the ball bears no weight
           if (v >= 1 && !(T && f.near > 0.12)) { f.wyaw = this.yaw + f.cur.yaw * sd; this.pin(f); f.off = { ...zero(), y: f.cur.y, pitch: 0, roll: f.cur.roll }; f.ov = zero(); f.ot = 0; f.od = 0.05; f.from = { ...f.cur }; f.air = 0; }
           continue;
         }
@@ -152,7 +156,7 @@ const st = this.stance, nat = clamp(hz, 1.4, 3.2), need = st + 0.76 * (1 - st) -
   }
   /** Bend a stride so the foot is on the ball at the touch, goes a little way with it, and leaves cleanly. */
   private meet(t: FootPose, i: number, T: Touch) {
-    const f = this.f[i], o = this.f[1 - i], before = T.foot === i ? ss(0.15, 0.004, T.tau) : 0, after = T.last === i && T.done ? ss(0.12, 0.0, T.since) : 0, stand = this.speed < 2.2 && (o.near > 0.02 || !(o.planted || o.v > 0.8)) /* at this pace nobody leaves the floor: one foot plays, the other carries him */, want = stand ? 0 : Math.max(before, after), most = this.dt * (this.speed < 2.2 ? 11 : 26); f.near += clamp(want - f.near, -most, most); const k = f.near; if (k <= 0.001) return;
+    const f = this.f[i], o = this.f[1 - i], brisk = 1 - 0.42 * ss(3.5, 7, this.speed) /* at pace the ball gets a dab, and the leg goes back to running */, before = T.foot === i ? ss(0.15 * brisk, 0.004, T.tau) : 0, after = T.last === i && T.done ? ss(0.12 * brisk, 0.0, T.since) : 0, stand = this.speed < 2.2 && (o.near > 0.02 || !(o.planted || o.v > 0.55)) /* at this pace nobody leaves the floor: one foot plays, the other carries him */, want = stand ? 0 : Math.max(before, after), most = this.dt * (this.speed < 2.2 ? 11 : 26); f.near += clamp(want - f.near, -most, most); const k = f.near; if (k <= 0.001) return;
     const d = after > before && T.done ? T.done : T.pose, s = after > before ? T.since : 0; for (const n of F) t[n] = lerp(t[n], d[n], k); t.x += T.gx * s * k; t.z += T.gz * s * k; t.y = Math.max(t.y, 0) + (s > 0 ? 0.05 * ss(0, 0.06, s) * k : 0);
   }
   write(p: Pose) { for (const i of [0, 1]) { const o = i ? PK.ftXR : PK.ftXL, c = this.f[i].cur; p[o] = c.x; p[o + 1] = c.y; p[o + 2] = c.z; p[o + 3] = c.pitch; p[o + 4] = c.yaw; p[o + 5] = c.roll; p[o + 7] = this.f[i].w; } }
