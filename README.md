@@ -67,7 +67,7 @@ Start a shot and press pass for a fake.
 - `shared/sim`: the match, as a pure 60 Hz simulation with no randomness of its own. Every mode uses it.
 - `server`: static files, rooms and the authoritative matches. `client/net` predicts locally and eases in corrections.
 - `client/render`, `client/courts`, `client/chars`, `client/audio`, `client/ui`, `client/game`: three.js renderer, courts, characters, synthesised sound, menus, and the runtime that ties them together.
-- `tools/bake`: sculpts the characters from distance fields into `public/chars/pack.bin`. `node tools/bake.mjs` rebuilds it.
+- `tools/bake`: builds the characters (a CC0 human base mesh, our own clothes and hair) into `public/chars/pack.bin`. `node tools/bake.mjs` rebuilds it.
 
 [DESIGN.md](DESIGN.md) has the design, the architecture and the module map.
 
