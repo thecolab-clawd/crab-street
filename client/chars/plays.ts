@@ -48,20 +48,22 @@ export const celebrate = (m: Motion, name: string, t: number) => (CEL[name] ?? (
 export function dejected(m: Motion, t: number) {
   carry(m); const v = m.dave ? 0 : m.seed, n = Math.sin(t * 1.1), sh = clamp(Math.sin(t * 0.8) * 2) * 0.16; face(m.p, 'gutted'); if (m.speed > 1) { add(m.p, { hdRX: 0.35, spRX: 0.12 }); return; }
   if (m.dave) { butler(m); set(m.p, { hdRX: 0.28, look: 0 }); face(m.p, 'gutted', 0.7); return; }
-  if (v < 0.34) { set(m.p, { ...arms(0.62, 0.5, 2.25, { T: 0.75, C: 0.2, g: 0.2, W: 0.3 }), hipRX: 0.12, spRX: 0.02, chRX: -0.1, hdRX: -0.28 + 0.05 * n, look: 0 }); }                                    // hands on head
+  if (m.crab) { set(m.p, { ...arms(0.35, -0.2, 0.1, { T: -0.2, g: 0.3 }), hipY: -0.13, spRX: 0.22, hipRZ: 0.05 * n, look: 0 }); return; }                                                    // everything droops, eyes last
+  if (v < 0.34) { set(m.p, { ...arms(1.95, 0.42, 2.15, { T: -0.42, C: 0.2, g: 0.2, W: 0.3 }), hipRX: 0.12, spRX: 0.02, chRX: -0.1, hdRX: -0.28 + 0.05 * n, look: 0 }); }                                    // hands on head
   else if (v < 0.67) { set(m.p, { hipY: -0.11, hipRX: 0.66, spRX: 0.3, hipZ: -0.09, hdRX: 0.35 + 0.06 * n, ...arms(0.98, 0.16, 0.28, { T: 0.3, W: 0.8, H: -0.45, g: 0.4 }), look: 0 }); feet(m, 'sulk', 0.19, 0.08, { yaw: 0.25 }); }        // bent double, hands on knees
-  else { set(m.p, { ...arms(-0.12, 0.42, 1.72, { T: 1.15, W: 0.5, g: 0.5 }), hipRZ: 0.06, spRX: 0.08, hdRX: 0.34, hdRY: sh * 2 - 0.16, look: 0 }); }                                     // hands on hips, slow shake of the head
+  else { set(m.p, { ...arms(-0.12, 0.72, 1.6, { T: -1.4, W: 0.4, g: 0.35 }), hipRZ: 0.06, spRX: 0.08, hdRX: 0.34, hdRY: sh * 2 - 0.16, look: 0 }); }                                     // hands on hips, slow shake of the head
 }
 const EMO: Record<string, (m: Motion, t: number) => void> = {
   wave(m, t) { still(m); const w = ss(0, 0.3, t); set(m.p, { armFR: 0.35, armAR: 2.3, armER: 0.7 + 0.42 * Math.sin(t * 9), armTR: 0.2, gripR: 0.02, armCR: 0.12, chRZ: 0.08, hdRZ: -0.1 }, w); face(m.p, 'joy', 0.7); m.p[PK.jaw] = 0.25; },
   /** Come and have a go. */
-  taunt(m, t) { still(m); const b = Math.sin(t * 5.4) * 0.5 + 0.5, k = ss(0, 0.35, t); set(m.p, { armFR: 0.95, armAR: 0.14, armTR: -0.1, armER: 0.75 + 0.45 * b, armWR: 1.9, gripR: 0.1 + 0.55 * b, armFL: 0.0, armAL: 0.42, armEL: 1.5, armTL: 1.1, gripL: 0.6, hipRY: -0.25, chRY: -0.1, hdRY: 0.3, hdRZ: 0.12, hipX: 0.035, hipRZ: -0.09, spRX: -0.06 }, k); face(m.p, 'cheeky', k); },
+  taunt(m, t) { still(m); const b = Math.sin(t * 5.4) * 0.5 + 0.5, k = ss(0, 0.35, t); set(m.p, { armFR: 0.95, armAR: 0.14, armTR: -0.1, armER: 0.75 + 0.45 * b, armWR: 1.9, gripR: 0.1 + 0.55 * b, armFL: -0.12, armAL: 0.72, armEL: 1.6, armTL: -1.4, gripL: 0.35, hipRY: -0.25, chRY: -0.1, hdRY: 0.3, hdRZ: 0.12, hipX: 0.035, hipRZ: -0.09, spRX: -0.06 }, k); face(m.p, 'cheeky', k); },
   /** Relaxed with attitude: hip out, a glance about, a roll of the shoulders. */
   menu(m, t) {
     if (m.dave) { butler(m); add(m.p, { hdRY: 0.25 * Math.sin(t * 0.33) }); return; } still(m); const s = Math.sin(t * 0.45 + m.seed * 6), k = ss(-0.25, 0.25, s) * 2 - 1, g = Math.sin(t * 0.37 + m.seed * 9), r = hump(0, 0.5, 1, (t * 0.13 + m.seed) % 1 * 4), pose = m.seed;
     set(m.p, { hipX: 0.045 * k, hipRZ: -0.09 * k, spRZ: 0.09 * k, chRZ: 0.02 * k, hipY: -0.02, hdRY: 0.18 * g, hdRZ: 0.04 * k, armCL: 0.12 * r, armCR: 0.12 * r }); face(m.p, 'cheeky', 0.55);
+    if (m.crab) { set(m.p, { armFL: 0.2, armAL: 0.4, armEL: 1.3, armTL: 0, gripL: 0.4, armFR: 0.3, armAR: 0.5, armER: 1.5 + 0.12 * s, armTR: 0, gripR: 0.2 }); face(m.p, 'joy', 0.7); return; } // both claws at the ready: never across the grin
     if (pose < 0.3) set(m.p, { armFL: 0.62, armAL: 0.08, armTL: -1.0, armEL: 1.78, gripL: 0.55, armFR: 0.55, armAR: 0.1, armTR: -1.05, armER: 1.72, gripR: 0.5, armHL: 0.1, chRX: -0.05 });     // arms folded
-    else if (pose < 0.6) set(m.p, { armFR: -0.05, armAR: 0.45, armTR: 1.15, armER: 1.72, gripR: 0.55, armFL: 0.05, armAL: 0.16, armEL: 0.3 + 0.06 * s });                                    // one hand on the hip
+    else if (pose < 0.6) set(m.p, { armFR: -0.12, armAR: 0.72, armTR: -1.4, armER: 1.6, gripR: 0.35, armFL: 0.05, armAL: 0.16, armEL: 0.3 + 0.06 * s });                                    // one hand on the hip
     else set(m.p, { ...arms(0.08, 0.2, 0.42, { g: 0.45, T: 0.1 }), chRX: -0.04 });
   },
   idle(m) { still(m); },

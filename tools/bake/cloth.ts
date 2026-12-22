@@ -3,7 +3,7 @@
 import { type P3, type Sdf, abs, clamp, cone, curve, ellipsoid, exp, hypot, lerp, max, min, noise, sin, smax, smin, sstep, tube, tubeD, PI } from './sdf.ts';
 import { arm, leg, neck, torso } from './body.ts';
 import type { Piece } from './mesh.ts';
-import { bodyW } from './weights.ts';
+import { bodyW, legBlend } from './weights.ts';
 import { MAT } from '../../client/chars/rig.ts';
 import { box3 } from './parts.ts';
 
@@ -53,7 +53,8 @@ export function makeTop(s: TopSpec): Top {
     if (sleeve0) { const e = seamE(x, y) / 0.0035; if (abs(e) < 3) d += 0.0026 * exp(-e * e); }     // stitched-in shoulder seam
     return min(d, (y > 1.3 ? smin(torso(x, y, z), neck(x, y, z), 0.03) : torso(x, y, z)) - 0.0055);
   };
-  const neckCut: Sdf = (x, y, z) => { const cy = nY + 0.045 + (s.nape ?? 0.35) * max(0, -z - 0.01); let c = y < cy ? ellipsoid(x, y, z, 0, cy, 0.0, nR * 1.06, 0.088, nR * 1.34) : hypot(x / 1.06, z / 1.34) - nR; if (s.vee) c = min(c, max(abs(x) - (y - (nY - s.vee)) * 0.52, -z, nY - s.vee - y) * 0.85); return c; };
+  const neckCut: Sdf = (x, y, z) => { const cy = nY + 0.045 + (s.nape ?? 0.35) * max(0, -z - 0.01); let c = y < cy ? ellipsoid(x, y, z, 0, cy, 0.0, nR * 1.06, 0.088, nR * 1.34) : hypot(x / 1.06, z / 1.34) - nR; if (s.vee) c = min(c, max(abs(x) - (y - (nY - s.vee)) * 0.52, -z, nY - s.vee - y) * 0.85);
+    return s.nape === undefined ? min(c, (nY + 0.036 + hypot(1.5 * max(0, abs(x) - 0.045), 0.012) - y) * 0.8) : c; };   // crew necks stop at the base of the neck all the way round
   const hemCut: Sdf = (x, y, z) => s.hem - (s.hemDip ?? 0) * sstep(0.05, -0.09, z) + 0.004 * sin(x * 16 + z * 9) - y;
   const armCut = s.armhole !== undefined ? ((x, y, z) => min(arm(abs(x), y, z) - s.armhole!, max(0.176 - abs(x), 1.25 - y)) ) as Sdf : null;
   // Past the seam the sleeve is just its own tube; near it both pieces share one surface, so the join is flush.
@@ -67,7 +68,7 @@ export function makeTop(s: TopSpec): Top {
   const sleeveShell: Sdf | null = sl && ((x, y, z) => { const d = sl!(x, y, z), a = armA(x, y), e = a - s.sleeve!.end; return smax(smax(hollow(d, -e, 0.035), -0.001 - seamE(x, y), 0.002), e, 0.003); });
   const cover: Sdf = (x, y, z) => {
     let c = max(f(x, y, z), hemCut(x, y, z) + 0.022, sl ? seamE(x, y) - 0.01 : -1); c = max(c, 0.012 - neckCutDist(neckCut, x, y, z)); if (armCut) c = max(c, 0.012 - armCut(x, y, z));
-    if (sl) c = min(c, max(sl(x, y, z), armA(x, y) - s.sleeve!.end + 0.022, 0.02 - armA(x, y)));
+    if (sl) c = min(c, max(sl(x, y, z), armA(x, y) - s.sleeve!.end + 0.022, 0.02 - armA(x, y), armU(x, y) - 0.12));
     return c;
   };
   return { f, sleeve: sl, neckCut, hemCut, armCut, shell, sleeveShell, cover, s };
@@ -89,11 +90,14 @@ export const topPieces = (t: Top, o: { tris?: number; sleeveTris?: number; colla
   if (o.bindArm && t.armCut) out.push({ sdf: (x, y, z) => (y < 1.1 ? 1 : bandS(t.armCut!(x, y, z) - 0.002, t.f(x, y, z) + 0.001, 0.0062, 0.004)), ...box3(0.3, 1.12, 1.5, -0.2, 0.2), cell: 0.0028, tris: 1000, lod: [0.35, 0.14], mat: rib, bones: bodyW, ao: 0.6 });
   return out;
 };
-/** Shirts hang from the ribs: the part below the waist follows the pelvis and a springy hem bone, not the thighs. */
+/** Shirts hang from the ribs: below the waist they follow the pelvis and a springy hem bone, and the thighs right at the hem. */
 export const topW = (hem: number) => (x: number, y: number, z: number) => {
   const w = bodyW(x, max(y, 1.02), z), low = sstep(1.12, hem, y) * sstep(1.04, 0.94, hem);
-  if (low <= 0) return w; const legs = y < 0.94 ? sstep(0.96, 0.8, y) * 0.55 : 0; const r = w.map(([b, v]) => [b, v * (1 - low * 0.55 - legs * 0.4)] as [number, number]); r.push([HEM, low * 0.55]);
-  if (legs) { const l = sstep(-0.05, 0.05, x); r.push([THL, legs * 0.4 * l], [THR, legs * 0.4 * (1 - l)]); } return r;
+  if (low <= 0) return w;
+  // Near the hem the cloth rides on whatever the shorts beneath do, or a lifted thigh comes straight through it.
+  const legs = legBlend(x, y, z) * 0.9 * sstep(1.0, 0.93, y), h = low * 0.5 * (1 - legs), k = 1 - legs - h;
+  const r = w.map(([b, v]) => [b, v * k] as [number, number]); r.push([HEM, h]);
+  if (legs > 0) { const l = sstep(-0.045, 0.045, x); r.push([THL, legs * l], [THR, legs * (1 - l)]); } return r;
 };
 /** Right at the seam the sleeve must move exactly as the shirt does. */
 export const sleeveSeamW = (hem: number) => (x: number, y: number, z: number) => { const t = sstep(0, 0.07, seamE(x, y)), a = topW(hem)(x, y, z), b = sleeveW(x, y, z); return t >= 1 ? b : [...a.map(([i, w]) => [i, w * (1 - t)] as [number, number]), ...b.map(([i, w]) => [i, w * t] as [number, number])]; };

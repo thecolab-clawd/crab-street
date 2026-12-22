@@ -28,6 +28,11 @@ export class Skeleton {
     this.hips.copy(at('hips'));
     this.leg = ['L', 'R'].map(s => { const h = at('thigh' + s), k = at('shin' + s), f = at('foot' + s), t = at('toe' + s), kd = k.clone().sub(h), sd = f.clone().sub(k); return { hip: h.sub(this.hips), a: kd.length(), b: sd.length(), kneeD: kd.normalize(), shinD: sd.normalize(), ankle: f.sub(t), heel: 0.165 }; });
   }
+  /** Where the ground is in model space; below zero while the sim has us off it. */
+  ground = 0;
+  private lowest() {
+    let lift = 0; for (const [i, r, k] of SOLID) { let n: THREE.Object3D = this.bones[i]; v1.copy(n.position); while ((n = n.parent!) && (n as THREE.Bone).isBone) v1.applyQuaternion(n.quaternion).add(n.position); lift = Math.max(lift, (this.ground + r - v1.y) * k); } return lift;
+  }
   get hipHeight() { return this.hips.y; }
 
   solve(p: Pose, look: THREE.Vector3 | null, blink: number, lidRest: number, lidLow: number) {
@@ -50,6 +55,8 @@ export class Skeleton {
     euler(q1, g(PK.spRX), g(PK.spRY), g(PK.spRZ)); b[B.spine].quaternion.copy(q1);
     euler(q1, g(PK.chRX), g(PK.chRY), g(PK.chRZ)); b[B.chest].quaternion.copy(q1);
     this.arm(p, 'L'); this.arm(p, 'R'); this.head(p, look, blink, lidRest, lidLow);
+    // Down on the floor or upside down, authored heights cannot suit every build: rest the lowest solid part on the ground.
+    if (sp > 0.05 || g(PK.rootY) < -0.25) { const up = this.lowest(); if (up > 0) { b[B.hips].position.y += up; this.footPos[0].y += up; this.footPos[1].y += up; } }
   }
   private solveLeg(p: Pose, s: number, t: THREE.Vector3, sp: number) {
     const L = this.leg[s], n = s ? 'R' : 'L', b = this.bones, o = s ? PK.ftXR : PK.ftXL, sg = s ? -1 : 1;
@@ -110,5 +117,6 @@ export class Skeleton {
   }
 }
 /** Rotation that brings the sculpted open mouth together. */
+const SOLID: [number, number, number][] = [[B.hips, 0.125, 1], [B.chest, 0.13, 1], [B.head, 0.1, 1], [B.shinL, 0.066, 1], [B.shinR, 0.066, 1], [B.footL, 0.05, 1], [B.footR, 0.05, 1], [B.handL, 0.03, 0.4], [B.handR, 0.03, 0.4]];
 export const JAW_SHUT = -0.074;
 const v2_ = V(); void EYE;

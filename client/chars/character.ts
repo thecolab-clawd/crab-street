@@ -62,12 +62,12 @@ export class Character implements CharacterView {
     m.gait.vx = m.vx; m.gait.vz = m.vz; m.gait.touch = m.has && act === Act.Run && m.speed > 1 ? { t: Math.max(0, p.touch) / 60, foot: p.foot ? 0 : 1, every: this.every, since: this.since, last: p.foot, x: m.bx, y: m.by, z: m.bz } : undefined;
     // Eyes on the ball, unless there is a reason not to be.
     w.set(m.bx, Math.max(0.1, m.by), m.bz); if (act === Act.Celebrate) w.set(0, 1.55, 4); if (m.has && m.speed > 2.5) w.set(m.bx * 0.4, 0.75, 3.2); this.gaze.lerp(w, dt > 0 ? 1 - Math.exp(-dt * 11) : 1); m.look = this.gaze;
-    this.feet.begin(p.x, p.z, this.root.rotation.y, h, dt); restPose(this.pose); perform(m, p, M, this.celebration); this.finish(dt, time, act === Act.KeeperTea && m.speed <= 0.5 || act === Act.Celebrate && this.celebration === 'teatime' ? (p.actT / 60) : -1);
+    this.rig.ground = -p.y / h; this.feet.begin(p.x, p.z, this.root.rotation.y, h, dt); restPose(this.pose); perform(m, p, M, this.celebration); this.finish(dt, time, act === Act.KeeperTea && m.speed <= 0.5 || act === Act.Celebrate && this.celebration === 'teatime' ? (p.actT / 60) : -1);
   }
   play(name: string, dt: number, time: number) {
     const m = this.m, mode = 'play' + name; if (mode !== this.mode) { if (!this.mode.startsWith('play')) { this.feet.reset(); this.ease.reset(); } this.ease.kick(0.3); this.mode = mode; this.clock = 0; } this.clock += dt;
     Object.assign(m, { vx: 0, vz: 0, ax: 0, az: 0, turn: 0, speed: 0, bx: 0, by: 1.5, bz: 5, bd: 5, has: false, airborne: 0, ready: 0, stamina: 1, dt, time }); m.gait.vx = m.gait.vz = 0; m.gait.touch = undefined;
-    this.gaze.set(0.35 * Math.sin(time * 0.4 + this.seed * 9) * (name === 'menu' || name === 'idle' ? 1 : 0), 1.52, 4); m.look = this.gaze; this.feet.begin(0, 0, 0, this.look.height, dt); restPose(this.pose); emote(m, name, this.clock); this.finish(dt, time, name === 'teatime' ? this.clock : -1);
+    this.gaze.set(0.35 * Math.sin(time * 0.4 + this.seed * 9) * (name === 'menu' || name === 'idle' ? 1 : 0), 1.52, 4); m.look = this.gaze; this.rig.ground = 0; this.feet.begin(0, 0, 0, this.look.height, dt); restPose(this.pose); emote(m, name, this.clock); this.finish(dt, time, name === 'teatime' ? this.clock : -1);
   }
   private finish(dt: number, time: number, teaT: number) {
     const p = this.pose, m = this.m; this.feet.gait(m.gait); this.ease.apply(p, dt); this.feet.write(p); if (m.crab) this.crab(p, time);

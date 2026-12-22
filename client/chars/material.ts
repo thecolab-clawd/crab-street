@@ -24,10 +24,10 @@ export class Look {
     for (let i = 0; i < NMAT; i++) { this.a.set([0.5, 0.5, 0.5, 1], i * 4); this.b.set([0.7, 0, 0, 0], i * 4); }
     this.set('skin', l.skin, 0.5, K.skin); this.set('lid', l.skin, 0.46, K.lid, 0, 0, 0.93); this.set('nail', l.skin, 0.3, K.plain); this.set('mouth', '#4a1414', 0.4, K.mouth); this.set('teeth', '#f1ebdd', 0.22, K.plain); this.set('eye', '#efeae2', 0.07, K.eye);
     this.set('hair', l.hairColor, 0.5, K.hair, 0, 0.3); this.set('beard', l.hairColor, 0.62, K.hair, 0, 0.25, 0.92); this.set('brow', l.hairColor, 0.7, K.plain, 0, 0.1, 0.6);
-    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.86, 0.25], oversize: [K.knit, 0.88, 0.25], jersey: [K.knit, 0.6, 0.3], longsleeve: [K.knit, 0.84, 0.25], singlet: [K.knit, 0.66, 0.25], hoodie: [K.wool, 0.92, 0.55], crophoodie: [K.wool, 0.92, 0.55], bomber: [K.nylon, 0.42, 0.35], puffer: [K.nylon, 0.36, 0.25], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.5, 0.4], hivis: [K.knit, 0.62, 0.2] };
+    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.86, 0.25], oversize: [K.knit, 0.88, 0.25], jersey: [K.knit, 0.6, 0.3], longsleeve: [K.knit, 0.84, 0.25], singlet: [K.knit, 0.66, 0.25], hoodie: [K.wool, 0.92, 0.55], crophoodie: [K.wool, 0.92, 0.55], bomber: [K.nylon, 0.54, 0.35], puffer: [K.nylon, 0.36, 0.25], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.74, 0.5], hivis: [K.knit, 0.62, 0.2] };
     const [tk, tr, ts] = fab[l.top] ?? fab.tee; this.set('top', top, tr, tk, 0, ts); this.set('sleeve', l.top === 'hivis' || l.top === 'puffer' ? '#4b525c' : top, l.top === 'puffer' || l.top === 'hivis' ? 0.9 : tr, l.top === 'hivis' || l.top === 'puffer' ? K.wool : tk, 0, ts);
     this.set('top2', top2, tr, tk, 0, ts); this.set('topRib', l.top === 'bomber' || l.top === 'jersey' || l.top === 'track' ? top2 : top, 0.88, K.rib, 0, 0.4, l.top === 'jersey' || l.top === 'bomber' || l.top === 'track' ? 1 : 0.86); this.set('topTrim', accent, 0.7, K.nylon, 0, 0.2); this.set('inner', l.top === 'bomber' ? '#e8641c' : top, 0.85, K.nylon, 0, 0.2, l.top === 'bomber' ? 1 : 0.45); this.set('string', '#efe9da', 0.8, K.rib); this.set('metal', '#c9ccd0', 0.24, K.plain, 1); this.set('zip', '#8d9095', 0.32, K.plain, 0.9);
-    const bf: Record<string, [number, number]> = { jeans: [K.denim, 0.88], cargo: [K.denim, 0.9], joggers: [K.wool, 0.92], track: [K.nylon, 0.5], stubbies: [K.denim, 0.85], shorts: [K.knit, 0.62], longshorts: [K.knit, 0.66], leggings: [K.knit, 0.62] }, [bk, br] = bf[l.bottom] ?? bf.shorts;
+    const bf: Record<string, [number, number]> = { jeans: [K.denim, 0.88], cargo: [K.denim, 0.9], joggers: [K.wool, 0.92], track: [K.nylon, 0.74], stubbies: [K.denim, 0.85], shorts: [K.knit, 0.62], longshorts: [K.knit, 0.66], leggings: [K.knit, 0.62] }, [bk, br] = bf[l.bottom] ?? bf.shorts;
     this.set('bottom', bottom, br, bk, 0, 0.3); this.set('bottomRib', bottom, 0.9, K.rib, 0, 0.3, 0.82); this.set('bottomTrim', use ? kit!.accent : l.topColor2, 0.7, K.nylon, 0, 0.2); this.set('legging', '#22242a', 0.55, K.knit, 0, 0.35);
     this.set('sock', sock, 0.9, K.rib, 0, 0.4); this.set('sock2', use ? kit!.accent : l.shoeColor2, 0.9, K.rib, 0, 0.4);
     const rub = l.shoes === 'gumboot' || l.shoes === 'jandal', lea = l.shoes === 'workboot' || l.shoes === 'hitop';
@@ -40,7 +40,7 @@ export class Look {
     this.set('neck', l.neck === 'chain' ? '#e2b04a' : l.neck === 'whistle' ? '#c9ccd0' : l.neck === 'scarf' ? '#c23b2e' : '#3a2a1c', l.neck === 'scarf' ? 0.95 : l.neck === 'cord' ? 0.8 : 0.22, l.neck === 'scarf' ? K.chunky : K.plain, l.neck === 'chain' || l.neck === 'whistle' ? 1 : 0, l.neck === 'scarf' ? 0.5 : 0);
     this.set('black', '#17181c', 0.62, K.wool, 0, 0.35); this.set('white', '#f3f0e8', 0.72, K.knit, 0, 0.2); this.set('glove', '#f1ede2', 0.6, K.leather); this.set('china', '#fbfaf5', 0.12, K.plain); this.set('tea', '#8a4a1c', 0.1, K.plain); this.set('reflect', '#cfd3d6', 0.35, K.reflect, 0.3);
     if (l.species === 'crab') { this.set('top2', kit?.primary ?? '#19a7a0', 0.85, K.rib, 0, 0.4); this.set('black', '#2b1512', 0.5, K.plain); this.set('shell', l.skin, 0.34, K.shell, 0, 0.12); this.set('shell2', '#ffc58f', 0.42, K.shell, 0, 0.15); this.set('eye', '#f6f3ee', 0.06, K.eye); }
-    if (l.species === 'dave') { const t = kit?.primary ?? '#7a2331'; this.set('top2', t, 0.55, K.nylon, 0, 0.5); this.set('topTrim', t, 0.5, K.nylon, 0, 0.5); this.set('topRib', '#0f1014', 0.3, K.nylon, 0, 0.3); this.set('top', '#f4f1e8', 0.7, K.knit, 0, 0.2); this.set('glove', '#f3f0e6', 0.7, K.leather); this.set('shoe', '#0f1013', 0.14, K.plain); this.set('sole', '#1a1512', 0.6, K.rubber); this.set('bottom', '#3a3c43', 0.85, K.wool, 0, 0.3); this.set('metal', '#d9a940', 0.25, K.plain, 1); }
+    if (l.species === 'dave') { const t = kit?.primary ?? '#7a2331'; this.set('black', '#15161b', 0.74, K.denim, 0, 0.45); this.set('top2', t, 0.55, K.nylon, 0, 0.5); this.set('topTrim', t, 0.5, K.nylon, 0, 0.5); this.set('topRib', '#0f1014', 0.3, K.nylon, 0, 0.3); this.set('top', '#f4f1e8', 0.7, K.knit, 0, 0.2); this.set('glove', '#f3f0e6', 0.7, K.leather); this.set('shoe', '#0f1013', 0.14, K.plain); this.set('sole', '#1a1512', 0.6, K.rubber); this.set('bottom', '#3a3c43', 0.85, K.wool, 0, 0.3); this.set('metal', '#d9a940', 0.25, K.plain, 1); }
     this.u.uEye.value.set(...(l.species === 'crab' ? CRAB_EYE : EYE), l.species === 'crab' ? CRAB_EYE_R : EYE_R);
     const u = this.u, s = SCALP[l.hair] ?? [1, 1, 0];
     u.uHair.value.set(l.hairColor); u.uTip.value.set(l.hairTip); u.uIris.value.set(l.eyeColor ?? '#4a2c17');
@@ -67,7 +67,7 @@ const FRAG_PARS = /* glsl */`
 precision highp sampler2DArray;
 uniform sampler2DArray uDetail; uniform sampler2D uAtlas; uniform vec3 uHair, uTip, uIris, uPatCol, uPatCol2; uniform vec4 uScalp, uPat, uNum, uInk, uZinc; uniform float uFlash; uniform vec4 uEye;
 varying vec3 vBind; varying vec4 vPaint; varying vec3 vBN; flat varying vec4 vPalA; flat varying vec4 vPalB; flat varying float vMat;
-float gSSS = 0., gFuzz = 0., gHair = 0.; vec3 gStrand = vec3(0.);
+float gSSS = 0., gFuzz = 0., gHair = 0., gDark = 1.; vec3 gStrand = vec3(0.);
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn2(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3. - 2. * q); return mix(mix(h21(i), h21(i + vec2(1, 0)), q.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), q.x), q.y); }
 float aastep(float e, float v) { float w = fwidth(v) * .7 + 1e-5; return smoothstep(e - w, e + w, v); }
@@ -156,15 +156,15 @@ if (kind < 1.5 && kind > .5 || kind > 13.5 && kind < 14.5) {
   vec3 e = vec3(abs(vBind.x) - EYEC.x, vBind.yz - EYEC.yz); float r = length(e.xy), an = atan(e.y, e.x), front = step(0., e.z), ir = EYER * .56, pu = EYER * .27;
   float fib = vn2(vec2(an * 9., r * 260.)) * .55 + vn2(vec2(an * 24., r * 90.)) * .45; vec3 ic = uIris * (1.15 + 1.5 * fib) + uIris.grb * .06; ic *= mix(1.75, .75, smoothstep(-ir, ir, e.y)); ic = mix(ic, ic * 1.5 + .02, smoothstep(pu * 1.9, pu * 1.1, r)); ic *= 1. - .82 * smoothstep(ir * .76, ir * 1.0, r);
   vec3 white = mix(alb, alb * vec3(.95, .72, .68), smoothstep(EYER * .62, EYER * 1.02, r) * .75); vec3 c = mix(ic, vec3(.004), 1. - aastep(pu, r)); float w = fwidth(r) + .0004; c = mix(white, c, front * (1. - smoothstep(ir - w, ir + w, r))); alb = c * mix(.42, 1., ao); rgh = .05;
-} else if (kind > 12.5 && kind < 13.5) { alb = mix(alb, vec3(.55, .16, .15), vPaint.x) * mix(.3, 1., vPaint.x); ao *= .5; }
+} else if (kind > 12.5 && kind < 13.5) { alb = mix(alb, vec3(.55, .16, .15), vPaint.x) * mix(.3, 1., vPaint.x); ao *= .5; gDark = mix(.05, 1., vPaint.x); }
 else {
   float h = .5;
   if (kind > 3.5 && kind < 4.5) h = bumpBy(normal, suv * 26., 0., .00055); else if (kind > 4.5 && kind < 5.5) h = bumpBy(normal, suv * vec2(22., 22.), 1., .0013); else if (kind > 5.5 && kind < 6.5) h = bumpBy(normal, suv * 22., 2., .0006);
   else if (kind > 6.5 && kind < 7.5) h = bumpBy(normal, suv * 13., 3., .0022); else if (kind > 7.5 && kind < 8.5) h = bumpBy(normal, suv * 17., 4., .0005); else if (kind > 8.5 && kind < 9.5) h = bumpBy(normal, suv * 9., 6., .0007); else if (kind > 10.5 && kind < 11.5) h = bumpBy(normal, suv * 13., 8., .0042);
-  else if (kind > 11.5 && kind < 12.5) h = bumpBy(normal, suv * 9., 9., .0013);
+  else if (kind > 11.5 && kind < 12.5) h = bumpBy(normal, suv * 9., 9., .00042);
   if (vMat > ${MAT.top - 0.5} && vMat < ${MAT.top + 0.5} || isSleeve) { if (vPalB.w < 6.5 || uPat.y > .5 || uPat.x > .5) alb = patterned(alb, vBind, isSleeve); if (!isSleeve) alb = printed(alb, vBind, bnrm); }
   if (kind > 5.5 && kind < 6.5) alb *= .74 + .5 * h; else if (kind > 6.5 && kind < 7.5) alb *= .8 + .4 * h; else if (kind > 10.5 && kind < 11.5) alb *= .6 + .6 * h; else if (kind > 4.5 && kind < 5.5) alb *= .74 + .36 * h; else if (kind > 3.5 && kind < 4.5) alb *= .88 + .2 * h;
-  if (kind > 11.5 && kind < 12.5) { alb = mix(alb, alb * vec3(.62, .3, .22), vPaint.x * .8); alb = mix(alb, vec3(1., .74, .5), vPaint.y * .75); alb *= .85 + .26 * h; gSSS = .35; }
+  if (kind > 11.5 && kind < 12.5) { alb = mix(alb, alb * vec3(.62, .3, .22), vPaint.x * .8); alb = mix(alb, vec3(1., .74, .5), vPaint.y * .75); alb *= .94 + .1 * h; gSSS = .35; float cave = smoothstep(.35, .75, vPaint.z); alb *= 1. - cave; gDark = 1. - .96 * cave; }
   if (kind > 14.5) gloss = .35;
   rgh = clamp(rgh + (h - .5) * .12, .04, 1.);
 }
@@ -192,7 +192,7 @@ export function characterMaterial(look: Look, quality: Quality): THREE.MeshStand
         { vec3 aoc = gSSS > .5 ? pow( vec3( ao ), vec3( .82, 1.08, 1.14 ) ) : vec3( ao ); reflectedLight.indirectDiffuse *= aoc; float nv = saturate( dot( normal, geometryViewDir ) ); reflectedLight.indirectSpecular *= mix( ao * ao, 1., .15 ) ;
           // Fibre fuzz and skin down catch light at grazing angles.
           float rim = pow( 1. - nv, 3. ); reflectedLight.indirectDiffuse += rim * gFuzz * ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .6 ) * 1.6; if ( gSSS > .5 ) reflectedLight.indirectDiffuse *= 1. + rim * vec3( .55, .2, .12 ); }`)
-      .replace('#include <opaque_fragment>', 'outgoingLight += gloss * diffuseColor.rgb * .5; outgoingLight = mix(outgoingLight, vec3(1.), uFlash);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * gDark + gloss * diffuseColor.rgb * .5; outgoingLight = mix(outgoingLight, vec3(1.), uFlash);\n#include <opaque_fragment>');
   };
   return m;
 }

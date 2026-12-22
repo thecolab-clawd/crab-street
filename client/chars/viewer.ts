@@ -48,16 +48,16 @@ const api = {
   },
   /** One row per scenario, one tile per tick: the real sim driving a real body. */
   anim(rows: { name: string; ticks: number[]; side?: number; id?: string; lod?: 0 | 1 | 2; dist?: number }[], w: number, h: number) {
-    const cols = Math.max(...rows.map(r => r.ticks.length)), out = document.createElement('canvas'); out.width = cols * w; out.height = rows.length * h; const c = out.getContext('2d')!; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = 24; last.forEach(l => l.dispose()); last = []; ballMesh.visible = true; const slip: Record<string, number> = {};
+    const cols = Math.max(...rows.map(r => r.ticks.length)), out = document.createElement('canvas'); out.width = cols * w; out.height = rows.length * h; const c = out.getContext('2d')!; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = 27; last.forEach(l => l.dispose()); last = []; ballMesh.visible = true; const slip: Record<string, number> = {};
     rows.forEach((r, j) => {
-      const sc = scenario(r.name), keeper = sc.body >= 6, ch = new Character(keeper ? DAVE_LOOK : lookOf({ id: r.id ?? 'zeke' } as Shot), KIT, 'high', 'fistpump'); scene.add(ch.root); ch.setLod(r.lod ?? 0); let t = 0, worst = 0; const a = new THREE.Vector3(), prev = [new THREE.Vector3(), new THREE.Vector3()], pinned = [false, false];
+      const sc = scenario(r.name), keeper = sc.body >= 6, ch = new Character(keeper ? DAVE_LOOK : lookOf({ id: r.id ?? 'zeke' } as Shot), KIT, 'high', 'fistpump'); scene.add(ch.root); ch.setLod(r.lod ?? 0); let t = 0, worst = 0, when = 0; const a = new THREE.Vector3(), prev = [new THREE.Vector3(), new THREE.Vector3()], pinned = [false, false];
       for (let k = 0; k <= Math.max(...r.ticks); k++) {
         sc.step(k); t += 1 / 60; const p = sc.state.players[sc.body], b = sc.state.ball; ch.update(p, b, 1 / 60, t);
-        for (const i of [0, 1]) { ch.root.updateWorldMatrix(true, true); a.copy(ch.rig.footPos[i]).applyMatrix4(ch.root.children[0].matrixWorld); const f = ch.feet.f[i], pin = f.planted && f.ot > f.od; if (pin && pinned[i]) worst = Math.max(worst, Math.hypot(a.x - prev[i].x, a.z - prev[i].z)); prev[i].copy(a); pinned[i] = pin; }
+        for (const i of [0, 1]) { ch.root.updateWorldMatrix(true, true); a.copy(ch.rig.footPos[i]).applyMatrix4(ch.root.children[0].matrixWorld); const f = ch.feet.f[i], pin = f.planted && f.ot > f.od; if (pin && pinned[i]) { const q = Math.hypot(a.x - prev[i].x, a.z - prev[i].z); if (q > worst) { worst = q; when = k; } } prev[i].copy(a); pinned[i] = pin; }
         const at = r.ticks.indexOf(k); if (at < 0) continue; ballMesh.position.set(b.x, b.y, b.z); const yaw = (r.side ?? 1.2) - (r.side === undefined || r.side > -9 ? sc.yaw : 0), D = r.dist ?? 5.4;
-        cam.position.set(p.x + Math.cos(-yaw) * D, 1.5, p.z + Math.sin(-yaw) * D); cam.lookAt(p.x, 0.92, p.z); cam.updateProjectionMatrix(); span(p.x, p.z, 1.8); floor.position.set(p.x, 0, p.z); renderer.render(scene, cam); c.drawImage(canvas, at * w, j * h, w, h); label(c, `${r.name} ${k}`, at * w + 3, j * h + 3);
+        cam.position.set(p.x + Math.cos(-yaw) * D, 1.5, p.z + Math.sin(-yaw) * D); const up = p.y * 0.8; cam.position.y += up; cam.lookAt(p.x, 1.02 + up, p.z); cam.updateProjectionMatrix(); span(p.x, p.z, 1.8); floor.position.set(p.x, 0, p.z); renderer.render(scene, cam); c.drawImage(canvas, at * w, j * h, w, h); label(c, `${r.name} ${k}`, at * w + 3, j * h + 3);
       }
-      slip[r.name] = +(worst * 1000).toFixed(1); ch.dispose();
+      slip[`${r.name}@${when}`] = +(worst * 1000).toFixed(1); ch.dispose();
     });
     ballMesh.visible = false; floor.position.set(0, 0, 0); (window as any).out = out; return slip;
   },

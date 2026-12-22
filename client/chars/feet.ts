@@ -5,7 +5,7 @@ import { PK, TAU, clamp, hump, keys, lerp, ss, wrapPi, type Pose } from './pose.
 export interface FootPose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number }
 const zero = (): FootPose => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 });
 const F = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'] as const;
-interface Foot { planted: boolean; auto: boolean; key: string; wx: number; wz: number; wyaw: number; cur: FootPose; from: FootPose; u0: number; off: FootPose; ot: number; od: number; w: number; stepT: number; stepping: boolean }
+interface Foot { planted: boolean; auto: boolean; key: string; wx: number; wz: number; wyaw: number; cur: FootPose; from: FootPose; u0: number; off: FootPose; ot: number; od: number; w: number; hop: boolean; near: number; stepT: number; stepping: boolean }
 export interface Gait {
   vx: number; vz: number;          // own-frame velocity (+x left, +z ahead), character units per second
   width: number;                   // half stance width at rest
@@ -13,15 +13,16 @@ export interface Gait {
   touch?: { t: number; foot: number; every: number; since: number; last: number; x: number; y: number; z: number };
 }
 export class Feet {
-  readonly f: [Foot, Foot] = [0, 1].map(() => ({ planted: true, auto: true, key: '', wx: 0, wz: 0, wyaw: 0, cur: zero(), from: zero(), u0: 0, off: zero(), ot: 1, od: 0.1, w: 1, stepT: 0, stepping: false })) as unknown as [Foot, Foot];
+  readonly f: [Foot, Foot] = [0, 1].map(() => ({ planted: true, auto: true, key: '', wx: 0, wz: 0, wyaw: 0, cur: zero(), from: zero(), u0: 0, off: zero(), ot: 1, od: 0.1, w: 1, hop: false, near: 0, stepT: 0, stepping: false })) as unknown as [Foot, Foot];
   /** Left foot's place in the stride, 0..1; the right is half a stride on. */
   phase = 0; stance = 0.6; moving = false; speed = 0; run = 0;
-  private px = 0; private pz = 0; private c = 1; private s = 0; private yaw = 0; private h = 1; private dt = 0; private used = [false, false]; private fresh = true;
+  private px = 0; private pz = 0; private c = 1; private s = 0; private yaw = 0; private h = 1; private dt = 0; private used = [false, false]; private fresh = true; private bx = 0; private bz = 0;
 
   /** Tell the feet where the body is this frame. yaw is the model's own (0 looks along world +z). */
   begin(px: number, pz: number, yaw: number, h: number, dt: number) {
     if (Math.hypot(px - this.px, pz - this.pz) > 0.7 + 14 * dt) this.fresh = true;   // teleported: a new kick-off or a netcode snap
-    this.px = px; this.pz = pz; this.yaw = yaw; this.c = Math.cos(yaw); this.s = Math.sin(yaw); this.h = h; this.dt = dt; this.used[0] = this.used[1] = false;
+    const ux = dt > 0 ? (px - this.px) / dt : 0, uz = dt > 0 ? (pz - this.pz) / dt : 0; this.c = Math.cos(yaw); this.s = Math.sin(yaw); if (dt > 0) { this.bx = this.fresh ? 0 : (ux * this.c - uz * this.s) / h; this.bz = this.fresh ? 0 : (ux * this.s + uz * this.c) / h; }
+    this.px = px; this.pz = pz; this.yaw = yaw; this.h = h; this.dt = dt; this.used[0] = this.used[1] = false;
     if (this.fresh) { this.fresh = false; for (const i of [0, 1]) { const f = this.f[i]; f.cur = { ...zero(), x: i ? -0.135 : 0.135, z: 0.09 }; f.key = ''; f.ot = f.od; f.stepping = false; this.pin(f); } }
   }
   reset() { this.fresh = true; }
@@ -29,19 +30,28 @@ export class Feet {
   private lx(f: Foot) { const dx = f.wx - this.px, dz = f.wz - this.pz; return (dx * this.c - dz * this.s) / this.h; }
   private lz(f: Foot) { const dx = f.wx - this.px, dz = f.wz - this.pz; return (dx * this.s + dz * this.c) / this.h; }
   private show(i: number, t: FootPose, plant: number) {
-    const f = this.f[i]; f.ot += this.dt; const k = f.ot >= f.od ? 0 : 1 - ss(0, 1, f.ot / f.od); for (const n of F) f.cur[n] = t[n] + f.off[n] * k; f.w += clamp(plant - f.w, -this.dt * 14, this.dt * 14); this.used[i] = true;
+    const f = this.f[i]; f.ot += this.dt; const k = f.ot >= f.od ? 0 : 1 - ss(0, 1, f.ot / f.od); for (const n of F) f.cur[n] = t[n] + f.off[n] * k;
+    if (f.hop) { const q = Math.sin(Math.PI * clamp(f.ot / f.od)); f.cur.y += 0.085 * q; f.cur.pitch += 0.45 * q; if (k === 0) f.hop = false; else plant = 0; }
+    f.w += clamp(plant - f.w, -this.dt * 14, this.dt * 14); this.used[i] = true;
   }
-  private take(f: Foot, key: string, t: FootPose, ease: number) { if (f.key === key) return; f.key = key; for (const n of F) f.off[n] = f.cur[n] - t[n]; f.off.yaw = clamp(wrapPi(f.off.yaw), -1.5, 1.5); f.ot = 0; f.od = Math.max(0.001, ease); }
+  private take(f: Foot, key: string, t: FootPose, ease: number) { if (f.key === key) return; f.key = key; for (const n of F) f.off[n] = f.cur[n] - t[n]; f.off.yaw = clamp(wrapPi(f.off.yaw), -1.5, 1.5); f.ot = 0; f.od = Math.max(0.001, ease); f.hop = false; }
+  /** A held foot the body has run away from skips forward to catch up, rather than dragging the hips into the splits. */
+  private skip(f: Foot, i: number) {
+    const x = this.lx(f), z = this.lz(f), v = Math.hypot(this.bx, this.bz); if (f.hop || v < 0.8 || Math.hypot(x, z - 0.05) < 0.46 || x * this.bx + z * this.bz > 0) return;
+    const a = Math.min(0.3, v * 0.09), keep = { ...f.cur }; f.cur = { ...f.cur, x: (i ? -0.12 : 0.12) + (this.bx / v) * a, z: 0.04 + (this.bz / v) * a }; this.pin(f); for (const n of ['x', 'z'] as const) f.off[n] = keep[n] - f.cur[n]; f.off.y = keep.y; f.off.pitch = f.off.yaw = f.off.roll = 0; f.cur = keep; f.ot = 0; f.od = 0.12; f.hop = true;
+  }
 
   /** Pin a foot where it stands (or where it would come down). */
   hold(i: number, pitch = 0) {
-    const f = this.f[i], side = i ? -1 : 1; if (f.key !== 'hold') { f.wyaw = this.yaw + clamp(f.cur.yaw, -0.6, 1.2) * side; this.pin(f); f.key = 'hold'; for (const n of F) f.off[n] = 0; f.off.y = f.cur.y; f.off.pitch = f.cur.pitch - pitch; f.off.roll = f.cur.roll; f.ot = 0; f.od = 0.07; }
+    const f = this.f[i], side = i ? -1 : 1; if (f.key !== 'hold') { f.wyaw = this.yaw + clamp(f.cur.yaw, -0.6, 1.2) * side; this.pin(f); f.key = 'hold'; for (const n of F) f.off[n] = 0; f.off.y = f.cur.y; f.off.pitch = f.cur.pitch - pitch; f.off.roll = f.cur.roll; f.ot = 0; f.od = 0.07; f.hop = false; }
+    this.skip(f, i);
     let yw = wrapPi(f.wyaw - this.yaw) * side; if (yw > 1.1 || yw < -0.7) { yw = clamp(yw, -0.7, 1.1); f.wyaw = this.yaw + yw * side; } // swivel on the ball of the foot
     this.show(i, { x: this.lx(f), y: 0, z: this.lz(f), pitch, yaw: yw, roll: 0 }, 1);
   }
   /** Put a planted foot down at a chosen spot, then pin it there. */
   plantAt(i: number, x: number, z: number, yaw = 0.1, ease = 0.07) {
     const f = this.f[i]; if (f.key !== 'at') { const keep = { ...f.cur }; f.cur = { ...zero(), x, z, yaw }; f.wyaw = this.yaw + yaw * (i ? -1 : 1); this.pin(f); f.cur = keep; this.take(f, 'at', { ...zero(), x, z, yaw }, ease); f.key = 'at'; }
+    this.skip(f, i);
     this.show(i, { ...zero(), x: this.lx(f), z: this.lz(f), yaw: clamp(wrapPi(f.wyaw - this.yaw) * (i ? -1 : 1), -0.7, 1.1) }, 1);
   }
   /** Drive a foot directly. A new key means a new intention: the change is eased over `ease` seconds. */
@@ -76,7 +86,7 @@ export class Feet {
       const rest = { x: g.width * sd, z: 0.085 + g.stagger * sd, yaw: 0.17 };
       if (go) {
         f.stepping = false; const fr = (this.phase + i * 0.5) % 1, wide = lerp(lerp(0.115, 0.07, run), 0.14, odd);
-        if (f.planted && (fr >= st || Math.hypot(this.lx(f), this.lz(f) - 0.05) > 0.8)) { f.planted = false; f.from = { ...f.cur }; f.u0 = -1; }
+        if (f.planted && (fr >= st || Math.hypot(this.lx(f), this.lz(f) - 0.05) > lerp(0.5, 0.8, ss(0.8, 2.5, sp)))) { f.planted = false; f.from = { ...f.cur }; f.u0 = -1; }
         if (!f.planted) {
           let u = clamp((fr - st) / (1 - st)); if (fr < st) u = 1; if (f.u0 < 0) f.u0 = u >= 1 ? 0.999 : Math.min(u, 0.97);
           const v = clamp((u - f.u0) / (1 - f.u0)), e = lerp(v, ss(0, 1, v), 0.75), A = travel * 0.46, H = lerp(lerp(0.055, 0.2, run), 0.32, sprint) * lerp(1, 0.4, odd) * (T ? 0.62 : 1), a = f.from;
@@ -105,8 +115,8 @@ export class Feet {
   }
   /** Bend a stride so the foot meets the ball at the touch and leaves it cleanly afterwards. */
   private reach(t: FootPose, i: number, T: NonNullable<Gait['touch']>, v: number) {
-    const w = (T.foot === i ? ss(0.13, 0.015, T.t) : 0) + (T.last === i ? ss(0.09, 0, T.since) : 0); if (w <= 0.001) return; void v;
-    const d = Math.hypot(T.x, T.z) || 1, cx = T.x - (T.x / d) * 0.17 + (i ? -0.02 : 0.02), cz = T.z - (T.z / d) * 0.19, gap = Math.hypot(cx - t.x, cz - t.z), k = clamp(w) * ss(0.75, 0.35, gap); if (d > 1.05) return;
+    const w = (T.foot === i ? ss(0.13, 0.015, T.t) : 0) + (T.last === i ? ss(0.09, 0, T.since) : 0); const f = this.f[i]; if (w <= 0.001 && f.near <= 0.001) return; void v;
+    const d = Math.hypot(T.x, T.z) || 1, cx = T.x - (T.x / d) * 0.17 + (i ? -0.02 : 0.02), cz = T.z - (T.z / d) * 0.19, gap = Math.hypot(cx - t.x, cz - t.z), most = this.dt * 11, k = f.near += clamp((d > 1.05 ? 0 : clamp(w) * ss(0.75, 0.35, gap)) - f.near, -most, most);
     t.x = lerp(t.x, cx, k); t.z = lerp(t.z, cz, k); t.y = lerp(t.y, Math.max(0.025, T.y - 0.1), k); t.pitch = lerp(t.pitch, 0.22, k); t.yaw = lerp(t.yaw, 0.25, k);
   }
   write(p: Pose) { for (const i of [0, 1]) { const o = i ? PK.ftXR : PK.ftXL, c = this.f[i].cur; p[o] = c.x; p[o + 1] = c.y; p[o + 2] = c.z; p[o + 3] = c.pitch; p[o + 4] = c.yaw; p[o + 5] = c.roll; p[o + 7] = this.f[i].w; } }
