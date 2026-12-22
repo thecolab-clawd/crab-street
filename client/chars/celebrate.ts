@@ -1,5 +1,5 @@
 // Goal celebrations: twelve short routines with a beginning, a middle and a look at the camera, and what friends do when they turn up. Seconds from the start; all loop.
-import { PK, TAU, add, clamp, hump, keys, lerp, over, set, ss, type Clip } from './pose.ts';
+import { PK, TAU, add, clamp, hump, keys, lerp, over, set, ss, type Clip, type Pose } from './pose.ts';
 import { butler, carry, clip, face, hand, type Motion } from './motion.ts';
 import { tea } from './acts.ts';
 import { arm, arms, contra, feet, onto, stand } from './plays.ts';
@@ -86,9 +86,15 @@ function friend(m: Motion, t: number) {
 export function victoryRun(m: Motion) {
   carry(m); const { p } = m, k = Math.floor(m.seed * 613) % 3, t = m.time, w = ss(1.2, 3, m.speed); face(p, 'joy'); add(p, { hdRX: -0.12 * w, chRX: -0.1 * w });
   if (k === 0) set(p, arms(0.15, 1.35 + 0.08 * Math.sin(t * 9), 0.25, { g: 0.02, T: 0.2, H: -0.2 }), 0.9 * w); else if (k === 1) { set(p, arm('R', 2.5 + 0.12 * Math.sin(t * 8), 0.3, 0.25, { g: 0.95, P: 1, C: 0.12 }), w); } else { set(p, arm('R', 1.15, 0.95, 2.25, { g: 0.05, T: 0.2 }), w); onto(m, 'R', -0.16, 1.62, 0.02, w); add(p, { hdRY: 0.35 * Math.sin(t * 1.6) * w, hdRZ: -0.1 * w }); }
+  friendly(p);
 }
 export function celebrate(m: Motion, name: string, t: number) {
-  if (m.mate && !m.mate.host && !m.dave && !m.crab) return friend(m, Math.max(0, t)); (CEL[name] ?? (m.dave ? CEL.bow : CEL.fistpump))(m, Math.max(0, t));
+  if (m.mate && !m.mate.host && !m.dave && !m.crab) { friend(m, Math.max(0, t)); return friendly(m.p); } (CEL[name] ?? (m.dave ? CEL.bow : CEL.fistpump))(m, Math.max(0, t)); friendly(m.p);
   if (m.mate && t > 1 && name !== 'worm' && name !== 'backflip') m.p[PK.hdRY] += clamp(Math.atan2(m.mate.x, m.mate.z), -0.8, 0.8) * 0.5 * hump(0, 0.5, 1, frac(t * 0.3)); // a look round at them
+}
+/** One straight arm held up and out on its own means something nobody here is saying. Whatever a routine asks for, that arm bends and the hand closes. */
+export function friendly(p: Pose) {
+  const up = (F: number, A: number) => Math.acos(clamp(Math.cos(F) * Math.cos(Math.min(A, Math.PI)), -1, 1)), O = PK.armFL, Q = PK.armFR, eL = up(p[O], p[O + 1]), eR = up(p[Q], p[Q + 1]);
+  for (const [o, e, other, k] of [[O, eL, eR, PK.hXL + 3], [Q, eR, eL, PK.hXR + 3]]) { const w = ss(1.05, 1.3, e) * (1 - ss(2.75, 2.95, e)) * ss(0.35, 0.7, e - other) * (1 - clamp(p[k])); if (w > 0 && p[o + 3] < 1.35) { p[o + 3] = lerp(p[o + 3], 1.35, w); p[o + 7] = lerp(p[o + 7], Math.max(p[o + 7], 0.8), w); p[o + 8] *= 1 - w; } }
 }
 void carry;

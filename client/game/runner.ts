@@ -76,10 +76,10 @@ export class Runner {
       // A body that fails to pose holds its last one. That is ugly for a moment; ending everybody's match over it would be worse.
       try { if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time); } catch (e) { if (!this.posed) { this.posed = true; console.error('body', i, 'act', p.act, p.skill, e); } }
       v.root.visible = !show.hidden(i) && Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; // nobody walks through the lens on film
-      const see = this.rims[i]?.seen; if (see) { const want = film.pose ? show.seen(i, s, far) : 1; see.value = want === 1 && see.value > .97 ? 1 : lerp(see.value, want, damp(14, dt)); } }
+      const see = this.rims[i]?.seen; if (see) { const want = film.pose ? show.seen(i, s, far) : 1; see.value = want === 1 && see.value > .97 ? 1 : lerp(see.value, want, damp(14, dt)); const fl = this.rims[i].fill; fl.value += ((film.pose && show.mode !== 'intro' ? .85 : 0) - fl.value) * damp(film.pose ? 40 : 6, dt); } }
     this.windup(live, show.cinematic); if (d.settings().rumble && !this.paused && !show.cinematic) tension(dt, live, d.input, this.devices, this.hum); this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic, blobs: this.stage.quality === 'low' }); this.thrift.update(this.stage.quality, this.court()?.root, [...this.views.map(v => v.root), this.ball.root]); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
-    this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? cam.position.distanceTo(film.pose.t) : 0);
+    this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? this.sharp(cam, s, cam.position.distanceTo(film.pose.t), dt) : 0);
     this.rx.setFromMatrixColumn(cam.matrixWorld, 0); const me = live.controls.find(k => k.slot === ss.localSlots[0]);
     d.audio.setListener({ x: cam.position.x, y: cam.position.y, z: cam.position.z, rx: this.rx.x, rz: this.rx.z, me: ss.localSlots.length === 1 ? me?.body : undefined }); d.audio.setIntensity(ex); d.audio.update(dt, live, ex, c);
     this.overlay.names(show.plates(this.project)); this.overlay.update(this.paused ? 0 : dt);
@@ -111,6 +111,11 @@ export class Runner {
   /** Shirts for tonight. The interface reads the same config, so the scoreboard wears them too. */
   private dress() { const c = this.session!.config; if (this.kits && c.teams === this.teams) return; this.kits ??= pickKits(c.teams, c.court); this.teams = c.teams = [{ ...c.teams[0], kit: this.kits[0] }, { ...c.teams[1], kit: this.kits[1] }]; }
   /** Team-coloured edge light; the keepers' black suits need it most. */
+  /** What a focus puller would hold: the nearest person near the middle of the picture, else whatever the shot is aimed at. */
+  private pulled = 0; private sharp(cam: THREE.PerspectiveCamera, s: MatchState, aim: number, dt: number) {
+    let best = 1e9, d = aim; cam.updateMatrixWorld(); for (let i = 0; i < this.views.length; i++) { if (!this.views[i].root.visible || (this.rims[i]?.seen.value ?? 1) < .9) continue; const p = s.players[i], v = this.rx.set(p.x, 1.1, p.z), far = v.distanceTo(cam.position); v.project(cam); if (v.z > 1 || Math.abs(v.x) > .62 || Math.abs(v.y) > .9) continue; const k = far * (1 + Math.abs(v.x)); if (k < best && far < aim * 1.8 + 2) { best = k; d = far; } }
+    return this.pulled = this.pulled && Math.abs(this.pulled - d) < 9 ? lerp(this.pulled, d, damp(7, dt)) : d;
+  }
   private light(i: number, v: CharacterView) { const r = addRim(v), alt = this.session!.config.time === 'alt'; r.color.value.set(beacon(this.kits![teamOf(i)])).lerp(new THREE.Color('#ffffff'), .25); r.power.value = (i >= OUTFIELD ? 1.25 : .85) * (alt ? 1.35 : 1); this.rims[i] = r; }
   /** Online, people come and go mid-match and bring their own faces. */
   private relook() { const c = this.session!.config; this.views.forEach((v, i) => { const l = c.lineup[i].look; if (l !== this.looks[i]) { this.looks[i] = l; v.setLook(kitted(l), c.teams[teamOf(i)].kit); } }); }

@@ -114,7 +114,7 @@ export class Fx {
     const d = this.dec, sp = Math.hypot(b.vx, b.vy, b.vz), curl = clamp(Math.abs(b.sy) / 14), up = Math.max(0, b.y - BALL_R); this.peel.position.set(b.x, b.y, b.z); this.peel.visible = !f.cinematic;
     d.add(Dec.Shade, b.x, b.z, .24 + up * .07, 0, DARK, .75 / (1 + up * .35), 0, .013);
     if (!f.cinematic) d.add(Dec.BallRing, b.x, b.z, .27, 0, W, .5 * (1 - clamp(up * 2))); // a pale hoop on the deck: the eye finds a circle faster than a small ball
-    if (up > .55) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
+    if (up > .55 && !f.cinematic) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
     const live = this.sup.update(dt, b, b.superT > 0 && s.phase !== Phase.Kickoff);
     if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); const want = live ? 46 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
     if (b.owner >= 0) this.hot = 0; const hot = this.hot, want = f.settings.ballTrail && !live && b.owner < 0 ? clamp((sp - (hot ? 5 : 10)) / 13) : 0; // an ordinary pass needs no comet's tail

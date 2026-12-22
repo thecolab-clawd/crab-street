@@ -144,7 +144,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
       renderer.shadowMap.autoUpdate = true; calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
     },
     flash(color, amount) { const c = new THREE.Color(color); if (set.reducedMotion) amount *= .25; flashC.set(c.r, c.g, c.b, Math.max(flashC.w, amount)); },
-    setFocus(d) { focus = d; if (dof && dofPass) { dofPass.enabled = d > 0; if (d > 0) { dof.cocMaterial.focusDistance = d; dof.cocMaterial.focusRange = Math.max(2, d * .45); } } },
+    setFocus(d) { focus = d; if (dof && dofPass) { dofPass.enabled = d > 0; if (d > 0) { dof.cocMaterial.focusDistance = d; dof.cocMaterial.focusRange = Math.max(3, d * .7); } } },
     onQuality(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     info: () => ({ calls, triangles: tris, scale }),
     dispose() { ro.disconnect(); cv.removeEventListener('webglcontextlost', onLost); cv.removeEventListener('webglcontextrestored', onRestored); composer?.dispose(); soft?.dispose(); softQuad.geometry.dispose(); (softQuad.material as THREE.Material).dispose(); mirror.resize(1, 1, 0); envRT?.dispose(); pmrem.dispose(); renderer.dispose(); },

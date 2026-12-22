@@ -17,7 +17,7 @@ const GOAL = { hold: .72, run: .8, act: 2.05, runNet: .55, actNet: 1.05 };
 interface Party { who: number; x: number; z: number; dir: number; side: number; run: number; mates: { i: number; at: number; lat: number; back: number }[]; }
 const RUN = 4.3, JOIN = 5.4; // m/s
 /** For the podium: a signature that ends on the floor, or hides the face, gives way to one you can photograph. */
-const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane', 'crabwalk', 'bow', 'teatime']), STAND = ['fistpump', 'wave', 'taunt'];
+const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane', 'crabwalk', 'bow', 'teatime']), STAND = ['fistpump', 'taunt', 'shrug'];
 const LINES = ['Dave saw it late.', 'Dave blames the sun.', 'Dave is fine.', 'Not a word from Dave.', 'Dave got a hand to nothing.'];
 const first = (n: string) => n.split(' ')[0];
 export interface ShowHooks {

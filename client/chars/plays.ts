@@ -2,7 +2,7 @@
 import { PK, TAU, add, clamp, hump, keys, lerp, set, ss, type PoseKey } from './pose.ts';
 import { butler, carry, face, hand, type Motion } from './motion.ts';
 import { tea } from './acts.ts';
-import { CEL } from './celebrate.ts';
+import { CEL, friendly } from './celebrate.ts';
 
 export type P = Partial<Record<PoseKey, number>>;
 /** Both arms alike. */
@@ -109,7 +109,7 @@ export function dejected(m: Motion, t: number, walk = false) {
 
 const EMO: Record<string, (m: Motion, t: number) => void> = {
   wave(m, t) { // up it goes, three good ones, a point at somebody in the crowd
-    menuBase(m, t); const u = t % 5.2, w = ss(0, 0.28, u) * (1 - ss(4.7, 5.2, u)), pt = ss(2.4, 2.65, u) * (1 - ss(3.7, 4.0, u)), s = Math.sin(u * 10.5); set(m.p, arm('R', 0.35, 2.35, 0.75 + 0.45 * s, { T: 0.2, g: 0.02, C: 0.12, W: 0.2 }), w); set(m.p, arm('R', 1.6, 0.3, 0.12, { g: 0.95, P: 1 }), pt); add(m.p, { chRZ: 0.1 * w, hdRZ: -0.12 * w + 0.12 * pt, chRY: 0.2 * pt, hipX: 0.03 * w, spRZ: 0.03 * s * w * (1 - pt) }); face(m.p, 'joy', 0.75); m.p[PK.jaw] = 0.22; m.p[PK.squint] += 0.5 * pt;
+    menuBase(m, t); const u = t % 5.2, w = ss(0, 0.28, u) * (1 - ss(4.7, 5.2, u)), pt = ss(2.4, 2.65, u) * (1 - ss(3.7, 4.0, u)), s = Math.sin(u * 10.5); set(m.p, arm('R', 0.3, 2.0, 1.55 + 0.35 * s, { T: 0.2, g: 0.02, C: 0.12, W: 0.2 }), w); set(m.p, arm('R', 1.6, 0.3, 0.12, { g: 0.95, P: 1 }), pt); add(m.p, { chRZ: 0.1 * w, hdRZ: -0.12 * w + 0.12 * pt, chRY: 0.2 * pt, hipX: 0.03 * w, spRZ: 0.03 * s * w * (1 - pt) }); face(m.p, 'joy', 0.75); m.p[PK.jaw] = 0.22; m.p[PK.squint] += 0.5 * pt;
   },
   taunt(m, t) { // come and have a go: beckon, both arms, point at the floor
     menuBase(m, t); const u = (t + 0.45) % 6.4, b = Math.pow(Math.sin(u * 5.6) * 0.5 + 0.5, 1.6), k = ss(0.1, 0.4, u) * (1 - ss(2.5, 2.8, u)), o = ss(2.6, 2.85, u) * (1 - ss(4.3, 4.6, u)), f = ss(4.5, 4.7, u) * (1 - ss(5.9, 6.3, u)), jab = Math.pow(Math.max(0, Math.sin((u - 4.5) * 9)), 2);
@@ -121,7 +121,7 @@ const EMO: Record<string, (m: Motion, t: number) => void> = {
 const menuBase = (m: Motion, t: number) => { stand(m); if (m.dave) butler(m); else if (m.crab) IDLE.crab(m, t % 2.3); else { contra(m, 1, 0.9); loose(m, 'L', t); loose(m, 'R', t); } };
 
 export const CELEBRATIONS = Object.keys(CEL);
-export { celebrate, victoryRun } from './celebrate.ts';
-export const emote = (m: Motion, name: string, t: number) => (EMO[name] ?? CEL[name] ?? (m.dave ? IDLE.butler : EMO.idle))(m, t);
+export { celebrate, friendly, victoryRun } from './celebrate.ts';
+export const emote = (m: Motion, name: string, t: number) => { (EMO[name] ?? CEL[name] ?? (m.dave ? IDLE.butler : EMO.idle))(m, t); friendly(m.p); };
 export const PLAYS: string[] = ['idle', 'menu', 'wave', 'taunt', 'dejected', ...CELEBRATIONS];
 void TAU; void keys; void clamp;
