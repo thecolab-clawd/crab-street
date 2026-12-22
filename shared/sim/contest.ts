@@ -27,7 +27,7 @@ export function gainBall(x: Ctx, i: number, incoming: number): void {
   touchBall(x, i); b.owner = i; b.target = -1; b.kind = 0; b.superT = 0; b.legs = -1;
   b.vx = p.vx * .9 + (b.vx - p.vx) * .1; b.vz = p.vz * .9 + (b.vz - p.vz) * .1; b.vy = Math.min(0, b.vy) * .2; b.sy = 0; p.touch = 5;
   // a moment to get it out of your feet, or two players would trade it back and forth for ever
-  for (let o = (1 - team) * TEAM_SIZE, e = o + TEAM_SIZE; o < e; o++) { const q = s.players[o]; if (hyp(q.x - p.x, q.z - p.z) < 1.7) q.noBall = Math.max(q.noBall, TOUCH.grace); }
+  for (let o = (1 - team) * TEAM_SIZE, e = o + TEAM_SIZE; o < e; o++) { const q = s.players[o]; if (hyp(q.x - p.x, q.z - p.z) < 2) q.noBall = Math.max(q.noBall, TOUCH.grace); }
   if (incoming > 4 && p.act !== Act.Skill) { p.act = Act.Trap; p.actT = 0; p.actDur = 10; p.hit = 1; firstTouch(x, i); emit(x, 'touch', i, -1, clamp(incoming / 20, .1, 1)); }
 }
 
@@ -44,7 +44,7 @@ export function meetBall(x: Ctx, px: number, pz: number): void {
       if (d < TOUCH.block && b.y < PLAYER_H * .92 && !leaving && d < bd) { bd = d; who = i; } continue;
     }
     if (against && ((b.vy > 2.2 && b.y > .16) || (leaving && sp > 6 && d > .3))) continue;      // a chip goes over the foot in front of it, and nobody catches a pass from behind
-    if (!against && !past && near > TOUCH.take && b.y < TOUCH.height) continue;         // his own side's ball: let it come to the foot
+    if (!against && !past && near > TOUCH.take && b.y < TOUCH.height && !(b.y > .5 && crowded(x, i))) continue;   // his own side's ball: let it come to the foot, unless somebody is about to nick it off his chest
     const r = b.target === i ? TOUCH.receiver : mine || b.kind === 0 ? TOUCH.reach : TOUCH.opp;
     if (b.y < (against ? (hung ? TOUCH.heightHung : TOUCH.heightOpp) : TOUCH.height) && d < r + (p.fx === MAGNET ? .25 : 0) && d < bd) { bd = d; who = i; }
   }
@@ -59,6 +59,8 @@ export function meetBall(x: Ctx, px: number, pz: number): void {
   if (rel > hard && b.target !== who) return deflect(x, who, .3);
   gainBall(x, who, rel);
 }
+/** An opponent close enough to a dropping ball to get there first. */
+function crowded(x: Ctx, i: number): boolean { const b = x.s.ball, t = (1 - teamOf(i)) * TEAM_SIZE; for (let j = t; j < t + TEAM_SIZE; j++) if (hyp(x.s.players[j].x - b.x, x.s.players[j].z - b.z) < 1.5) return true; return false; }
 const MEGAP = (kind: number) => (kind === 4 ? .3 : .13);
 function deflect(x: Ctx, i: number, e: number): void {
   const { s } = x, b = s.ball, p = s.players[i], sp = hyp(b.vx, b.vz); let nx = b.x - p.x, nz = b.z - p.z; const d = hyp(nx, nz) || 1; nx /= d; nz /= d;
@@ -116,7 +118,7 @@ export function tackleTick(x: Ctx, i: number): void {
   const bx = v.x - p.x, bz = v.z - p.z, body = cos(angDiff(atan2(bz, bx), atan2(b.z - p.z, b.x - p.x))) > .8 && hyp(bx, bz) < hyp(b.x - p.x, b.z - p.z);
   let win = TACKLE.win + .16 * (me - him) + (hyp(b.x - v.x, b.z - v.z) > .7 ? .18 : 0) - (v.input.buttons & BTN.CLOSE ? .14 : 0) + (slide ? .1 : 0) + (v.act === Act.FullSend ? .25 : 0) + (v.act === Act.Skill ? .15 : 0) - (springy ? POWER.boots : 0);
   if (body && !slide) win *= TACKLE.behind;
-  if (rand(s) > win) { p.cool = TACKLE.missCool; if (!slide) stumble(p, 14); emit(x, 'touch', i, o, .3); return; }
+  if (rand(s) > win) { p.cool = TACKLE.missCool; if (!slide) stumble(p, TACKLE.missStun); emit(x, 'touch', i, o, .3); return; }
   if (v.act === Act.FullSend) cancelSend(x, o);
   s.stats[i].tackles++; reward(x, i, slide ? HEAT.slide : HEAT.tackle); v.combo = 0; v.comboT = 0; v.noBall = 28;
   if (slide || rand(s) < .4 - .2 * me) {

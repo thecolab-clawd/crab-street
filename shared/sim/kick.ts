@@ -29,7 +29,7 @@ export function passTarget(x: Ctx, i: number, yaw: number, lob: boolean, charge:
   const speed = lob ? 9 : lerp(9, 14, charge), wz = PITCH.halfW - BALL_R;
   const consider = (j: number, extra: number) => {
     const q = s.players[j]; if (q.act === Act.Fall || q.act === Act.KeeperTea) return;
-    const d0 = hyp(q.x - b.x, q.z - b.z), t = lob ? (.74 + d0 * .034 + charge * .14) * .8 : clamp(d0 / speed, 0, 1.4) * PASS.lead;   // a lob hangs: lead him by the time it is really up there, less a little for him slowing to meet it
+    const d0 = hyp(q.x - b.x, q.z - b.z), t = lob ? (.74 + d0 * .034 + charge * .14) * .66 : clamp(d0 / speed, 0, 1.4) * PASS.lead;   // a lob hangs: lead him by the time it is really up there, less a little for him slowing to meet it
     const tx = clamp(q.x + q.vx * t, -PITCH.halfL + 1, PITCH.halfL - 1), tz = clamp(q.z + q.vz * t, -PITCH.halfW + .8, PITCH.halfW - .8);
     const d = hyp(tx - b.x, tz - b.z), call = q.input.buttons & BTN.CALL ? .3 : 0;
     let traffic = 0, bankTraffic = 0;
@@ -99,7 +99,7 @@ export function strikeShot(x: Ctx, i: number, charge: number, how: number): void
   if (p.fx === GUMBOOT) { v *= SHOT.gumboot; p.fx = -1; p.fxT = 0; emit(x, 'power', i, -1, 1, GUMBOOT); }
   const aim0 = atan2(tz - b.z, gx - b.x), turn = Math.max(0, Math.abs(angDiff(p.face, aim0)) - .8);
   let err = SHOT.err * (1 - st(L.shot) * .6) + SHOT.errOver * over * .5 + SHOT.errRun * clamp((hyp(p.vx, p.vz) - 5) / 3, 0, 1) + (how === 4 ? 0 : SHOT.errTurn * turn) + SHOT.errPress * pressure(x, i);
-  err *= [1, 1.3, 1.9, 1.7, 1.9][how] * (finesse ? .75 : 1);
+  err *= [1, 1.3, 2.2, 2.6, 2.7][how] * (finesse ? .75 : 1);
   if (turn > 1.2 && how === 0) v *= .8;
   ty += over * .35 + Math.abs(gauss(s)) * err * dist * .5;
   // curl: aim stick bends it that way; finesse bends round to the far corner by itself

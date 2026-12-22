@@ -58,7 +58,7 @@ function play(x: Ctx): void {
 /** Goals, clocks and anything that has gone nowhere for too long. */
 function referee(x: Ctx): void {
   const { s, c } = x, b = s.ball; s.clock++;
-  addHeat(x, 0, HEAT.perSecond / 60); addHeat(x, 1, HEAT.perSecond / 60);
+  for (const t of [0, 1] as const) addHeat(x, t, (HEAT.perSecond + HEAT.behind * clamp(s.score[1 - t] - s.score[t], 0, HEAT.behindMax)) / 60);
   if (c.mode === 'training') s.heat[0] = Math.min(HEAT_MAX, s.heat[0] + .04);
   if (b.owner < 0 && inGoal(b) && Math.abs(b.z) < PITCH.goalHalfW && b.y < PITCH.goalH) return goal(x, (b.x > 0 ? 0 : 1) as Team);
   if (c.mode === 'panna' && over(x)) return finish(x);

@@ -13,17 +13,17 @@ export const MOVE = {
 };
 export const DRIB = {
   // [ticks between touches, lead distance at the next touch]
-  close: [15, .42], jog: [18, .55], sprint: [20, 1], still: [10, .42],
+  close: [15, .42], jog: [19, .57], sprint: [21, 1.03], still: [10, .42],
   drag: 3.4, dragSprint: 2.4,                      // the push fades like this, so the ball darts ahead then the runner catches it
   reach: 1.05, stretch: 1.5, lose: 2.1, minGap: .3, maxPush: 15,
   turn: 4.4, turnSkill: 1.2, turnClose: 1, hook: .7,         // asked to turn or stop, the ball carries on for this many ticks while a foot gets round it
-  poke: .37, pokeEdge: .3,        // a defender this near the ball, and this much nearer than its owner, just takes it
+  poke: .3, pokeEdge: .36,        // a defender this near the ball, and this much nearer than its owner, just takes it
 };
 export const BALL = {
   bounce: .6, wall: .74, cage: .38, post: .7, body: .32, roll0: 1.15, rollK: .32, air: .07, magnus: .0105, spinAir: .55, spinRoll: 3.5,
   stepLen: .07, settle: .9,
 };
-export const TOUCH = { reach: .62, receiver: .85, opp: .46, height: 1.45, heightOpp: 1.1, heightHung: .5, window: 2.4, hard: 17, hardOpp: 13.5, take: .5, grace: 30, block: .42, strikeH: 2.35, moonH: 3.7, wallH: 3, buffer: 8, bufferTarget: 40 };
+export const TOUCH = { reach: .62, receiver: .85, opp: .46, height: 1.45, heightOpp: 1.1, heightHung: .5, window: 2.4, hard: 17, hardOpp: 13.5, take: .5, grace: 40, block: .42, strikeH: 2.35, moonH: 3.7, wallH: 3, buffer: 8, bufferTarget: 40 };
 export const PASS = {
   arrive: 7, arriveHard: 12.5, minSpeed: 7, maxSpeed: 21, chargeTicks: 24, contact: 2, dur: 14, lobContact: 3, lobDur: 18,
   stickPull: .16, maxPull: .16, cone: 1.25, lead: .92, err: .035,
@@ -31,18 +31,19 @@ export const PASS = {
 export const SHOT = {
   chargeTicks: 38, contact: 5, dur: 24, min: 15.5, max: 26.5, statSpeed: .09, place: 1.52, err: .034, errOver: .05, errRun: .022, errTurn: .035, errPress: .02,
   hang: .42, hangR: 2.6,           // a cross to someone in shooting range sits up: share of gravity it loses near him
-  curl: 9, finesse: 13, finesseSpeed: .82, driven: 1.05, gumboot: 1.35, first: 1.04, volley: 1.02, header: .62, bicycle: 1.05,
+  curl: 9, finesse: 13, finesseSpeed: .82, driven: 1.05, gumboot: 1.35, first: 1.04, volley: 1.02, header: .57, bicycle: 1.05,
 };
 export const SEND = { windup: 36, speed: 27, minTicks: 24, block: .36, save: .08, tackledLoss: .5, dur: 58 };
 export const TACKLE = {
   turn: .34, gain: 2.4,            // a lunge builds over a few ticks: rad and m/s a body may gain in each
-  dur: 22, from: 3, to: 11, reach: .82, lunge: 6.8, cool: 14, missCool: 24, behind: .34, win: .66,
-  slideDur: 40, slideFrom: 3, slideTo: 22, slideSpeed: 9.2, slideReach: .85, slideMiss: 16,
-  shoveDur: 16, shoveReach: 1.0, shoveCool: 40, stun: 16, beaten: 30, fall: 46, getUp: 22,
+  dur: 22, from: 3, to: 11, reach: .82, lunge: 6.8, cool: 14, missCool: 40, behind: .34, win: .66,
+  slideDur: 40, slideFrom: 3, slideTo: 22, slideSpeed: 9.2, slideReach: .85, slideMiss: 26,
+  missStun: 20, shoveDur: 16, shoveReach: 1.0, shoveCool: 40, stun: 16, beaten: 30, fall: 46, getUp: 22,
 };
 export const HEAT = {
   meg: 22, tackle: 7, slide: 7, wallpass: 10, wallrun: 14, volley: 14, bicycle: 24, header: 8, beat: 10, goal: 8, concede: 20, pass: 1.6, save: 6,
-  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .5, gain: 1.25,
+  rep: [1, .55, .3, .12], idle: .4, combo: .12, comboTicks: 420, trickScale: 1.35, perSecond: .14, gain: .29,
+  behind: .6, behindMax: 3,      // the crowd likes a comeback: extra a second for each goal a side is down, up to this many. The meter is the only thing that ever leans
 };
 /** Finishing a trick inside its last part flows straight into the next move or kick. */
 export const CHAIN = { from: .66, keep: 16, burst: 24, beaten: 42, wrong: 27 };
@@ -51,8 +52,8 @@ export const WALL = { near: 1.7, kick: 1.2, dur: 28, hop: 3.3, speed: 7.2, burst
 export const SPACE = { core: .7, slip: .56, step: .07, own: 1.25, push: 11 };
 export const MEG = { gap: .14, open: .5, jockey: .12, tackling: 1, shuffle: 2.1, push: 7.8, slow: .7, stun: 32 };
 export const KEEPER = {
-  speed: 5.2, rush: 6.6, out: 1.5, outFar: 2.6, outAlone: 3.5, reach: 2.05, hands: .36, body: .42, diveSpeed: 6.4, diveDur: 44, hold: 34, holdMax: 120,
-  catchSpeed: 17.5, box: 3.6, slip: .06, tiredAfter: 5 * 3600, // after this much play they get slower, so no match lasts for ever
+  speed: 5.2, rush: 6.6, out: 1.5, outFar: 2.6, outAlone: 3.5, reach: 2.05, hands: .3, body: .36, arm: .22, arms: .75, stand: .55, early: .2, cue: .5, ahead: 24, diveSpeed: 6.2, diveDur: 44, hold: 34, holdMax: 120,
+  catchSpeed: 17.5, box: 3.6, slip: .045, tiredAfter: 5 * 3600, // after this much play they get slower, so no match lasts for ever
 };
 export const POWER = {
   first: 420, gapMin: 480, gapRand: 420, life: 1100, radius: .8, max: 2,
@@ -73,6 +74,8 @@ export const STRIKE = {
   acc: 24, slack: .16, bend: 8, tol: .4, nudge: .6,   // m/s2 of adjusting, metres forgiven, and how much the ball helps at the end
 };
 
+/** Bots without the ball are patient, and with it take a breath: ticks. */
+export const DEFEND = { patience: 170, settle: 60 };
 export interface Level {
   react: number;      // ticks to notice that the ball changed hands
   decide: number;     // ticks between decisions on the ball
@@ -87,7 +90,7 @@ export interface Level {
 }
 export const LEVELS: Record<Difficulty, Level> = {
   kickabout: { react: 32, decide: 36, err: .24, tackle: .007, rash: .004, read: .05, trick: .1, sprint: .2, press: 2.9, mistake: .5, shoot: .24, gkReact: 24, gkErr: .75 },
-  street: { react: 15, decide: 18, err: .085, tackle: .032, rash: .005, read: .3, trick: .25, sprint: .75, press: 1.45, mistake: .16, shoot: .15, gkReact: 12, gkErr: .17 },
-  legend: { react: 9, decide: 11, err: .04, tackle: .06, rash: .003, read: .55, trick: .35, sprint: .95, press: 1.2, mistake: .06, shoot: .15, gkReact: 10, gkErr: .13 },
-  nightmare: { react: 4, decide: 6, err: .015, tackle: .09, rash: .001, read: .85, trick: .42, sprint: 1, press: 1, mistake: .01, shoot: .15, gkReact: 8, gkErr: .07 },
+  street: { react: 15, decide: 18, err: .085, tackle: .032, rash: .005, read: .3, trick: .25, sprint: .75, press: 1.75, mistake: .16, shoot: .27, gkReact: 12, gkErr: .17 },
+  legend: { react: 9, decide: 11, err: .04, tackle: .06, rash: .003, read: .55, trick: .35, sprint: .95, press: 1.5, mistake: .06, shoot: .25, gkReact: 10, gkErr: .13 },
+  nightmare: { react: 4, decide: 6, err: .015, tackle: .09, rash: .001, read: .85, trick: .42, sprint: 1, press: 1.3, mistake: .01, shoot: .24, gkReact: 8, gkErr: .07 },
 };
