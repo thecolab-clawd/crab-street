@@ -18,9 +18,9 @@ export function payTrick(x: Ctx, i: number, skill: number, watched: boolean): vo
   const pay = SKILLS[skill].heat * HEAT.trickScale * HEAT.rep[n] * (watched ? 1 : HEAT.idle) * (1 + HEAT.combo * Math.min(5, p.combo - 1));
   if (n < 3) p.seen = (p.seen + (1 << f)) >>> 0;
   const st = x.s.stats[i]; st.tricks++; st.points += Math.round(pay * 10);
-  addHeat(x, teamOf(i), pay, i);
+  addHeat(x, teamOf(i), pay * HEAT.gain, i);
   if (p.combo >= 2) emit(x, 'combo', i, -1, p.combo, skill, p);
 }
 export function reward(x: Ctx, i: number, heat: number): void {
-  x.s.stats[i].points += Math.round(heat * 10); addHeat(x, teamOf(i), heat, i);
+  x.s.stats[i].points += Math.round(heat * 10); addHeat(x, teamOf(i), heat * HEAT.gain, i);
 }

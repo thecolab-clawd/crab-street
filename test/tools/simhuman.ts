@@ -30,8 +30,13 @@ export function play(h: Person, now: MatchState, look: () => MatchState): Player
     if (now.players[i].held >= 0 && R(h) < .02) out.buttons |= BTN.POWERUP;
     const theirs = b.owner >= 0 && teamOf(b.owner) !== t, own = -d * PITCH.halfL, bd = Math.hypot(b.x - me.x, b.z - me.z);
     if (theirs && bd > 6 && h.sw-- <= 0) { h.sw = 50; out.buttons |= BTN.SWITCH; }
-    const pal = now.controls.find(c => c !== k && teamOf(c.body) === t), second = pal && now.ball.target !== i && Math.hypot(b.x - now.players[pal.body].x, b.z - now.players[pal.body].z) < bd;
-    if (second && theirs) go(b.x + (own - b.x) * .3, b.z * .6, true); else if (second) go(b.x + d * 5, b.z > 0 ? -3.5 : 3.5, true); // two people share the work
+    const pal = now.controls.find(c => c !== k && teamOf(c.body) === t), second = pal && now.ball.target !== i && Math.hypot(b.x - now.players[pal.body].x, b.z - now.players[pal.body].z) + (theirs && (now.players[pal.body].x - b.x) * d > .4 ? 5 : 0) < bd + (theirs && (me.x - b.x) * d > .4 ? 5 : 0); // whoever is still goal side steps up
+    if (second && theirs) {                                              // two people share the work: one presses, the other picks up the free man nearest goal
+      let far = 99, x = b.x + (own - b.x) * .35, z = b.z * .5; for (let j = (1 - t) * TEAM_SIZE; j < (2 - t) * TEAM_SIZE; j++) if (j !== b.owner) { const f = s.players[j], l = Math.hypot(f.x - own, f.z); if (l < far) { far = l; const e = Math.hypot(own - f.x, f.z) || 1; x = f.x + (own - f.x) / e * 1.2; z = f.z - f.z / e * 1.2; } }
+      go(x, z, true);
+    } else if (second && b.owner >= 0) go(Math.max(-12, Math.min(12, b.x + d * 5)), me.z > b.z ? Math.min(6, b.z + 5) : Math.max(-6, b.z - 5), true); // find space on the side he is already on
+    else if (second && b.owner < 0 && now.ball.target < 0) go(b.x + (own - b.x) * .35, b.z * .4, true);                     // a loose one is his; stay behind it
+    else if (second && now.ball.target >= 0 && teamOf(now.ball.target) === t) go(b.x + d * 5, me.z, true);
     else if (theirs) {
       const gl = Math.hypot(own - b.x, b.z) || 1, gap = bd > 2.5 ? .9 : .5; go(b.x + (own - b.x) / gl * gap, b.z - b.z / gl * gap, bd > 2.5); if (bd < 2) out.buttons |= BTN.CLOSE;
       if (bd < 1.25 && h.wait <= 0 && R(h) < .05 + .08 * h.skill) { h.wait = 30; out.buttons = BTN.TACKLE; }

@@ -5,15 +5,17 @@ import { Act, BTN } from '../types.ts';
 import type { PlayerState } from '../types.ts';
 import { reward } from './heat.ts';
 import { cancelSend, release, strikePass, strikeShot, touchBall } from './kick.ts';
-import { angDiff, clamp, hyp, rand, segDist, st } from './math.ts';
-import { evading, fall, legsOpen, nutmeg, stumble } from './skills.ts';
+import { angDiff, atan2, clamp, cos, hyp, hyp3, rand, segDist, sin, st, wrap } from './math.ts';
+import { boards } from './wall.ts';
+import { clampBody } from './ball.ts';
+import { beat, evading, fall, legsOpen, nutmeg, stumble } from './skills.ts';
 import { emit, type Ctx } from './state.ts';
-import { BALL, HEAT, PASS, SEND, SHOT, TACKLE, TOUCH } from './tune.ts';
+import { BALL, HEAT, PASS, POWER, SEND, SHOT, SPACE, TACKLE, TOUCH, WALL } from './tune.ts';
 
 export const MAGNET = powerIndex('magnet'), BOOTS = powerIndex('hightops');
 const SHOOTISH = BTN.PASS | BTN.LOB | BTN.SHOOT;
 /** Hands and feet free to deal with a ball arriving. */
-export const canPlay = (p: PlayerState) => p.act === Act.Run || p.act === Act.Trap || p.act === Act.Emote || p.act === Act.WallRun || (p.act >= Act.Pass && p.act <= Act.Bicycle && p.hit === 1);
+export const canPlay = (p: PlayerState) => p.act === Act.Run || p.act === Act.Trap || p.act === Act.Emote || (p.act >= Act.Pass && p.act <= Act.Bicycle && p.hit === 1);
 
 export function gainBall(x: Ctx, i: number, incoming: number): void {
   const { s } = x, b = s.ball, p = s.players[i], team = teamOf(i), from = b.last;
@@ -32,13 +34,14 @@ export function gainBall(x: Ctx, i: number, incoming: number): void {
 /** Free ball against everybody. (px,pz) is where it was before this tick, so quick balls cannot skip past a foot. */
 export function meetBall(x: Ctx, px: number, pz: number): void {
   const { s } = x, b = s.ball; if (b.owner >= 0 || b.superT > 0) return;
+  const to = b.kind === 1 && b.target >= 0 && b.target < OUTFIELD ? s.players[b.target] : null, hung = to !== null && b.vy < -.5 && hyp(to.x - b.x, to.z - b.z) < TOUCH.window;   // dropping onto the man it was meant for: he gets first go
   const sp = hyp(b.vx, b.vz); let who = -1, bd = 9, strike = false;
   for (let i = 0; i < OUTFIELD; i++) {
     const p = s.players[i]; if (p.noBall > 0 || !canPlay(p)) continue;
     const d = segDist(p.x, p.z, px, pz, b.x, b.z), wantKick = (p.bufT > 0 && (p.buf & SHOOTISH) !== 0) || (p.chargeBtn === BTN.SHOOT && b.y > .5);
     const near = hyp(p.x - b.x, p.z - b.z), leaving = near > hyp(p.x - px, p.z - pz) - .01;
-    if (wantKick && b.y < (p.fx === BOOTS ? TOUCH.moonH : TOUCH.strikeH)) {
-      if (d < .72 || (d < TOUCH.strike && leaving)) { if (d - .3 < bd) { bd = d - .3; who = i; strike = true; } continue; }
+    if (wantKick && b.y < (p.fx === BOOTS ? TOUCH.moonH : b.y > TOUCH.strikeH && boards(p.x, p.z).d < WALL.kick ? TOUCH.wallH : TOUCH.strikeH)) {    // the boards give you a leg up
+      if (d < (b.target === i && b.y > .5 ? TOUCH.assist : .72) || (d < TOUCH.strike && leaving)) { if (d - .3 < bd) { bd = d - .3; who = i; strike = true; } continue; }
       if (!leaving) continue;                                                                  // let it come: he means to hit it, not trap it
     }
     const mine = b.last >= 0 && teamOf(b.last) === teamOf(i), against = b.last >= 0 && !mine && b.kind !== 0;
@@ -47,7 +50,7 @@ export function meetBall(x: Ctx, px: number, pz: number): void {
     }
     if (against && ((b.vy > 2.2 && b.y > .16) || (leaving && sp > 6 && d > .3))) continue;      // a chip goes over the foot in front of it, and nobody catches a pass from behind
     const r = b.target === i ? TOUCH.receiver : mine || b.kind === 0 ? TOUCH.reach : TOUCH.opp;
-    if (b.y < (against ? TOUCH.heightOpp : TOUCH.height) && d < r + (p.fx === MAGNET ? .25 : 0) && d < bd) { bd = d; who = i; strike = false; }
+    if (b.y < (against ? (hung ? TOUCH.heightHung : TOUCH.heightOpp) : TOUCH.height) && d < r + (p.fx === MAGNET ? .25 : 0) && d < bd) { bd = d; who = i; strike = false; }
   }
   if (who < 0) return blocks(x, px, pz);
   const p = s.players[who], by = b.last, foe = by >= 0 && teamOf(by) !== teamOf(who);
@@ -57,7 +60,7 @@ export function meetBall(x: Ctx, px: number, pz: number): void {
     const lat = Math.abs((p.x - b.x) * b.vz - (p.z - b.z) * b.vx) / sp; b.legs = who;
     if (lat < MEGAP(b.kind) && legsOpen(x, who, by)) return nutmeg(x, by, who);
   }
-  const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vz - p.vz) ** 2 + b.vy * b.vy * .5), hard = (foe ? TOUCH.hardOpp : TOUCH.hard) + 2 * st(x.c.lineup[who].stats.skill);
+  const rel = hyp3(b.vx - p.vx, b.vz - p.vz, b.vy * .7071), hard = (foe ? TOUCH.hardOpp : TOUCH.hard) + 2 * st(x.c.lineup[who].stats.skill);
   if (rel > hard && b.target !== who) return deflect(x, who, .3);
   gainBall(x, who, rel);
 }
@@ -81,32 +84,32 @@ function blocks(x: Ctx, px: number, pz: number): void {
 /** Strike it without stopping it: the height and the way you face decide what it looks like. */
 export function firstTime(x: Ctx, i: number): void {
   const { s } = x, p = s.players[i], b = s.ball, bit = p.bufT > 0 ? p.buf : p.chargeBtn, charge = p.bufT > 0 ? p.bufC : p.charge, h = b.y;
-  p.buf = 0; p.bufT = 0; p.charge = 0; p.chargeBtn = 0; p.hit = 1; p.foot = angDiff(p.face, Math.atan2(b.z - p.z, b.x - p.x)) > 0 ? 1 : 0;
+  p.buf = 0; p.bufT = 0; p.charge = 0; p.chargeBtn = 0; p.hit = 1; p.foot = angDiff(p.face, atan2(b.z - p.z, b.x - p.x)) > 0 ? 1 : 0;
   if (bit === BTN.SHOOT) {
-    const toGoal = Math.cos(p.face) * (teamOf(i) === 0 ? 1 : -1), how = h > .85 && toGoal < -.15 ? 4 : h > 1.35 ? 3 : h > .42 ? 2 : 1;
+    const toGoal = cos(p.face) * (teamOf(i) === 0 ? 1 : -1), how = h > .85 && toGoal < -.15 ? 4 : h > 1.35 ? 3 : h > .42 ? 2 : 1;
     p.act = how === 4 ? Act.Bicycle : how === 3 ? Act.Header : how === 2 ? Act.Volley : Act.Shoot; p.actT = SHOT.contact; p.actDur = how === 4 ? 44 : SHOT.dur;
-    if (how >= 3) p.vy = Math.max(2.2, Math.min(6.5, Math.sqrt(Math.max(0, h - 1.2) * 30)));
+    if (how >= 3 && p.y < .15) p.vy = Math.max(2.2, Math.min(6.5, Math.sqrt(Math.max(0, h - 1.2) * 30)));
     strikeShot(x, i, Math.max(.3, charge), how);
   } else {
-    const lob = bit === BTN.LOB; p.act = h > 1.35 ? Act.Header : lob ? Act.Lob : Act.Pass; p.actT = lob ? PASS.lobContact : PASS.contact; p.actDur = lob ? PASS.lobDur : PASS.dur; if (h > 1.35) p.vy = 2.6;
+    const lob = bit === BTN.LOB; p.act = h > 1.35 ? Act.Header : lob ? Act.Lob : Act.Pass; p.actT = lob ? PASS.lobContact : PASS.contact; p.actDur = lob ? PASS.lobDur : PASS.dur; if (h > 1.35 && p.y < .15) p.vy = 2.6;
     strikePass(x, i, lob, charge, true);
   }
 }
 /** Running into a loose touch: the defender who is plainly nearer to it takes it. */
 export function pokeSteal(x: Ctx, reach: number, edge: number): void {
   const { s } = x, b = s.ball, o = b.owner; if (o < 0 || isKeeper(o) || b.y > .7) return;
-  const p = s.players[o], dO = hyp(b.x - p.x, b.z - p.z), t = (1 - teamOf(o)) * TEAM_SIZE; if (p.act === Act.Skill || p.act === Act.FullSend) return;
+  const p = s.players[o], dO = hyp(b.x - p.x, b.z - p.z), t = (1 - teamOf(o)) * TEAM_SIZE; if (p.act === Act.Skill || p.act === Act.FullSend || p.act === Act.WallRun) return;
   for (let k = 0; k < TEAM_SIZE; k++) {
     const j = t + (s.tick & 1 ? k : TEAM_SIZE - 1 - k), q = s.players[j]; if (q.noBall > 0 || q.cool > 0 || !canPlay(q)) continue;
-    const d = hyp(b.x - q.x, b.z - q.z); if (d < reach && d + edge < dO) { p.noBall = 16; p.combo = 0; gainBall(x, j, 5); s.stats[j].tackles++; reward(x, j, HEAT.tackle * .5); emit(x, 'tackle', j, o, .4); return; }
+    const d = hyp(b.x - q.x, b.z - q.z); if (d < reach && d + edge + (p.input.buttons & BTN.CLOSE ? .12 : 0) < dO) { p.noBall = 16; p.combo = 0; gainBall(x, j, 5); s.stats[j].tackles++; reward(x, j, HEAT.tackle * .5); emit(x, 'tackle', j, o, .4); return; }
   }
 }
 
 /* ------------------------------------------------ going in */
 export function startTackle(x: Ctx, i: number, slide: boolean): void {
-  const p = x.s.players[i], b = x.s.ball, n = p.input, toBall = Math.atan2(b.z + b.vz * .1 - p.z, b.x + b.vx * .1 - p.x), ask = hyp(n.mx, n.mz) > .3 ? Math.atan2(n.mz, n.mx) : p.face;
-  const d = hyp(b.x - p.x, b.z - p.z), a = d < (slide ? 3.6 : 2.4) && Math.abs(angDiff(ask, toBall)) < 1.2 ? toBall : ask, v = slide ? TACKLE.slideSpeed : Math.min(TACKLE.lunge, 2.5 + d * 4.5);
-  p.act = slide ? Act.Slide : Act.Tackle; p.actT = 0; p.actDur = slide ? TACKLE.slideDur : TACKLE.dur; p.actA = a; p.face = a; p.hit = 0; p.vx = Math.cos(a) * v; p.vz = Math.sin(a) * v;
+  const p = x.s.players[i], b = x.s.ball, n = p.input, toBall = atan2(b.z + b.vz * .1 - p.z, b.x + b.vx * .1 - p.x), ask = hyp(n.mx, n.mz) > .3 ? atan2(n.mz, n.mx) : p.face;
+  const d = hyp(b.x - p.x, b.z - p.z), a = d < (slide ? 3.6 : 2.4) && Math.abs(angDiff(ask, toBall)) < 1.2 ? toBall : ask;
+  p.act = slide ? Act.Slide : Act.Tackle; p.actT = 0; p.actDur = slide ? TACKLE.slideDur : TACKLE.dur; p.actA = wrap(p.face + clamp(angDiff(p.face, a), -2, 2)); p.hit = 0;   // nobody lunges backwards; movePlayer builds it up
   if (slide) p.stamina = Math.max(0, p.stamina - .08);
   emit(x, slide ? 'slide' : 'tackle', i, -1, 0, -1, p); // v 0: the attempt. A second 'tackle' with v > 0 is the ball being won
 }
@@ -117,25 +120,26 @@ export function tackleTick(x: Ctx, i: number): void {
     p.cool = p.hit ? TACKLE.cool : TACKLE.missCool; return;
   }
   if (p.hit || t < (slide ? TACKLE.slideFrom : TACKLE.from) || t > (slide ? TACKLE.slideTo : TACKLE.to)) return;
-  const fx = p.x + Math.cos(p.actA) * .4, fz = p.z + Math.sin(p.actA) * .4, d = hyp(b.x - fx, b.z - fz), o = b.owner;
+  const fx = p.x + cos(p.actA) * .4, fz = p.z + sin(p.actA) * .4, d = hyp(b.x - fx, b.z - fz), o = b.owner;
   if (b.y > .8 && !(o >= 0 && s.players[o].act === Act.FullSend)) return;
   if (d > (slide ? TACKLE.slideReach : TACKLE.reach) || b.superT > 0) return;
   if (o >= 0 && (teamOf(o) === teamOf(i) || isKeeper(o))) return;
   p.hit = 1;
   if (o < 0) {                                       // loose: a toe on it
-    if (slide) { touchBall(x, i); b.kind = 0; b.target = -1; b.vx = Math.cos(p.actA) * 8; b.vz = Math.sin(p.actA) * 8; b.vy = 1; p.noBall = 12; emit(x, 'touch', i, -1, .5); } else { p.act = Act.Run; p.actDur = 0; gainBall(x, i, 5); }
+    if (slide) { touchBall(x, i); b.kind = 0; b.target = -1; b.vx = cos(p.actA) * 8; b.vz = sin(p.actA) * 8; b.vy = 1; p.noBall = 12; emit(x, 'touch', i, -1, .5); } else { p.act = Act.Run; p.actDur = 0; gainBall(x, i, 5); }
     return;
   }
   const v = s.players[o], me = st(c.lineup[i].stats.tackle), him = st(c.lineup[o].stats.skill);
-  if (evading(x, o)) { stumble(p, TACKLE.beaten); p.noBall = TACKLE.beaten; p.cool = 20; reward(x, o, HEAT.beat); emit(x, 'skill', o, i, 1, v.skill, p); return; }
-  const bx = v.x - p.x, bz = v.z - p.z, body = Math.cos(angDiff(Math.atan2(bz, bx), Math.atan2(b.z - p.z, b.x - p.x))) > .8 && hyp(bx, bz) < hyp(b.x - p.x, b.z - p.z);
-  let win = TACKLE.win + .16 * (me - him) + (hyp(b.x - v.x, b.z - v.z) > .7 ? .18 : 0) - (v.input.buttons & BTN.CLOSE ? .14 : 0) + (slide ? .1 : 0) + (v.act === Act.FullSend ? .25 : 0) + (v.act === Act.Skill ? .15 : 0);
+  const springy = v.fx === BOOTS;                    // moon boots: slides go underneath, and he is harder to pin down
+  if (evading(x, o) || (slide && springy)) { if (springy && v.y === 0) v.vy = 3; beat(x, o, i, TACKLE.beaten); p.cool = 20; return; }
+  const bx = v.x - p.x, bz = v.z - p.z, body = cos(angDiff(atan2(bz, bx), atan2(b.z - p.z, b.x - p.x))) > .8 && hyp(bx, bz) < hyp(b.x - p.x, b.z - p.z);
+  let win = TACKLE.win + .16 * (me - him) + (hyp(b.x - v.x, b.z - v.z) > .7 ? .18 : 0) - (v.input.buttons & BTN.CLOSE ? .14 : 0) + (slide ? .1 : 0) + (v.act === Act.FullSend ? .25 : 0) + (v.act === Act.Skill ? .15 : 0) - (springy ? POWER.boots : 0);
   if (body && !slide) win *= TACKLE.behind;
   if (rand(s) > win) { p.cool = TACKLE.missCool; if (!slide) stumble(p, 14); emit(x, 'touch', i, o, .3); return; }
   if (v.act === Act.FullSend) cancelSend(x, o);
   s.stats[i].tackles++; reward(x, i, slide ? HEAT.slide : HEAT.tackle); v.combo = 0; v.comboT = 0; v.noBall = 28;
   if (slide || rand(s) < .4 - .2 * me) {
-    const a = p.actA + (rand(s) - .5) * 1.1, sp = slide ? 7.5 : 4.8; b.owner = -1; touchBall(x, i); b.kind = 0; b.target = -1; b.legs = -1; b.wall = 600; b.vx = Math.cos(a) * sp; b.vz = Math.sin(a) * sp; b.vy = .8;
+    const a = p.actA + (rand(s) - .5) * 1.1, sp = slide ? 7.5 : 4.8; b.owner = -1; touchBall(x, i); b.kind = 0; b.target = -1; b.legs = -1; b.wall = 600; b.vx = cos(a) * sp; b.vz = sin(a) * sp; b.vy = .8;
     if (slide) p.noBall = 14;
   } else { p.act = Act.Run; p.actT = p.actDur = 0; gainBall(x, i, 5); }
   if (slide) { fall(v, TACKLE.fall); v.vx = v.vx * .5 + p.vx * .25; v.vz = v.vz * .5 + p.vz * .25; emit(x, 'fall', o, i, .7, -1, v); } else stumble(v, TACKLE.stun);
@@ -146,7 +150,7 @@ export function shoveTick(x: Ctx, i: number): void {
   if (p.hit || p.actT < 4 || p.actT > 8) return;
   const t = (1 - teamOf(i)) * TEAM_SIZE;
   for (let j = t; j < t + TEAM_SIZE; j++) {
-    const q = s.players[j], dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz) || 1; if (d > TACKLE.shoveReach || q.act === Act.Fall || Math.abs(angDiff(p.face, Math.atan2(dz, dx))) > 1.1) continue;
+    const q = s.players[j], dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz) || 1; if (d > TACKLE.shoveReach || q.act === Act.Fall || Math.abs(angDiff(p.face, atan2(dz, dx))) > 1.1) continue;
     p.hit = 1; const edge = st(c.lineup[i].stats.body) - st(c.lineup[j].stats.body), won = rand(s) < .58 + .3 * edge - (q.input.buttons & BTN.CLOSE ? .15 : 0);
     if (!won) { stumble(p, 12); p.vx -= dx / d * 2; p.vz -= dz / d * 2; q.vx += dx / d * 1; q.vz += dz / d * 1; }
     else {
@@ -157,25 +161,34 @@ export function shoveTick(x: Ctx, i: number): void {
   }
 }
 
-/** Bodies are solid. The heavier one gives less ground. */
+/** Bodies are solid. The heavier one gives less ground. Settled over a few rounds, so a heap comes apart instead of being squeezed. */
 export function bumpBodies(x: Ctx): void {
-  const P = x.s.players, n = P.length;
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    const p = P[i], q = P[j], dx = q.x - p.x, dz = q.z - p.z, r = PLAYER_R * 2 * .92, d2 = dx * dx + dz * dz; if (d2 >= r * r || d2 < 1e-9) continue;
-    if (p.act === Act.Fall || q.act === Act.Fall) continue;
-    if ((p.act === Act.Stumble || q.act === Act.Stumble) && teamOf(i) !== teamOf(j) && d2 > .09) continue;                  // a beaten man is no wall
-    if ((p.act === Act.Skill || q.act === Act.Skill) && teamOf(i) !== teamOf(j) && d2 > .12) continue;     // room to slip past
-    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, over = (r - d) * .5, w = clamp(.5 + .25 * (st(x.c.lineup[j].stats.body) - st(x.c.lineup[i].stats.body)), .2, .8);
-    p.x -= nx * over * 2 * w; p.z -= nz * over * 2 * w; q.x += nx * over * 2 * (1 - w); q.z += nz * over * 2 * (1 - w);
-    const vn = (q.vx - p.vx) * nx + (q.vz - p.vz) * nz; if (vn < 0) { p.vx += vn * nx * w * .9; p.vz += vn * nz * w * .9; q.vx -= vn * nx * (1 - w) * .9; q.vz -= vn * nz * (1 - w) * .9; }
+  const P = x.s.players, n = P.length, B = x.c.lineup, owner = x.s.ball.owner;
+  for (let round = 0; round < 3; round++) {
+    let any = false;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const p = P[i], q = P[j]; let dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; const same = teamOf(i) === teamOf(j); if (d2 >= SPACE.own * SPACE.own) continue;
+      if (d2 < 1e-6) { dx = .001; dz = i & 1 ? .001 : -.001; d2 = 2e-6; }
+      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+      if (same && !round) {                                                  // friends drift apart, whoever has the ball least
+        const f = SPACE.push * (1 - d / SPACE.own) / 60, a = owner === i ? 0 : p.slot >= 0 ? .4 : 1, b = owner === j ? 0 : q.slot >= 0 ? .4 : 1; p.vx -= nx * f * a; p.vz -= nz * f * a; q.vx += nx * f * b; q.vz += nz * f * b;
+      }
+      const loose = p.act === Act.Fall || q.act === Act.Fall || (!same && (slips(p) || slips(q))), r = loose ? SPACE.slip : SPACE.core; if (d >= r - 1e-4) continue;
+      any = true; const w = clamp(.5 + .25 * (st(B[j].stats.body) - st(B[i].stats.body)), .2, .8), gap = d < SPACE.slip ? Math.max(SPACE.slip - d, SPACE.step) : Math.min(r - d, SPACE.step);   // coming out of a slip they ease apart
+      p.x -= nx * gap * w; p.z -= nz * gap * w; q.x += nx * gap * (1 - w); q.z += nz * gap * (1 - w);
+      const vn = (q.vx - p.vx) * nx + (q.vz - p.vz) * nz; if (vn < 0) { p.vx += vn * nx * w * .9; p.vz += vn * nz * w * .9; q.vx -= vn * nx * (1 - w) * .9; q.vz -= vn * nz * (1 - w) * .9; }
+    }
+    for (let i = 0; i < n; i++) clampBody(P[i], PLAYER_R); if (!any) return;
   }
 }
+/** Room to slip past: a man in mid trick, and one who has just been beaten. */
+const slips = (p: PlayerState) => p.act === Act.Skill || p.act === Act.WallRun || p.act === Act.Stumble;
 /** Someone brave stands in front of a FULL SEND. */
 export function blockSend(x: Ctx, px: number, pz: number): void {
   const { s } = x, b = s.ball; if (b.superT <= 0) return; const t = (1 - teamOf(b.superBy)) * TEAM_SIZE;
   for (let j = t; j < t + TEAM_SIZE; j++) {
     const q = s.players[j]; if (b.legs === j || b.y > PLAYER_H || q.act === Act.Fall || segDist(q.x, q.z, px, pz, b.x, b.z) > .45) continue;
     b.legs = j; const sp = hyp(b.vx, b.vz) || 1, brave = rand(s) < SEND.block; fall(q, 60); q.vx = b.vx / sp * 6; q.vz = b.vz / sp * 6; q.vy = 3; emit(x, 'fall', j, b.superBy, 1, -1, q);
-    if (brave) { b.superT = 0; b.kind = 0; touchBall(x, j); const a = Math.atan2(b.vz, b.vx) + Math.PI + (rand(s) - .5) * 2.2; b.vx = Math.cos(a) * 9; b.vz = Math.sin(a) * 9; b.vy = 5; emit(x, 'save', j, b.superBy, 1); return; }
+    if (brave) { b.superT = 0; b.kind = 0; touchBall(x, j); const a = atan2(b.vz, b.vx) + Math.PI + (rand(s) - .5) * 2.2; b.vx = cos(a) * 9; b.vz = sin(a) * 9; b.vy = 5; emit(x, 'save', j, b.superBy, 1); return; }
   }
 }

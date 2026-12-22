@@ -2,7 +2,7 @@
 import { BALL_R, OUTFIELD, PITCH, PLAYERS, TEAM_SIZE, attackDir, isKeeper, teamOf } from '../constants.ts';
 import { Act, Phase } from '../types.ts';
 import type { BallState, ControlState, ControllerDef, Difficulty, EvKind, HazardState, MatchConfig, MatchState, PickupState, PlayerInput, PlayerState, PlayerStats, SimEvent, Team } from '../types.ts';
-import { angDiff, lerp, wrap } from './math.ts';
+import { angDiff, clamp, lerp, wrap } from './math.ts';
 import { FLOW, POWER } from './tune.ts';
 
 export interface Ctx { s: MatchState; c: MatchConfig; ev: SimEvent[]; }
@@ -16,14 +16,14 @@ const ORDER: Difficulty[] = ['kickabout', 'street', 'legend', 'nightmare'];
 export function levelOf(c: MatchConfig, team: Team): Difficulty {
   if (c.levels) return c.levels[team];
   const mine = c.controllers.some(d => d.team === team), theirs = c.controllers.some(d => d.team !== team);
-  if (mine && !theirs) return ORDER[Math.max(1, ORDER.indexOf(c.difficulty))];
+  if (mine && !theirs) return ORDER[clamp(ORDER.indexOf(c.difficulty) + (c.controllers.filter(d => d.team === team && d.scope === 'team').length > 1 ? 1 : 0), 1, 2)];   // two roaming people have one bot between them, so it is a good one; and nobody is handed two nightmares of their own
   return c.mode === 'training' ? 'kickabout' : c.difficulty;
 }
 
 const newPlayer = (i: number): PlayerState => ({
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: teamOf(i) === 0 ? 0 : Math.PI, act: isKeeper(i) ? Act.KeeperReady : Act.Run, actT: 0, actDur: 0, actA: 0,
   skill: -1, foot: 1, charge: 0, stamina: 1, prevButtons: 0, cool: 0, noBall: 0, held: -1, fx: -1, fxT: 0, slot: -1, combo: 0, input: emptyInput(),
-  buf: 0, bufT: 0, bufC: 0, chargeBtn: 0, touch: 0, seen: 0, comboT: 0, react: 0, hit: 0,
+  buf: 0, bufT: 0, bufC: 0, chargeBtn: 0, touch: 0, seen: 0, comboT: 0, react: 0, hit: 0, burst: 0, meetT: 0, meetFoot: 1, meetY: 0,
 });
 const newStats = (): PlayerStats => ({ goals: 0, assists: 0, shots: 0, tackles: 0, megs: 0, tricks: 0, saves: 0, passes: 0, points: 0 });
 
@@ -78,7 +78,7 @@ export function setControllers(s: MatchState, c: MatchConfig, defs: ControllerDe
     const prev = old.find(k => k.slot === d.slot), body = free(d.team, d.scope === 'player' ? d.body : prev?.body ?? d.body);
     if (body < 0) continue;
     used.add(body);
-    out.push(prev && prev.body === body ? prev : { slot: d.slot, body, next: -1, hold: 0, prevButtons: 0, mute: 0, age: 600, seen: 0 });
+    out.push(prev && prev.body === body ? prev : { slot: d.slot, body, next: -1, hold: 0, prevButtons: 0, mute: 0, age: 600, seen: 0, want: 0, coast: 0, hx: 0, hz: 0 });
   }
   s.controls = out.sort((a, b) => a.slot - b.slot);
   for (let i = 0; i < s.players.length; i++) {

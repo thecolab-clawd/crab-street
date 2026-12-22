@@ -9,7 +9,7 @@ function player(d: PlayerState, a: PlayerState) {
 function ball(d: BallState, a: BallState) {
   d.x = a.x; d.y = a.y; d.z = a.z; d.vx = a.vx; d.vy = a.vy; d.vz = a.vz; d.sx = a.sx; d.sy = a.sy; d.sz = a.sz; d.owner = a.owner; d.last = a.last; d.prev = a.prev; d.target = a.target; d.superT = a.superT; d.superBy = a.superBy; d.wall = a.wall; d.kind = a.kind; d.legs = a.legs; d.tx = a.tx; d.ty = a.ty; d.tz = a.tz; d.flight = a.flight;
 }
-const control = (d: ControlState, a: ControlState) => { d.slot = a.slot; d.body = a.body; d.next = a.next; d.hold = a.hold; d.mute = a.mute; d.age = a.age; d.seen = a.seen; d.want = a.want; d.prevButtons = a.prevButtons; };
+const control = (d: ControlState, a: ControlState) => { d.slot = a.slot; d.body = a.body; d.next = a.next; d.hold = a.hold; d.mute = a.mute; d.age = a.age; d.seen = a.seen; d.want = a.want; d.coast = a.coast; d.hx = a.hx; d.hz = a.hz; d.prevButtons = a.prevButtons; };
 const pickup = (d: PickupState, a: PickupState) => { d.kind = a.kind; d.x = a.x; d.z = a.z; d.t = a.t; };
 const hazard = (d: HazardState, a: HazardState) => { d.kind = a.kind; d.x = a.x; d.z = a.z; d.vx = a.vx; d.vz = a.vz; d.t = a.t; d.by = a.by; };
 const stats = (d: PlayerStats, a: PlayerStats) => { d.goals = a.goals; d.assists = a.assists; d.shots = a.shots; d.tackles = a.tackles; d.megs = a.megs; d.tricks = a.tricks; d.saves = a.saves; d.passes = a.passes; d.points = a.points; };

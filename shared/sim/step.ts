@@ -1,5 +1,5 @@
 // The fixed 60 Hz tick: phases around the outside, one round of play inside.
-import { HEAT_MAX, OUTFIELD, PITCH, PLAYERS, PLAYER_R, isKeeper, teamOf } from '../constants.ts';
+import { DT, GRAVITY, HEAT_MAX, OUTFIELD, PITCH, PLAYERS, PLAYER_R, attackDir, isKeeper, teamOf } from '../constants.ts';
 import { Act, Phase } from '../types.ts';
 import type { MatchConfig, MatchState, PlayerInput, SimEvent, Team } from '../types.ts';
 import { HIT, flyBall, hit, inGoal } from './ball.ts';
@@ -8,11 +8,12 @@ import { autoSwitch, route } from './control.ts';
 import { addHeat } from './heat.ts';
 import { holdBall, keeperMeets, stepKeeper } from './keeper.ts';
 import { flySend } from './kick.ts';
-import { clamp, hyp, rand } from './math.ts';
+import { atan2, clamp, cos, hyp, rand, sin } from './math.ts';
 import { actPlayer, dribble, movePlayer, settleBody } from './player.ts';
+import { plan } from './plan.ts';
 import { tickPowers } from './powers.ts';
 import { emit, toKickoff, type Ctx } from './state.ts';
-import { DRIB, FLOW, HEAT } from './tune.ts';
+import { DRIB, FLOW, HEAT, SHOT } from './tune.ts';
 
 export function step(s: MatchState, c: MatchConfig, human: (PlayerInput | undefined)[], bots: (PlayerInput | undefined)[]): SimEvent[] {
   const x: Ctx = { s, c, ev: [] }; s.tick++; s.phaseT++;
@@ -22,7 +23,7 @@ export function step(s: MatchState, c: MatchConfig, human: (PlayerInput | undefi
     case Phase.Kickoff: if (s.phaseT >= FLOW.kickoff) { enter(s, Phase.Play); emit(x, 'whistle'); emit(x, 'kickoff', s.ball.owner, -1, 0, s.kickTeam); } break;
     case Phase.Goal: if (s.phaseT >= (c.goalTicks ?? (c.mode === 'training' ? FLOW.goalTraining : FLOW.goal))) afterGoal(x); break;
   }
-  play(x);
+  play(x); plan(x);
   if (s.phase === Phase.Play) referee(x);
   autoSwitch(x);
   return x.ev;
@@ -41,7 +42,7 @@ function play(x: Ctx): void {
   else if (b.owner >= 0) { dribble(x); if (live) pokeSteal(x, DRIB.poke, DRIB.pokeEdge); }
   else {
     const px = b.x, py = b.y, pz = b.z; hit.bits = 0; hit.v = 0;
-    if (b.superT > 0) { flySend(x); if (live) blockSend(x, px, pz); } else flyBall(b);
+    if (b.superT > 0) { flySend(x); if (live) blockSend(x, px, pz); } else { hang(x); flyBall(b); }
     if (live) { for (let i = OUTFIELD; i < PLAYERS; i++) keeperMeets(x, i, px, py, pz); meetBall(x, px, pz); }
     if (hit.bits) {
       const v = clamp(hit.v / 20, .03, 1);
@@ -52,6 +53,12 @@ function play(x: Ctx): void {
   if (live) tickPowers(x);
 }
 
+/** A cross for someone in shooting range sits up as it reaches him: time to see it, set yourself and hit it. */
+function hang(x: Ctx): void {
+  const b = x.s.ball; if (b.kind !== 1 || b.target < 0 || b.target >= OUTFIELD || b.y < .9 || b.vy > 1.5) return;
+  const q = x.s.players[b.target]; if (Math.abs(attackDir(teamOf(b.target)) * PITCH.halfL - q.x) > 9.5 || hyp(b.x - q.x, b.z - q.z) > SHOT.hangR) return;
+  b.vy += GRAVITY * SHOT.hang * DT; const k = 1 - 1.6 * DT; b.vx *= k; b.vz *= k;
+}
 /** Goals, clocks and anything that has gone nowhere for too long. */
 function referee(x: Ctx): void {
   const { s, c } = x, b = s.ball; s.clock++;
@@ -63,7 +70,7 @@ function referee(x: Ctx): void {
   // stuck: a dead ball nobody can reach, or one shuffled about in the same spot, gets a helpful boot from the crowd
   const still = hyp(b.vx, b.vz) < .5 && b.vy < .5; if (b.owner < 0 && still) s.stuck += 3; else if (b.owner >= 0 && still) s.stuck = Math.min(2000, s.stuck + 1); else s.stuck = Math.max(0, s.stuck - 6);
   if (b.owner < 0 && s.stuck > FLOW.stuckLoose * 3) {
-    const a = Math.atan2(-b.z, -b.x) + (rand(s) - .5); b.vx = Math.cos(a) * 7; b.vz = Math.sin(a) * 7; b.vy = 4.5; b.kind = 0; b.target = -1; s.stuck = 0; emit(x, 'bounce', -1, -1, .5);
+    const a = atan2(-b.z, -b.x) + (rand(s) - .5); b.vx = cos(a) * 7; b.vz = sin(a) * 7; b.vy = 4.5; b.kind = 0; b.target = -1; s.stuck = 0; emit(x, 'bounce', -1, -1, .5);
   }
 }
 const over = (x: Ctx) => { const { s, c } = x; return s.score[0] !== s.score[1] && (s.golden || (c.target > 0 && Math.max(s.score[0], s.score[1]) >= c.target)); };
@@ -71,12 +78,13 @@ function finish(x: Ctx): void {
   const { s } = x; enter(s, Phase.Over); const w = s.score[0] > s.score[1] ? 0 : 1; emit(x, 'over', -1, -1, 1, w); emit(x, 'whistle', -1, -1, 1); mood(x, w as Team); s.ball.owner = -1;
 }
 function mood(x: Ctx, won: Team): void {
-  for (let i = 0; i < PLAYERS; i++) { const p = x.s.players[i]; p.act = teamOf(i) === won ? Act.Celebrate : Act.Dejected; p.actT = 0; p.actDur = 0; p.skill = -1; p.charge = 0; p.chargeBtn = 0; p.buf = 0; p.bufT = 0; }
+  for (let i = 0; i < PLAYERS; i++) { const p = x.s.players[i]; p.act = teamOf(i) === won ? Act.Celebrate : Act.Dejected; p.actT = 0; p.hit = 0; p.actDur = 0; p.skill = -1; p.charge = 0; p.chargeBtn = 0; p.buf = 0; p.bufT = 0; }
 }
 function goal(x: Ctx, team: Team): void {
-  const { s } = x, b = s.ball; const by = b.superBy >= 0 && teamOf(b.superBy) === team && b.kind === 3 ? b.superBy : b.last >= 0 && teamOf(b.last) === team ? b.last : b.prev >= 0 && teamOf(b.prev) === team ? b.prev : -1;
+  const { s, c } = x, b = s.ball; const by = b.superBy >= 0 && teamOf(b.superBy) === team && b.kind === 3 ? b.superBy : b.last >= 0 && teamOf(b.last) === team ? b.last : b.prev >= 0 && teamOf(b.prev) === team ? b.prev : -1;
   s.score[team]++; s.scorer = by >= 0 ? by : b.last; s.assist = -1;
   if (by >= 0) { s.stats[by].goals++; s.stats[by].points += 200; if (b.prev >= 0 && b.prev !== by && teamOf(b.prev) === team) { s.assist = b.prev; s.stats[b.prev].assists++; s.stats[b.prev].points += 100; } }
+  if (c.target > 1 && c.mode !== 'training' && s.score[0] === s.score[1] && s.score[0] === c.target - 1) s.golden = true;   // one each from winning: say so
   addHeat(x, team, HEAT.goal); addHeat(x, 1 - team, HEAT.concede); s.kickTeam = (1 - team) as Team;
   emit(x, 'goal', s.scorer, s.assist, 1, team); enter(s, Phase.Goal); mood(x, team);
 }

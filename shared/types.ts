@@ -38,6 +38,8 @@ export interface ControlState {
   age: number;                // 0..600: ticks since control last moved
   seen: number;               // 0..255: bitmask of bodies visited by the current run of SWITCH presses
   want: number;               // 0..60: ticks in a row that a better placed defender has been waiting to be taken over
+  coast: number;              // 0..60: after a switch nobody asked for, ticks the new body keeps its own line while the stick is held as it was
+  hx: number; hz: number;     // -1..1, 1/127 steps: where the stick was at that switch
   prevButtons: number;
 }
 

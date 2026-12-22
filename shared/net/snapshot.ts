@@ -19,6 +19,7 @@ const PLAYER: Spec<PlayerState, 'input'> = {
   y: 'f', vy: 'f', actDur: 'n', actA: 'f', skill: 'n', foot: 'n', charge: 'f', prevButtons: 'n',
   cool: 'd', noBall: 'd', held: 'n', fx: 'n', fxT: 'd', slot: 'n', combo: 'n',
   touch: 'd', comboT: 'd', bufT: 'd', buf: 'n', bufC: 'f', chargeBtn: 'n', seen: 'n', react: 'n', hit: 'n',
+  burst: 'd', meetT: 'd', meetFoot: 'n', meetY: 'f',
 };
 const INPUT: Spec<PlayerInput> = { mx: 'q', mz: 'q', ax: 'q', az: 'q', buttons: 'n' };
 const BALL: Spec<BallState> = {
@@ -26,7 +27,7 @@ const BALL: Spec<BallState> = {
   owner: 'n', last: 'n', prev: 'n', target: 'n', superT: 'd', superBy: 'n', wall: 's',
   kind: 'n', legs: 'n', tx: 'f', ty: 'f', tz: 'f', flight: 'n',
 };
-const CONTROL: Spec<ControlState> = { slot: 'n', body: 'n', next: 'n', hold: 'd', prevButtons: 'n', mute: 'n', age: 's', seen: 'n' };
+const CONTROL: Spec<ControlState> = { slot: 'n', body: 'n', next: 'n', hold: 'd', prevButtons: 'n', mute: 'n', age: 's', seen: 'n', want: 'n', coast: 'd', hx: 'q', hz: 'q' };
 const PICKUP: Spec<PickupState> = { kind: 'n', x: 'f', z: 'f', t: 'd' };
 const HAZARD: Spec<HazardState> = { kind: 'n', x: 'f', z: 'f', vx: 'f', vz: 'f', t: 'd', by: 'n' };
 const STATS: Spec<PlayerStats> = { goals: 'n', assists: 'n', shots: 'n', tackles: 'n', megs: 'n', tricks: 'n', saves: 'n', passes: 'n', points: 'n' };
@@ -87,7 +88,7 @@ export function quantise(s: MatchState): void {
   const b = s.ball; b.x = r(b.x); b.y = r(b.y); b.z = r(b.z); b.vx = r(b.vx); b.vy = r(b.vy); b.vz = r(b.vz); b.sx = r(b.sx); b.sy = r(b.sy); b.sz = r(b.sz); b.tx = r(b.tx); b.ty = r(b.ty); b.tz = r(b.tz);
   for (const p of s.players) {
     p.x = r(p.x); p.y = r(p.y); p.z = r(p.z); p.vx = r(p.vx); p.vy = r(p.vy); p.vz = r(p.vz);
-    p.face = r(p.face); p.actA = r(p.actA); p.charge = r(p.charge); p.bufC = r(p.bufC); p.stamina = r(p.stamina);
+    p.face = r(p.face); p.actA = r(p.actA); p.charge = r(p.charge); p.bufC = r(p.bufC); p.stamina = r(p.stamina); p.meetY = r(p.meetY);
   }
   for (const p of s.pickups) { p.x = r(p.x); p.z = r(p.z); }
   for (const h of s.hazards) { h.x = r(h.x); h.z = r(h.z); h.vx = r(h.vx); h.vz = r(h.vz); }

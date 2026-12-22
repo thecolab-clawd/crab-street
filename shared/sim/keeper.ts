@@ -5,11 +5,11 @@ import { Act, BTN, Phase } from '../types.ts';
 import type { PlayerState } from '../types.ts';
 import { reward } from './heat.ts';
 import { release, touchBall } from './kick.ts';
-import { clamp, gauss, hyp, lerp, rand, segDist, st, turnTo } from './math.ts';
+import { atan2, clamp, cos, exp, gauss, hyp, hyp3, lerp, rand, segDist, sin, st, turnTo } from './math.ts';
 import { tickTimers } from './player.ts';
 import { evading, stumble } from './skills.ts';
 import { emit, levelOf, type Ctx } from './state.ts';
-import { HEAT, KEEPER, LEVELS, SEND } from './tune.ts';
+import { HEAT, KEEPER, LEVELS, POWER, SEND } from './tune.ts';
 
 const TEA = powerIndex('teabreak');
 const set = (p: PlayerState, a: Act, dur: number) => { p.act = a; p.actT = 0; p.actDur = dur; p.hit = 0; };
@@ -25,7 +25,7 @@ function read(x: Ctx, i: number): typeof threat {
 export function stepKeeper(x: Ctx, i: number): void {
   const { s, c } = x, p = s.players[i], b = s.ball, team = teamOf(i), d = -attackDir(team), gx = d * PITCH.halfL, L = LEVELS[levelOf(c, team)];
   tickTimers(p); p.actT++; const has = b.owner === i, live = s.phase === Phase.Play;
-  let wx = 0, wz = 0, acc = 34, face = Math.atan2(b.z - p.z, b.x - p.x);
+  let wx = 0, wz = 0, acc = 34, face = atan2(b.z - p.z, b.x - p.x);
   if (p.fx === TEA && p.fxT > 0 && p.act === Act.KeeperReady && !has) set(p, Act.KeeperTea, p.fxT);
   switch (p.act) {
     case Act.KeeperTea: if (p.fxT <= 0 || p.fx !== TEA) set(p, Act.KeeperReady, 0); wx = clamp(gx - d * .5 - p.x, -1.5, 1.5); wz = clamp((p.z > 0 ? 1.55 : -1.55) - p.z, -2, 2); face = d > 0 ? Math.PI : 0; break;
@@ -35,10 +35,10 @@ export function stepKeeper(x: Ctx, i: number): void {
       if (p.actT >= KEEPER.hold && live) { const j = outlet(x, i, p.actT >= KEEPER.holdMax); if (j >= 0) { set(p, Act.KeeperThrow, 24); p.react = j; } }
       break;
     case Act.KeeperThrow:
-      if (p.actT === 7 && has) toss(x, i, p.react); if (has) face = Math.atan2(s.players[p.react].z - p.z, s.players[p.react].x - p.x);
+      if (p.actT === 7 && has) toss(x, i, p.react); if (has) face = atan2(s.players[p.react].z - p.z, s.players[p.react].x - p.x);
       if (p.actT >= p.actDur) { set(p, Act.KeeperReady, 0); p.react = 0; } break;
     case Act.KeeperDiveL: case Act.KeeperDiveR: case Act.KeeperJump: {
-      acc = 0; const k = p.y > .02 ? 1 : Math.exp(-5 * DT); p.vx *= k; p.vz *= k; face = d > 0 ? Math.PI : 0;
+      acc = 0; const k = p.y > .02 ? 1 : exp(-5 * DT); p.vx *= k; p.vz *= k; face = d > 0 ? Math.PI : 0;
       if (p.actT >= p.actDur) set(p, Act.GetUp, p.act === Act.KeeperJump ? 4 : 16); break;
     }
     case Act.GetUp: case Act.Stumble: case Act.Fall: acc = 8; if (p.actT >= p.actDur) { if (p.act === Act.Fall) set(p, Act.GetUp, 20); else set(p, Act.KeeperReady, 0); } p.react = 0; break;
@@ -52,7 +52,7 @@ export function stepKeeper(x: Ctx, i: number): void {
         if (p.react >= L.gkReact * slow || b.superT > 0 && p.react > 3) {
           const dz = th.z + p.actA - p.z, need = Math.max(0, Math.abs(dz) - KEEPER.body) / KEEPER.diveSpeed;
           if (Math.abs(dz) > KEEPER.body && th.t < need + .1) {
-            const v = clamp(Math.abs(dz) / Math.max(.09, th.t), 3, KEEPER.diveSpeed) * Math.sign(dz), right = -Math.sin(d > 0 ? Math.PI : 0) + Math.cos(d > 0 ? Math.PI : 0) * dz > 0;
+            const v = clamp(Math.abs(dz) / Math.max(.09, th.t), 3, KEEPER.diveSpeed) * Math.sign(dz), right = -sin(d > 0 ? Math.PI : 0) + cos(d > 0 ? Math.PI : 0) * dz > 0;
             const reach = clamp(Math.abs(dz) / KEEPER.reach, 0, 1); set(p, right ? Act.KeeperDiveR : Act.KeeperDiveL, KEEPER.diveDur); p.actA = reach; p.vz = v; p.vx *= .3; p.vy = th.y > 1.1 ? 3.6 : 1.5; acc = 0; break;
           }
           if (th.y > 1.75 && th.t < .24) { set(p, Act.KeeperJump, 26); p.vy = 4.4; p.actA = 1; acc = 0; break; }
@@ -68,7 +68,8 @@ export function stepKeeper(x: Ctx, i: number): void {
         if (first && (me > .1)) { const dx = b.x + b.vx * .1 - p.x, dz = b.z + b.vz * .1 - p.z, q = KEEPER.rush / Math.max(.25, hyp(dx, dz)); wx = dx * q; wz = dz * q; break; }
       }
       // on the line from ball to goal centre: further out as the ball gets near enough to close the angle down
-      let out = lerp(KEEPER.outFar, KEEPER.out, clamp((bd - 4) / 9, 0, 1)); if (foe && bd < 7 && bd > 2.5) out += .7; if (bd > 17) out = 2.4; out = Math.min(out, Math.max(.6, bd - .8));
+      let out = lerp(KEEPER.outFar, KEEPER.out, clamp((bd - 4) / 9, 0, 1)); if (foe && bd < 7 && bd > 2.5) out += .7; if (bd > 17) out = 2.4;
+      if (foe && bd < 9 && open(x, team, d)) out = Math.max(out, lerp(1.5, KEEPER.outAlone, .45 + .55 * L.read));   // nobody else is going to stop him out = Math.min(out, Math.max(.6, bd - .8));
       const tx = gx + (b.x - gx) / (bd || 1) * out, tz = clamp(b.z / (bd || 1) * out, -1.75, 1.75), ex = tx - p.x, ez = tz - p.z, e = hyp(ex, ez);
       if (e > .06) { const q = Math.min(KEEPER.speed, e * 7) / e; wx = ex * q; wz = ez * q; }
       if (foe && live && p.cool === 0 && !isKeeper(b.owner)) smother(x, i);
@@ -80,9 +81,13 @@ export function stepKeeper(x: Ctx, i: number): void {
   // he belongs to the box
   const far = 5; if ((gx - p.x) * d > far) { p.x = gx - d * far; if (p.vx * d < 0) p.vx = 0; } if (Math.abs(p.z) > 5) { p.z = Math.sign(p.z) * 5; }
 }
+/** Clean through: no defender between the ball and this goal. */
+function open(x: Ctx, team: number, d: number): boolean {
+  const b = x.s.ball, gx = d * PITCH.halfL; for (let j = team * TEAM_SIZE; j < (team + 1) * TEAM_SIZE; j++) { const q = x.s.players[j]; if ((q.x - b.x) * d > -.2 && q.act !== Act.Fall && segDist(q.x, q.z, b.x, b.z, gx, 0) < 1.5) return false; } return true;
+}
 /** Ball carried in the hands. */
 export function holdBall(x: Ctx, i: number): void {
-  const b = x.s.ball, p = x.s.players[i], tx = p.x + Math.cos(p.face) * .38, tz = p.z + Math.sin(p.face) * .38, ty = p.act === Act.KeeperCatch || p.act === Act.KeeperThrow ? 1.1 + p.y : .5;
+  const b = x.s.ball, p = x.s.players[i], tx = p.x + cos(p.face) * .38, tz = p.z + sin(p.face) * .38, ty = p.act === Act.KeeperCatch || p.act === Act.KeeperThrow ? 1.1 + p.y : .5;
   b.x += (tx - b.x) * .4; b.y += (ty - b.y) * .4; b.z += (tz - b.z) * .4; b.vx = p.vx; b.vy = 0; b.vz = p.vz; b.sx = b.sy = b.sz = 0;
 }
 function outlet(x: Ctx, i: number, force: boolean): number {
@@ -116,8 +121,8 @@ export function keeperMeets(x: Ctx, i: number, px: number, py: number, pz: numbe
   const team = teamOf(i), d = -attackDir(team), diving = p.act === Act.KeeperDiveL || p.act === Act.KeeperDiveR, dir = Math.sign(p.vz) || (p.act === Act.KeeperDiveR ? -d : d), n = 4; let best = 9;
   for (let k = 1; k <= n; k++) {
     const t = k / n, bx = lerp(px, b.x, t), by = lerp(py, b.y, t), bz = lerp(pz, b.z, t); let e: number;
-    if (diving) { const u = clamp((bz - p.z) * dir, -.5, .85), cy = p.y + .45 + Math.max(0, u) * .35; e = Math.sqrt((bx - p.x) ** 2 + (by - clamp(by, cy - .3, cy + .3)) ** 2 + (bz - p.z - dir * u) ** 2); }
-    else { const top = p.y + (p.act === Act.KeeperJump ? 2.35 : 1.95); e = Math.sqrt((bx - p.x) ** 2 + (by - clamp(by, 0, top)) ** 2 + (bz - p.z) ** 2); }
+    if (diving) { const u = clamp((bz - p.z) * dir, -.5, .85), cy = p.y + .45 + Math.max(0, u) * .35; e = hyp3(bx - p.x, by - clamp(by, cy - .3, cy + .3), bz - p.z - dir * u); }
+    else { const top = p.y + (p.act === Act.KeeperJump ? 2.35 : 1.95); e = hyp3(bx - p.x, by - clamp(by, 0, top), bz - p.z); }
     best = Math.min(best, e);
   }
   if (best > (diving ? KEEPER.hands : KEEPER.body) + BALL_R) return;
@@ -127,7 +132,7 @@ export function keeperMeets(x: Ctx, i: number, px: number, py: number, pz: numbe
     b.legs = i; if (teamOf(b.superBy) === team) return;
     if (rand(s) > SEND.save) { stumble(p, 50); p.act = Act.Fall; p.vx = d * 3; p.vy = 2.5; emit(x, 'fall', i, b.superBy, 1, -1, p); return; }
     b.superT = 0;
-  } else if (goalward && foe && rand(s) < KEEPER.slip * clamp((sp - 12) / 8, 0, 2) * (diving ? 1.4 : 1)) { b.legs = i; b.vx *= .8; b.vz *= .9; return; }   // through his hands
+  } else if (goalward && foe && rand(s) < (sp > POWER.heavy ? POWER.heavySlip : KEEPER.slip * clamp((sp - 12) / 8, 0, 2) * (diving ? 1.4 : 1))) { b.legs = i; b.vx *= .8; b.vz *= .9; return; }   // through his hands
   if (goalward && foe && sp > 6) { s.stats[i].saves++; reward(x, i, HEAT.save); emit(x, 'save', i, by, clamp(sp / 28, .1, 1)); }
   const easy = clamp((KEEPER.catchSpeed - sp) / 8, 0, 1) * (diving ? .75 : 1); if (sp < 7 || rand(s) < easy) return take(x, i, clamp(sp / 25, .1, 1));
   touchBall(x, i); b.kind = 0; b.target = -1; b.legs = i; const side = Math.sign(diving ? dir : b.z - p.z) || 1;
