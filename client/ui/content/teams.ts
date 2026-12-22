@@ -17,10 +17,12 @@ export const crewInfo = (c: TeamInfo): TeamInfo => ({ name: c.name, short: c.sho
 
 const lum = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const colorGap = (a: string, b: string) => { const x = lum(a), y = lum(b); return Math.hypot((x[0] - y[0]) * .9, (x[1] - y[1]) * 1.2, (x[2] - y[2]) * .7); };
+/** The change shirt: same crew, colours the other way round. */
+export const awayKit = (k: Kit): Kit => ({ ...k, primary: k.secondary, secondary: k.primary });
 /** Second team changes shirts when the two would look alike from a camera thirty metres up. */
 export function settleKits(a: TeamInfo, b: TeamInfo): [TeamInfo, TeamInfo] {
   if (colorGap(a.kit.primary, b.kit.primary) > 110) return [a, b];
-  const swap = { ...b.kit, primary: b.kit.secondary, secondary: b.kit.primary };
+  const swap = awayKit(b.kit);
   if (colorGap(a.kit.primary, swap.primary) > 110) return [a, { ...b, kit: swap }];
   const spare = ['#f3efe4', '#1d1f24', '#ff8a1f', '#14807c'].sort((x, y) => colorGap(a.kit.primary, y) - colorGap(a.kit.primary, x))[0];
   return [a, { ...b, kit: { ...b.kit, primary: spare } }];

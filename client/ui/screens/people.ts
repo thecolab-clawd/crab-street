@@ -11,13 +11,17 @@ import { ROSTER } from '../../../shared/content/roster.ts';
 import { BODIES, CLOTH_COLORS, COSMETICS, EYE_COLORS, HAIR_COLORS, HEAD_SHAPES, PATTERNS, SKIN_TONES, cosmetic, cosmeticsFor, defaultLook, randomLook } from '../../../shared/content/cosmetics.ts';
 import { SUPERS } from '../../../shared/content/powerups.ts';
 import { makeName } from '../content/names.ts';
+import { crewById } from '../content/teams.ts';
+import { head3d } from '../heads.ts';
 
 const RARE = ['Common', 'Uncommon', 'Rare', 'Ridiculous'];
+/** Everybody turns out in the player's crew colours; the shirt off their own back only shows where there is no crew. */
+const crewKit = () => crewById(profile.data.quick.home).kit;
 const initial = (n: string) => n.split(' ').map(w => w[0]).slice(0, 2).join('');
 
 export function people(c: Ctx, onPick?: (a: Active) => void): Screen {
   const list: Active[] = [...ROSTER.map(r => ({ kind: 'roster' as const, id: r.id })), ...([0, 1, 2] as const).map(slot => ({ kind: 'custom' as const, slot }))]; let at = Math.max(0, list.findIndex(a => sameActive(a, profile.data.active))), sure = false;
-  const key = (i: number) => 'p' + i;
+  const key = (i: number) => 'p' + i, tint = (i: number) => ['#15a89f', '#ff7a4a', '#e8b93c', '#d9cbb0'][(i * 3 + (i / 3 | 0)) % 4];
   const choose = () => {
     const a = list[at]; if (a.kind === 'custom' && !profile.data.looks[a.slot]) return c.go.creator(a.slot);
     if (a.kind === 'roster' && !profile.owns('char', a.id)) { const r = ROSTER.find(x => x.id === a.id)!; if (profile.data.cred < r.price) { c.shell.sfx('error'); return c.shell.toast(`${r.price - profile.data.cred} more Cred. Go and play.`); } if (!sure) { sure = true; return c.shell.refresh(); } profile.buy('char', a.id); c.shell.sfx('coin'); sure = false; c.app.previewCelebration('who', r.celebration); }
@@ -27,13 +31,13 @@ export function people(c: Ctx, onPick?: (a: Active) => void): Screen {
     id: 'people', wall: 'paper', focus0: key(at), seed: 81, enter() { c.shell.focusKey = key(at); },
     prompts() { const a = list[at], own = a.kind === 'custom' || profile.owns('char', a.id), full = a.kind === 'custom' && !!profile.data.looks[a.slot]; return [['ok', a.kind === 'custom' && !full ? 'Create' : !own ? (sure ? 'Yes, sign them' : 'Sign') : 'Pick'], ['alt', 'Celebrate', () => c.app.previewCelebration('who', fighterOf(a).celebration)], ...(full ? [['alt2', 'Edit', () => c.go.creator(a.slot)] as any] : []), ['back', 'Back', () => c.shell.goBack()]]; },
     onMenu(e) { const a = list[at]; if (e.k === 'alt' && !e.repeat) { c.app.previewCelebration('who', fighterOf(a).celebration); return true; } if (e.k === 'alt2' && a.kind === 'custom' && profile.data.looks[a.slot]) { c.go.creator(a.slot); return true; } return false; },
-    back: () => { const a = list[at], f = fighterOf(a); return h('div.pb', null, h('div.pcol', { style: `background-color:${f.look.topColor};clip-path:${torn(77, 'lr', 1.2)}` }, h('div.sun', { style: `--c:${f.look.topColor2}` }), h('div.dots', { style: 'inset:auto 0 0 0;height:45%' }))); },
+    back: () => { const k = crewKit(); return h('div.pb', null, h('div.pcol', { style: `background-color:${k.secondary === '#1d1f24' ? 'var(--cool)' : k.secondary};clip-path:${torn(77, 'lr', 1.2)}` }, h('div.sun', { style: '--c:var(--fib)' }), h('div.dots', { style: 'inset:auto 0 0 0;height:45%' }))); },
     view() {
       const a = list[at], empty = a.kind === 'custom' && !profile.data.looks[a.slot], f = empty ? null : fighterOf(a), r = a.kind === 'roster' ? ROSTER.find(x => x.id === a.id)! : null, own = !r || profile.owns('char', r.id);
       return h('div.people', null, head('Characters', '', purse()),
         h('div.pgrid', { 'data-scroll': 'pg' }, list.map((x, i) => { const pf = x.kind === 'roster' ? ROSTER.find(q => q.id === x.id)! : null, l = x.kind === 'custom' ? profile.data.looks[x.slot] : null, o = !pf || profile.owns('char', pf.id), look = pf?.look ?? l?.look;
-          return foc(h('div.pt' + (o ? '' : '.lock') + (sameActive(x, profile.data.active) ? '.me' : ''), { style: look ? `--a:${look.topColor};--b:${look.topColor2};--h:${look.hairColor};--s:${look.skin}` : '--a:#cfc4ad;--b:#14110f;--h:#cfc4ad;--s:#cfc4ad' }, h('i.sw'), h('b', null, pf ? pf.nick : l ? l.name : 'New'), h('span', null, pf ? (o ? '' : String(pf.price)) : l ? 'Yours' : 'Make one')), { k: key(i), ok: () => { if (at !== i) { at = i; sure = false; c.shell.refresh(key(i)); } else choose(); }, onfocus: () => { if (at !== i) { at = i; sure = false; c.shell.refresh(key(i)); } } }); })),
-        f ? fig({ key: 'who', look: f.look, kit: null, pose: 'menu', yaw: -.15 }, '', 'position:absolute;left:47rem;bottom:5rem;width:34rem;height:53rem') : h('div.blank', { html: CRAB() }),
+          return foc(h('div.pt' + (o ? '' : '.lock') + (sameActive(x, profile.data.active) ? '.me' : ''), { style: look ? `--a:${tint(i)};--b:var(--ink)` : '--a:#cfc4ad;--b:var(--ink)' }, look ? head3d(look, crewKit(), !o) : h('i.plus', null, '+'), h('b', null, pf ? pf.nick : l ? l.name : 'New'), h('span', null, pf ? (o ? '' : String(pf.price)) : l ? 'Yours' : 'Make one')), { k: key(i), ok: () => { if (at !== i) { at = i; sure = false; c.shell.refresh(key(i)); } else choose(); }, onfocus: () => { if (at !== i) { at = i; sure = false; c.shell.refresh(key(i)); } } }); })),
+        f ? fig({ key: 'who', look: f.look, kit: crewKit(), pose: 'menu', yaw: -.15, dim: !own }, '', 'position:absolute;left:47rem;bottom:5rem;width:34rem;height:53rem') : h('div.blank', { html: CRAB() }),
         sheet('pinfo.s-white', 'tbl', null, f ? [big(f.name.split(' ')[0]), h('div.pn', null, h('b', null, f.name), r ? scrawl(r.nick) : null), h('p', null, r ? `${r.bio} ${r.from}.` : 'Made by you. Whose fault that is, is clear.'), statBars(f.stats as any), h('p.sm', null, h('b', null, 'Full Send: '), SUPERS.find(s => s.id === f.superId)?.name ?? ''), own ? null : h('div.price.sten', null, sure ? `Spend ${r!.price}? Press again` : `${r!.price} Cred`)] : [big('Empty'), h('p', null, 'A blank body. Give it a haircut it will regret.')]));
     },
   };
@@ -44,9 +48,13 @@ const GROUPS: { id: string; name: string; f: Field[] }[] = [
   { id: 'body', name: 'Body', f: [{ key: 'body', name: 'Build' }, { key: 'height', name: 'Height' }, { key: 'head', name: 'Head', colors: [['skin', 'Skin', SKIN_TONES]] }, { key: 'number', name: 'Number' }] },
   { id: 'face', name: 'Face', f: [{ key: 'eyes', name: 'Eyes', slot: 'eyes', colors: [['eyeColor', 'Eye colour', EYE_COLORS]] }, { key: 'brows', name: 'Brows', slot: 'brows' }, { key: 'nose', name: 'Nose', slot: 'nose' }, { key: 'mouth', name: 'Mouth', slot: 'mouth' }, { key: 'beard', name: 'Beard', slot: 'beard' }] },
   { id: 'hair', name: 'Hair', f: [{ key: 'hair', name: 'Hair', slot: 'hair', colors: [['hairColor', 'Colour', HAIR_COLORS], ['hairTip', 'Tips', HAIR_COLORS]] }, { key: 'hat', name: 'Hat', slot: 'hat' }, { key: 'glasses', name: 'Glasses', slot: 'glasses' }, { key: 'mask', name: 'Mask', slot: 'mask' }] },
-  { id: 'clothes', name: 'Clothes', f: [{ key: 'top', name: 'Top', slot: 'top', colors: [['topColor', 'Colour', CLOTH_COLORS], ['topColor2', 'Second', CLOTH_COLORS]] }, { key: 'topPattern', name: 'Pattern' }, { key: 'useKit', name: 'Crew kit' }, { key: 'bottom', name: 'Bottoms', slot: 'bottom', colors: [['bottomColor', 'Colour', CLOTH_COLORS]] }, { key: 'socks', name: 'Socks', slot: 'socks', colors: [['sockColor', 'Colour', CLOTH_COLORS]] }] },
-  { id: 'extras', name: 'Feet and bits', f: [{ key: 'shoes', name: 'Shoes', slot: 'shoes', colors: [['shoeColor', 'Colour', CLOTH_COLORS], ['shoeColor2', 'Second', CLOTH_COLORS]] }, { key: 'wrist', name: 'Wrist', slot: 'wrist' }, { key: 'neck', name: 'Neck', slot: 'neck' }, { key: 'tattoo', name: 'Ink', slot: 'tattoo' }] },
+  { id: 'clothes', name: 'Shirt', f: [{ key: 'useKit', name: 'Crew kit' }, { key: 'top', name: 'Own shirt', slot: 'top', colors: [['topColor', 'Colour', CLOTH_COLORS], ['topColor2', 'Second', CLOTH_COLORS]] }, { key: 'topPattern', name: 'Pattern' }, { key: 'bottom', name: 'Shorts', slot: 'bottom', colors: [['bottomColor', 'Colour', CLOTH_COLORS]] }, { key: 'socks', name: 'Socks', slot: 'socks', colors: [['sockColor', 'Colour', CLOTH_COLORS]] }] },
+  { id: 'extras', name: 'Boots', f: [{ key: 'shoes', name: 'Boots', slot: 'shoes', colors: [['shoeColor', 'Colour', CLOTH_COLORS], ['shoeColor2', 'Second', CLOTH_COLORS]] }, { key: 'wrist', name: 'Wrist', slot: 'wrist' }, { key: 'neck', name: 'Neck', slot: 'neck' }, { key: 'tattoo', name: 'Ink', slot: 'tattoo' }] },
+  { id: 'moves', name: 'Moves', f: [] },
 ];
+/** What each tab is about: metres of body to fit in the frame, and the height the frame centres on. */
+const ZOOM: Record<string, [number, number]> = { body: [2.12, .98], face: [.58, 1.6], hair: [.66, 1.64], clothes: [1.24, 1.12], extras: [1.02, .42], moves: [2.12, .98] };
+const framed = (tab: string, tall: number) => { const [see, mid] = ZOOM[tab] ?? ZOOM.body, H = 62 / see * 1.98; return `position:absolute;right:4rem;width:44rem;height:${H.toFixed(1)}rem;bottom:calc(50vh - ${(mid * tall / 1.98 * H).toFixed(1)}rem)`; };
 export function creator(c: Ctx, slot: 0 | 1 | 2): Screen {
   const old = profile.data.looks[slot]; const s: SavedLook = old ? structuredClone(old) : { name: makeName((Math.random() * 99) | 0, (Math.random() * 99) | 0), look: defaultLook(), superId: 'comet', celebration: 'fistpump' };
   let grp = GROUPS[0], yaw = 0, spin = false, leaving = false, dirty = !old; const L = s.look as any;
@@ -57,14 +65,14 @@ export function creator(c: Ctx, slot: 0 | 1 | 2): Screen {
     const k = 'c-' + f.key; if (f.key === 'height') return slider(k, 'Height', s.look.height, .9, 1.1, .01, v => { s.look.height = v; dirty = true; c.shell.refresh(); }, v => Math.round(v * 180) + ' cm');
     if (f.key === 'number') return slider(k, 'Number', s.look.number, 0, 99, 1, v => { s.look.number = v; dirty = true; c.shell.refresh(); }, v => String(v));
     if (f.key === 'body') return option(k, 'Build', BODIES.map(b => ({ id: b, name: b })), s.look.body, v => set('body', v)); if (f.key === 'head') return option(k, 'Head', HEAD_SHAPES.map((n, i) => ({ id: i, name: n })), s.look.head, v => set('head', v));
-    if (f.key === 'topPattern') return option(k, 'Pattern', PATTERNS.map(p => ({ id: p, name: p })), s.look.topPattern, v => set('topPattern', v)); if (f.key === 'useKit') return option(k, 'In a match', [{ id: true, name: 'Crew shirt' }, { id: false, name: 'Own clothes' }], s.look.useKit, v => set('useKit', v));
+    if (f.key === 'topPattern') return option(k, 'Pattern', PATTERNS.map(p => ({ id: p, name: p })), s.look.topPattern, v => set('topPattern', v)); if (f.key === 'useKit') return option(k, 'In a match', [{ id: true, name: 'Crew shirt' }, { id: false, name: 'Own shirt' }], s.look.useKit, v => set('useKit', v));
     const items = cosmeticsFor(f.slot!); return option(k, f.name, items.map(i => ({ id: i.id, name: i.name, note: profile.owns(i.slot, i.id) ? i.blurb : `${i.price} Cred when you save` })), L[f.key], v => set(f.key, v));
   };
   const swatches = (key: string, label: string, cols: string[]) => { const cur = L[key] as string, custom = !cols.includes(cur), i = cols.indexOf(cur);
     const e = h('div.opt.swr', null, h('div.ol', null, label), h('div.sws', null, cols.map(x => h('i' + (x === cur ? '.cur' : ''), { style: `background:${x}`, onclick: (ev: Event) => { ev.stopPropagation(); set(key, x); } })), h('i.cus' + (custom ? '.cur' : ''), { style: custom ? `background:${cur}` : '', onclick: (ev: Event) => { ev.stopPropagation(); mix(key, label); } }, '+')));
     return foc(e, { k: 'c-' + key, lr: d => set(key, cols[(Math.max(0, i) + d + cols.length) % cols.length]), ok: () => mix(key, label) }); };
-  const mix = (key: string, label: string) => c.shell.push(mixer(c, label, L[key], s.look, v => { L[key] = v; dirty = true; }));
-  const t = () => tabs(c.shell, GROUPS, grp.id, id => { grp = GROUPS.find(x => x.id === id)!; c.shell.refresh(c.shell.focusKey.startsWith('tab-') ? 'tab-' + id : 'c-' + grp.f[0].key); });
+  const mix = (key: string, label: string) => c.shell.push(mixer(c, label, L[key], s.look, grp.id, v => { L[key] = v; dirty = true; }));
+  const t = () => tabs(c.shell, GROUPS, grp.id, id => { grp = GROUPS.find(x => x.id === id)!; c.shell.refresh(c.shell.focusKey.startsWith('tab-') ? 'tab-' + id : grp.f[0] ? 'c-' + grp.f[0].key : 'c-sup'); });
   return {
     id: 'creator', wall: 'teal', focus0: 'c-body', seed: 91, onTab: d => t().go(d),
     onBack() { if (dirty && !leaving) { leaving = true; c.shell.toast('Not saved. Back again to bin it.'); return; } c.shell.pop(); },
@@ -73,24 +81,24 @@ export function creator(c: Ctx, slot: 0 | 1 | 2): Screen {
     prompts: () => [['navLR', 'Change'], ['alt', 'Surprise me', roll], ['alt2', 'Spin', () => { spin = !spin; }], ['start', 'Save', save], ['back', 'Back', () => c.shell.goBack()]],
     back: () => h('div.pb', null, h('div.dots', { style: 'inset:auto 0 0 0;height:70%' }), h('div.crwb', { style: `--n:${s.name.split(' ').pop()!.length}` }, big(s.name.split(' ').pop()!, 'crw worn mis'))),
     view: () => h('div.creator', null, sheet('cp', 'rb', null, h('div.chead', null, big('Creator', 'worn'), purse()), t().el,
-      h('div.rows', { 'data-scroll': 'cr-' + grp.id }, grp.f.flatMap(f => [row(f), ...(f.colors ?? []).filter(x => L[f.key] !== 'none' || x[0] === 'skin').map(x => swatches(x[0] as string, x[1], x[2]))])),
-      ),
-      fig({ key: 'me', look: s.look, kit: null, pose: 'menu', yaw }, '', 'position:absolute;right:9rem;bottom:0;width:38rem;height:56rem'),
-      sheet('cname.s-white', 'trbl', null, foc(h('div.reel', null, h('b', null, s.name), h('i.ar.r')), { k: 'name', ok: () => { s.name = makeName((Math.random() * 99) | 0, (Math.random() * 99) | 0); dirty = true; c.shell.refresh(); } }),
-        option('c-sup', 'Full Send', SUPERS.filter(x => profile.owns('super', x.id)).map(x => ({ id: x.id, name: x.name })), s.superId, v => { s.superId = v; dirty = true; c.shell.refresh(); }), option('c-cel', 'Celebrates', cosmeticsFor('celebration').filter(x => profile.owns('celebration', x.id)).map(x => ({ id: x.id, name: x.name })), s.celebration, v => { s.celebration = v; dirty = true; c.shell.refresh(); c.app.previewCelebration('me', v); }), button('save', 'Save', save))),
+      h('div.rows', { 'data-scroll': 'cr-' + grp.id }, grp.f.flatMap(f => [row(f), ...(f.colors ?? []).filter(x => L[f.key] !== 'none' || x[0] === 'skin').map(x => swatches(x[0] as string, x[1], x[2]))]),
+        grp.id === 'moves' ? [option('c-sup', 'Full Send', SUPERS.filter(x => profile.owns('super', x.id)).map(x => ({ id: x.id, name: x.name })), s.superId, v => { s.superId = v; dirty = true; c.shell.refresh(); }), option('c-cel', 'Celebrates', cosmeticsFor('celebration').filter(x => profile.owns('celebration', x.id)).map(x => ({ id: x.id, name: x.name })), s.celebration, v => { s.celebration = v; dirty = true; c.shell.refresh(); c.app.previewCelebration('me', v); })] : null),
+      h('div.cfoot', null, foc(h('div.reel', null, h('b', null, s.name), h('i.ar.r')), { k: 'name', ok: () => { s.name = makeName((Math.random() * 99) | 0, (Math.random() * 99) | 0); dirty = true; c.shell.refresh(); } }), button('save', 'Save', save))),
+      // The camera goes to whatever the tab is about, and nothing is ever laid over the body.
+      fig({ key: 'me', look: s.look, kit: s.look.useKit && grp.id !== 'extras' ? crewKit() : null, pose: 'menu', yaw }, '', framed(grp.id, s.look.height))),
   };
 }
 const toHsl = (hex: string): [number, number, number] => { const [r, g2, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)), hh = mx === r ? ((g2 - b) / d + 6) % 6 : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4; return [hh * 60, s, l]; };
 const toHex = (H: number, S: number, L: number) => { const f = (n: number) => { const k = (n + H / 30) % 12, a = S * Math.min(L, 1 - L); return Math.round(255 * (L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
 /** Custom colour by three sliders: works the same on a pad, a mouse and a thumb. */
-function mixer(c: Ctx, label: string, start: string, look: Appearance, set: (v: string) => void): Screen {
+function mixer(c: Ctx, label: string, start: string, look: Appearance, tab: string, set: (v: string) => void): Screen {
   let [H, S, L] = toHsl(start); let chip: HTMLElement; const upd = () => { const v = toHex(H, S, L); chip.style.background = v; set(v); c.shell.refigure('me', 0, look); };
   return { id: 'mixer', wall: 'teal', focus0: 'h', seed: 95, back: () => h('div.pb', null, h('div.dots', { style: 'inset:auto 0 0 0;height:70%' })), onBack() { set(start); c.shell.pop(); }, prompts: () => [['navLR', 'Mix'], ['ok', 'Keep'], ['back', 'Undo', () => c.shell.goBack()]], onMenu(e) { if (e.k === 'ok') { c.shell.sfx('select'); c.shell.pop(); return true; } return false; },
-    view: () => { chip = h('div.chip', { style: `background:${toHex(H, S, L)}` }); return h('div.creator', null, sheet('cp', 'rb', null, big('Mix it', 'worn'), h('p', null, label), chip, slider('h', 'Hue', H, 0, 359, 3, v => { H = v; upd(); }, v => String(Math.round(v))), slider('s', 'Punch', S, 0, 1, .02, v => { S = v; upd(); }), slider('l', 'Light', L, .04, .96, .02, v => { L = v; upd(); }), button('keep', 'Keep it', () => c.shell.pop())), fig({ key: 'me', look, kit: null, pose: 'menu', yaw: 0 }, '', 'position:absolute;right:9rem;bottom:0;width:38rem;height:56rem')); } };
+    view: () => { chip = h('div.chip', { style: `background:${toHex(H, S, L)}` }); return h('div.creator', null, sheet('cp', 'rb', null, big('Mix it', 'worn'), h('p', null, label), chip, slider('h', 'Hue', H, 0, 359, 3, v => { H = v; upd(); }, v => String(Math.round(v))), slider('s', 'Punch', S, 0, 1, .02, v => { S = v; upd(); }), slider('l', 'Light', L, .04, .96, .02, v => { L = v; upd(); }), button('keep', 'Keep it', () => c.shell.pop())), fig({ key: 'me', look, kit: null, pose: 'menu', yaw: 0 }, '', framed(tab, look.height))); } };
 }
 
 type LTab = 'ball' | 'super' | 'celebration' | 'clothes';
-const LT: { id: LTab; name: string }[] = [{ id: 'ball', name: 'Balls' }, { id: 'super', name: 'Full Sends' }, { id: 'celebration', name: 'Celebrations' }, { id: 'clothes', name: 'Clothes' }];
+const LT: { id: LTab; name: string }[] = [{ id: 'ball', name: 'Balls' }, { id: 'super', name: 'Full Sends' }, { id: 'celebration', name: 'Celebrations' }, { id: 'clothes', name: 'Kit bag' }];
 const WEAR: CosmeticSlot[] = ['hat', 'top', 'shoes', 'hair', 'glasses', 'mask', 'bottom', 'socks', 'wrist', 'neck', 'beard', 'tattoo'];
 const BALLART: Record<string, [string, string, string]> = { classic: ['#f3efe4', '#1d1f24', 'pent'], concrete: ['#b9b4a8', '#77736a', 'spot'], neon: ['#1d1f24', '#c8f23c', 'pent'], paua: ['#1a6f8c', '#7be0c3', 'swirl'], wool: ['#d8433a', '#f2b8a8', 'yarn'], gold: ['#d9a520', '#fff0a8', 'pent'], kiwifruit: ['#8a6a35', '#b8955a', 'spot'], disco: ['#c9d3da', '#5f7180', 'grid'], magma: ['#2a1a16', '#ff5a1f', 'swirl'], retro: ['#a0642f', '#5c3414', 'lace'], glitch: ['#27c4b5', '#ff2e9a', 'grid'], jaffa: ['#ff6a1f', '#b8360c', 'spot'] };
 /** Two-ink prints of each ball. */
@@ -126,7 +134,7 @@ export function locker(c: Ctx, tab0 = 'ball'): Screen {
       const list = items(); cur = cur && list.includes(cur) ? cur : list.find(i => key(i) === c.shell.focusKey) ?? list[0]; const i = cur, own = profile.owns(i.slot, i.id), f = fighterOf(profile.data.active), look = tab === 'clothes' && f.look.species === 'human' ? { ...f.look, [i.slot]: i.id } as Appearance : f.look;
       return h('div.locker', null, head('Locker', '', purse()), t().el, tab === 'clothes' ? h('div.chips', null, WEAR.map(w => foc(h('div.chipb' + (w === wear ? '.cur' : ''), null, w), { k: 'w-' + w, ok: () => { wear = w; cur = null; c.shell.refresh('w-' + w); } }))) : null,
         h('div.lgrid' + (tab === 'clothes' ? '.sm' : ''), { 'data-scroll': 'lg' + tab + wear }, list.map(x => foc(h('div.it.r' + x.rarity + (profile.owns(x.slot, x.id) ? '.own' : '') + (inUse(x) ? '.use' : ''), null, x.slot === 'ball' ? html(ballArt(x.id), 'art') : x.slot === 'super' ? html(superArt(x.id), 'art') : null, h('b', null, x.name), h('span', null, inUse(x) ? 'In use' : profile.owns(x.slot, x.id) ? 'Yours' : `${x.price}`)), { k: key(x), ok: () => act(x), onfocus: () => { if (cur !== x) { cur = x; if (sure !== key(x)) sure = ''; c.shell.refresh(key(x)); if (x.slot === 'celebration') c.app.previewCelebration('me', x.id); } } }))),
-        tab === 'ball' || tab === 'super' ? h('div.show', { html: tab === 'ball' ? ballArt(i.id) : superArt(i.id) }) : fig({ key: 'me', look, kit: null, pose: 'menu', yaw: -.15 }, '', 'position:absolute;right:9rem;bottom:9rem;width:30rem;height:46rem'),
+        tab === 'ball' || tab === 'super' ? h('div.show', { html: tab === 'ball' ? ballArt(i.id) : superArt(i.id) }) : fig({ key: 'me', look, kit: tab === 'clothes' ? null : crewKit(), pose: 'menu', yaw: -.15 }, '', 'position:absolute;right:9rem;bottom:9rem;width:30rem;height:46rem'),
         sheet('linfo.s-ink', 'tl', null, big(i.name), h('p', null, i.blurb ?? 'Does what it says.'), h('div.price.sten', null, own ? (inUse(i) ? 'In use' : 'Yours') : sure === key(i) ? 'Press again to buy' : `${i.price} Cred`, h('small', null, RARE[i.rarity]))));
     },
   };
