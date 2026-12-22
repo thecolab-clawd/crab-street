@@ -8,7 +8,7 @@ export const BTN = {
   SPRINT: 1, PASS: 2, LOB: 4, SHOOT: 8, TACKLE: 16, SKILL: 32, SUPER: 64, POWERUP: 128,
   CLOSE: 256,   // hold: close control / jockey
   CALL: 512,    // shout for the ball (bots pass to you)
-  SWITCH: 1024, // solo only: move control to another teammate
+  SWITCH: 1024, // team controllers only: move control to another teammate (aim stick picks which)
   EMOTE: 2048,
 } as const;
 /** One tick of one player's intent. World-space: the client has already turned stick into world axes. All quantised so it survives the wire unchanged. */
@@ -16,6 +16,25 @@ export interface PlayerInput {
   mx: number; mz: number;     // move, -1..1 (quantised to 1/127)
   ax: number; az: number;     // aim / skill stick, -1..1. For SKILL this picks which move, relative to facing
   buttons: number;            // BTN bitmask, held state (the sim finds edges with prevButtons)
+}
+
+/* ------------------------------------------------ who controls whom
+   Three separate ideas, never merge them:
+   - DEVICE: a pad, keyboard or touch screen. Exists only in client/input and the runtime.
+   - CONTROLLER ("slot"): a human in the match, numbered 0..5. A device is mapped to a slot by the runtime; online, a slot is a remote person.
+   - BODY: a footballer, 0..PLAYERS-1. A slot owns one locked body (scope 'player') or a whole team with switching (scope 'team').
+   Two 'team' slots may share a team (co-op): they can never hold the same body. */
+export interface ControllerDef {
+  slot: number; team: Team; scope: 'player' | 'team';
+  body: number;               // locked body, or the starting body for 'team' scope
+  name: string; color: string; // marker colour, distinct per human
+  autoSwitch: 'off' | 'passes' | 'full'; // 'passes' = to my pass's receiver; 'full' = also sensible switching on defence
+}
+export interface ControlState {
+  slot: number; body: number; // body controlled now
+  next: number;               // who SWITCH would pick right now (HUD hint), -1 none
+  hold: number;               // ticks during which auto-switch is suppressed after a manual switch or a tackle press
+  prevButtons: number;
 }
 
 /* ------------------------------------------------ simulation state: plain numbers, JSON-safe, fully describes the match */
@@ -43,7 +62,7 @@ export interface PlayerState {
   noBall: number;             // ticks this player cannot regain the ball (after a kick or being beaten)
   held: number;               // power-up held: index into POWERUPS, -1 none
   fx: number; fxT: number;    // active effect (POWERUPS index, -1 none) and ticks left
-  slot: number;               // human slot 0..5 controlling this body, or -1 for a bot
+  slot: number;               // derived from MatchState.controls: human slot controlling this body now, or -1 for a bot
   combo: number;              // tricks in the current chain
   input: PlayerInput;         // last input applied; clients extrapolate others with it
 }
@@ -67,6 +86,7 @@ export interface MatchState {
   golden: boolean;            // next goal wins
   kickTeam: Team;
   rng: number;
+  controls: ControlState[];   // one per human controller in the match
   ball: BallState; players: PlayerState[]; pickups: PickupState[]; hazards: HazardState[];
   stats: PlayerStats[];       // same order as players
 }
@@ -96,10 +116,11 @@ export interface MatchConfig {
   powerups: boolean; time: 'default' | 'alt';     // alt = the court's second lighting/weather
   teams: [TeamInfo, TeamInfo];
   lineup: LineupEntry[];      // PLAYERS long, same order as MatchState.players
+  controllers: ControllerDef[]; // the humans. Empty = all bots. Online this list changes as people join and leave
 }
 export interface TeamInfo { name: string; short: string; kit: Kit; }
 export interface Kit { primary: string; secondary: string; accent: string; pattern: 'plain' | 'hoops' | 'stripes' | 'sash' | 'halves' | 'checks' | 'fade' | 'splat'; crest: number; }
-export interface LineupEntry { name: string; stats: Stats; look: Appearance; slot: number; superId: string; celebration: string; keeper?: 'dave' | 'crab'; }
+export interface LineupEntry { name: string; stats: Stats; look: Appearance; superId: string; celebration: string; keeper?: 'dave' | 'crab'; }
 export interface Stats { pace: number; shot: number; pass: number; skill: number; tackle: number; body: number; } // 0..100
 
 /* ------------------------------------------------ looks */
@@ -128,7 +149,7 @@ export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export interface Settings {
   quality: Quality | 'auto'; resScale: number; fpsCap: 0 | 30 | 60 | 120; motionBlur: boolean; shake: number; camera: 'tele' | 'street' | 'chase'; camZoom: number;
   master: number; music: number; sfx: number; crowd: number; ui: number; mutedTracks: string[];
-  rumble: boolean; assistAim: number; bindings: Record<string, unknown>; glyphs: 'auto' | 'xbox' | 'playstation' | 'keyboard'; touchScale: number; touchLeft: boolean;
+  rumble: boolean; assistAim: number; autoSwitch: 'off' | 'passes' | 'full'; bindings: Record<string, unknown>; glyphs: 'auto' | 'xbox' | 'playstation' | 'keyboard'; touchScale: number; touchLeft: boolean;
   colorblind: 'off' | 'deutan' | 'protan' | 'tritan'; reducedMotion: boolean; bigText: boolean; playerMarkers: 'mine' | 'team' | 'all'; ballTrail: boolean;
 }
 
@@ -136,7 +157,7 @@ export interface Settings {
 export interface MatchSession {
   readonly config: MatchConfig;
   readonly online: boolean;
-  /** Human slots driven by this machine: online that is one; local co-op can be several. */
+  /** Controller slots driven by this machine. Online: one. Solo: one. Two pads on one screen: two (up to six). */
   readonly localSlots: number[];
   /** Advance by real time. `inputFor(slot)` is sampled once per sim tick. */
   update(dtSeconds: number, inputFor: (slot: number) => PlayerInput): void;
@@ -146,6 +167,8 @@ export interface MatchSession {
   drain(): SimEvent[];
   readonly status: 'live' | 'reconnecting' | 'ended' | 'lost';
   readonly ping: number;
+  /** Local only: hand a slot to the bots, or give it back (pad unplugged and the players chose to carry on). No-op online. */
+  setSlotActive(slot: number, on: boolean): void;
   setPaused(p: boolean): void;  // no-op online
   leave(): void;
 }

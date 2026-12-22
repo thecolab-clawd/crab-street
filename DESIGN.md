@@ -1,6 +1,6 @@
 # CRAB STREET: design
 
-3v3 street football in the browser. Six humans, one body each, for the whole match. Dave the butler keeps goal at both ends, so every goal is officially Dave's fault.
+3v3 street football in the browser. Play solo with a whole team, two on one screen, or six humans online with one body each. Dave the butler keeps goal at both ends, so every goal is officially Dave's fault.
 
 **The bar:** it should feel great in the first ten seconds and look like a game someone would pay for. Feel beats features. Legible beats busy.
 
@@ -11,6 +11,12 @@
 - **Heat:** tricks, megs, wall passes, volleys and tackles fill a team meter. Repeating the same trick pays less. A tackle cuts the victim's combo. Full meter = any teammate on the ball can FULL SEND: a short wind-up that can be tackled, then a shot that nearly always goes in.
 - **Pickups** spawn on the court (can be turned off).
 - Good defending must be possible: jockey, standing tackle, slide, shove off the ball. Skill moves beat a mistimed tackle, and a well-timed tackle beats a skill move.
+
+## Modes, all on the same simulation
+- **Solo, whole team:** one human runs their whole side against bots, FIFA-style: one active player at a time, clear marker plus a hint of who is next, manual switch, auto-switch to the receiver of a pass, sensible auto-switch in defence. Quick Play and The Tour. (Option: lock to one player.)
+- **Same screen:** two or more controllers on one machine, ONE shared camera, never split screen. Default 1v1 with each human running a whole team; also co-op on the same team against bots. Side-select screen where each pad slides left / centre / right, press to join, mixed PlayStation and Xbox pads with their own prompts, keyboard plus one pad works. Each human has a distinct marker colour. A pad dropping out pauses the match and asks to reconnect.
+- **Online:** up to six humans, each locked to one body for the whole match, bots fill the rest.
+- **Training.**
 
 ## Tone
 Dry New Zealand humour, affectionate. Swagger without meanness. No real people, players, clubs, brands or logos. No EA/FIFA words ("Gamebreaker" included). Te reo Maori place names are fine; do not use tikanga, ta moko, taonga patterns or haka as decoration.
@@ -25,7 +31,8 @@ Stylised PBR: chunky, sculpted, slightly oversized heads, hands and shoes; clean
 Wheat-pasted gig posters on a K Road wall. Torn paper edges, one-colour halftone, misregistered ink, big condensed type set tight, tape, stencils, marker scrawl. Paper, ink, and two loud spot inks (hi-vis orange-red and cyan-ish teal). Never generic: no glassmorphism, no purple gradients, no rounded-card dashboards, no emoji. Quick, snappy motion.
 
 ## Architecture
-- `shared/sim` is a pure, deterministic, fixed 60 Hz simulation: `step(state, config, inputs[]) -> events`. No DOM, no Date, no Math.random (use state.rng). State is plain numbers.
+- `shared/sim` is a pure, deterministic, fixed 60 Hz simulation: `step(state, config, human, bots) -> events`. No DOM, no Date, no Math.random (use state.rng). State is plain numbers.
+- Devices, human controllers (slots) and footballers (bodies) are three separate things: see `ControllerDef` in types.ts. `step` takes human inputs by slot and bot inputs by body and routes them itself, because switching happens inside the simulation.
 - Bots live outside `step`: `think(state, config, i, brain) -> PlayerInput`. Only the server (or a local session) runs bots; clients replay their last input.
 - Online: server is authoritative and sends snapshots containing full state and the last input of all bodies. The client puts itself on the snapshot, re-runs `step` over its unacknowledged inputs, and hides corrections by easing out the visual error.
 - The runtime (`client/game`) plays any `MatchSession` and feeds `MatchState` + `SimEvent`s to views (characters, ball, court, fx, audio, HUD). Views never change state.
@@ -46,7 +53,7 @@ Wheat-pasted gig posters on a K Road wall. Torn paper edges, one-colour halftone
 ## Module entry points and owners
 | Owner | Paths | Exports (signatures fixed) |
 |---|---|---|
-| SIM | `shared/sim/`, `shared/setup.ts`, `test/sim*.ts` | `createMatch(config): MatchState`, `step(state, config, inputs: PlayerInput[]): SimEvent[]` (mutates state), `createBrain(config, i): Brain`, `think(state, config, i, brain): PlayerInput`, `cloneState(s, into?)`, `lerpState(a, b, t, out)`, `emptyInput()`; `makeConfig(opts: Partial<MatchConfig> & {...}): MatchConfig`; `createLocalSession(config, localSlots): MatchSession` |
+| SIM | `shared/sim/`, `shared/setup.ts`, `test/sim*.ts` | `createMatch(config): MatchState`, `step(state, config, human: (PlayerInput \| undefined)[] by slot, bots: (PlayerInput \| undefined)[] by body): SimEvent[]` (mutates state; an undefined entry repeats that body's last input), `createBrain(config, i): Brain`, `think(state, config, i, brain): PlayerInput`, `cloneState(s, into?)`, `lerpState(a, b, t, out)`, `emptyInput()`; `makeConfig(opts: Partial<MatchConfig> & {...}): MatchConfig`; `setControllers(state, config, defs)` (someone joins, leaves or swaps mid-match); `createLocalSession(config, localSlots): MatchSession` |
 | CHARS | `client/chars/`, `tools/bake*`, `shared/content/roster.ts`, `shared/content/cosmetics.ts` | `loadCharacters(onProgress?): Promise<void>`, `createCharacter(look, kit, {quality}): CharacterView`, `PLAYS: string[]` (names for `play`), `ROSTER`, `COSMETICS`, `defaultLook()`, `randomLook(rng)`, `validateLook(x: unknown): Appearance` |
 | STAGE | `client/render/`, `client/courts/` | `createStage(canvas, settings): Stage` (`scene`, `camera`, `renderer`, `setCourt(view, look)`, `applySettings(s)`, `resize()`, `render(dt)`, `quality`, `flash(color, amount)`, `setFocus(dist)`), `createCourt(id, time, stage): Promise<CourtView>`, `createBall(id, stage): BallView` |
 | AUDIO | `client/audio/` | `audio.unlock()`, `.applySettings(s)`, `.menuMusic()`, `.matchMusic(courtId)`, `.stopMusic()`, `.setIntensity(0..1)`, `.onEvent(e, s, config, listener)`, `.update(dt, s, excitement)`, `.ui(name)`, `.jingle(name)`, `TRACKS` (id, title, blurb, bpm), `.preview(trackId)` |
