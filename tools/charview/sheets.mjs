@@ -1,0 +1,21 @@
+// What each contact sheet shows. Every function drives window.view and returns its info.
+const sheet = (p, shots, cols, w, h) => p.evaluate(([s, c, w, h]) => window.view.sheet(s, c, w, h), [shots, cols, w, h]);
+const FACE = (yaw = 0, d = 1.15) => ({ cam: [0, 1.66, d, 0, 1.635, 0], fov: 21, yaw });
+const FULL = (yaw = 0) => ({ cam: [0, 1.15, 5.2, 0, 0.93, 0], fov: 22, yaw });
+const items = (p, slot) => p.evaluate(s => window.view.COSMETICS.filter(c => c.slot === s).map(c => c.id), slot);
+const TOP = (yaw = 0.45) => ({ cam: [0, 1.32, 3.1, 0, 1.18, 0], fov: 19, yaw }), LEG = (yaw = 0.5) => ({ cam: [0, 0.75, 3.4, 0, 0.5, 0], fov: 19, yaw });
+const HC = ['#2c1d14', '#17130f', '#94602f', '#c2562a', '#dcc07c', '#4a2f1d'], SK = ['#efc1a2', '#6b3e26', '#cf9468', '#f6d3bd', '#a0643c', '#51301f'];
+export const SHEETS = {
+  shoes: async (p, yaw = '0.9') => { const ids = await items(p, 'shoes'); return sheet(p, ids.map((t, i) => ({ cam: [0, 0.32, 1.9, 0, 0.12, 0.03], fov: 17, yaw: +yaw, label: t, look: { shoes: t, hair: 'crop', socks: t === 'jandal' ? 'none' : 'crew', bottom: 'shorts', shoeColor: ['#f3efe4', '#1d1f24', '#e2472e', '#f3efe4', '#2c6fd1', '#8a6240', '#1d1f24', '#1d1f24', '#f3efe4'][i % 9], shoeColor2: ['#e2472e', '#f4c22b', '#f3efe4', '#19a7a0'][i % 4] } })), 5, 380, 300); },
+  hats: async (p, yaw = '0.6', hair = 'waves') => { const a = await items(p, 'hat'), g = await items(p, 'glasses'), m = await items(p, 'mask'), n = await items(p, 'neck'); const V = { cam: [0, 1.7, 2.2, 0, 1.62, 0], fov: 18, yaw: +yaw }; return sheet(p, [...a.map(t => ({ ...V, label: t, look: { hat: t, hair, top: 'tee', topColor2: '#2c6fd1' } })), ...g.slice(1).map(t => ({ ...V, label: t, look: { glasses: t, hair: 'crop', top: 'tee' } })), ...m.slice(1).map(t => ({ ...V, label: t, look: { mask: t, hair: 'fade', top: 'tee' } })), ...n.slice(1).map(t => ({ ...V, label: t, look: { neck: t, hair: 'buzz', top: 'tee', topColor: '#53565c' } }))], 8, 245, 300); },
+  one: (p, id, play = 'idle', t = '1') => sheet(p, [0.5, 1.57, 3.6].map(y => ({ ...FULL(y), id, play, t: +t })), 3, 600, 1000),
+  bust: (p, id) => sheet(p, [0, 0.6, 2.6].map(y => ({ cam: [0, 1.6, 2.6, 0, 1.5, 0], fov: 20, yaw: y, id })), 3, 620, 760),
+  roster: async (p, play = 'idle') => { const ids = await p.evaluate(() => window.view.ROSTER); return p.evaluate(([i, pl]) => window.view.lineup(i, 0.86, 2000, 640, [0, 1.35, 13.2, 0, 0.95, 0], 9.6 * 0.95 * 1.0 * 1.0, pl), [ids, play]); },
+  hair: async (p, yaw = '0.6', from = '0') => { const ids = (await items(p, 'hair')).slice(+from, +from + 12); return sheet(p, ids.map((t, i) => ({ cam: [0, 1.7, 2.3, 0, 1.63, 0], fov: 18, yaw: +yaw, label: t, look: { hair: t, hairColor: HC[i % 6], hairTip: HC[i % 6], skin: SK[i % 6], head: i % 8, top: 'tee' } })), 6, 330, 400); },
+  beard: async (p, yaw = '0.5') => { const ids = await items(p, 'beard'); return sheet(p, ids.map((t, i) => ({ ...FACE(+yaw, 1.3), label: t, look: { beard: t, hair: 'crop', hairColor: HC[i % 6], hairTip: HC[i % 6], skin: SK[i % 6] } })), 5, 360, 420); },
+  tops: async (p, yaw = '0.45') => { const ids = await items(p, 'top'); return sheet(p, ids.map((t, i) => ({ ...TOP(+yaw), label: t, look: { top: t, hair: 'shaved', topPattern: t === 'swanny' ? 'checks' : 'plain', topColor: ['#e2472e', '#f3efe4', '#2c6fd1', '#1f5b45', '#f4c22b', '#6a3fa8'][i % 6], topColor2: '#1d1f24' } })), 6, 330, 430); },
+  legs: async (p, yaw = '0.5') => { const ids = await items(p, 'bottom'), so = await items(p, 'socks'); return sheet(p, [...ids.map((t, i) => ({ ...LEG(+yaw), label: t, look: { bottom: t, hair: 'shaved', shoes: 'barefoot', socks: 'crew', bottomColor: ['#1f2f5c', '#53565c', '#e2472e', '#c9ae82', '#1d1f24'][i % 5] } })), ...so.map(t => ({ ...LEG(+yaw), label: 'sock ' + t, look: { socks: t, shoes: 'barefoot', bottom: 'shorts' } }))], 7, 270, 420); },
+  /** Bare sculpt, all round. */
+  nude: p => sheet(p, [0, 0.7, 1.57, 3.14].map(y => ({ ...FULL(y), look: { hair: 'shaved', top: 'x', bottom: 'x', socks: 'none', shoes: 'x' }, label: 'yaw ' + y })), 4, 440, 900),
+  face: (p, id = '') => sheet(p, [0, 0.6, 1.57].map(y => ({ ...FACE(y), ...(id && id !== '-' ? { id } : { look: { hair: 'shaved' } }) })), 3, 620, 760),
+};
