@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import type { ControllerDef, MatchState, Settings } from '../../shared/types.ts';
 import { Act, Phase } from '../../shared/types.ts';
-import { PITCH, attackDir } from '../../shared/constants.ts';
+import { PITCH, TEAM_SIZE, attackDir } from '../../shared/constants.ts';
 import { Spring, clamp, damp, lerp, smooth, wrap } from './util.ts';
 
+/** The two shared views: pitch (rad), lens (vertical degrees), working distance (m), and how much further back the floor of the frame sits. Mutable for tools that compare. */
+export const RIG = { tele: { pitch: .5, fov: 37, dist: 14.4 }, street: { pitch: .28, fov: 47, dist: 9.6 } };
 const LIMIT = 17; // m/s, for each of tracking and dolly
 export interface Pose { p: THREE.Vector3; t: THREE.Vector3; fov: number; roll: number; }
 export const pose = (): Pose => ({ p: new THREE.Vector3(0, 9, 19), t: new THREE.Vector3(0, .6, 0), fov: 37, roll: 0 });
@@ -15,7 +17,7 @@ export interface CamCtx { state: MatchState; dt: number; local: readonly number[
 class Anchor { x = new Spring(); z = new Spring(); body = -1; ease = 1; constructor(public slot: number) {} }
 export class Cameras {
   readonly out = pose(); private anchors: Anchor[] = []; private fx = new Spring(); private fz = new Spring(); private dist = new Spring(18); private lx = new Spring(); private lz = new Spring(); private yaw = new Spring(-Math.PI / 2); private cx = new Spring(); private cz = new Spring(); private cy = new Spring(3);
-  private trauma = 0; private time = 0; private kind = ''; private first = true; private punch = 0;
+  private trauma = 0; private time = 0; private kind = ''; private first = true; private punch = 0; private gap = new Spring(8); private far = new Spring(0);
   /** Direction the lens looks on the ground, same convention as PlayerState.face. Input uses this to turn sticks into world axes. */
   lookYaw = -Math.PI / 2;
   /** The camera actually in use: chase needs exactly one local human. */
@@ -43,12 +45,14 @@ export class Cameras {
     // A FULL SEND in the air is the only thing worth looking at: chase it to the goal line, harder than anything else may move this camera.
     const fly = b.superT > 0 && c.push > 0 ? 1 : 0, pull = fly ? .85 : this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x + fly * Math.sign(b.vx) * 2, pull) + lx, -11.5, 11.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
     const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, fly ? (this.anchors.length > 1 ? .42 : .34) : street ? .5 : .6, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
-    const pitch = street ? .28 : .5, fov = street ? 47 : 37, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
+    const { pitch, fov, dist: near } = street ? RIG.street : RIG.tele, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
     const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * .8, mv = tv * .76; let need = 0;
     const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
     see(b.x, Math.min(b.y, 4), b.z); // and where a struck ball will be by the time the lens has moved
     if (!own) see(clamp(b.x + b.vx * .15, -PITCH.halfL, PITCH.halfL), .3, clamp(b.z + b.vz * .15, -PITCH.halfW, PITCH.halfW)); if (!fly) for (const a of this.anchors) { const p = c.state.players[a.body]; see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); if (p && a.ease >= .3) see(p.x + p.vx * .5, 0, p.z + p.vz * .5); }
-    const portrait = clamp(1.65 / c.aspect, 1, 1.7), many = this.anchors.length > 1 ? 1.32 : 1, base = (street ? 9.6 : 14.4) * many * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 27 : 36);
+    const portrait = clamp(1.65 / c.aspect, 1, 1.7), apartness = this.anchors.length > 1 ? this.gap.to(Math.hypot(x1 - x0, (z1 - z0) * 1.3), 1.4, dt) : 0,
+      // Two people on a sofa sit further from the screen than one at a desk: come in whenever they and the ball are together.
+      many = this.anchors.length > 1 ? lerp(.94, 1.2, smooth((apartness - 5) / 9)) : 1, base = near * many * portrait / zoom, close = c.push * (street ? .24 : .3), D = clamp(Math.max(base * (1 - close), need), 7, street ? 27 : 36);
     // However far apart people get, the lens itself never moves faster than an eye likes to follow.
     this.fx.v = clamp(this.fx.v, -LIMIT, LIMIT); this.dist.v = clamp(this.dist.v, -LIMIT, LIMIT);
     // Out quickly (someone is about to leave the frame), in slowly (nobody notices a slow zoom).
@@ -61,10 +65,16 @@ export class Cameras {
     const toGoal = Math.atan2(-a.z.x * .7, goalX - a.x.x), toBall = Math.atan2(s.ball.z - a.z.x, s.ball.x - a.x.x), bd = Math.hypot(s.ball.z - a.z.x, s.ball.x - a.x.x);
     // Off the ball, lean towards it, but never turn right round: directions on the stick must stay put.
     const want = toGoal + (has ? 0 : clamp(wrap(toBall - toGoal), -1.05, 1.05) * smooth(bd / 4) * .8), cur = this.yaw.x, y = this.first ? this.yaw.set(want) : this.yaw.to(cur + wrap(want - cur), 1.15, dt);
-    const back = (4.9 - c.push * 1.3) / (c.settings.camZoom || 1), px = a.x.x - Math.cos(y) * back, pz = a.z.x - Math.sin(y) * back, hx = clamp(px, -PITCH.halfL + .25, PITCH.halfL - .25), hz = clamp(pz, -PITCH.halfW + .25, PITCH.halfW - .25), squeezed = Math.hypot(px - hx, pz - hz);
-    const h = 2.5 + squeezed * .38 + (p.act === Act.WallRun ? .4 : 0);
-    if (this.first) { this.cx.set(hx); this.cz.set(hz); this.cy.set(h); } else { this.cx.to(hx, .16, dt); this.cz.to(hz, .16, dt); this.cy.to(h, .4, dt); }
-    o.p.set(this.cx.x, this.cy.x, this.cz.x); o.t.set(a.x.x + Math.cos(y) * 3.4, 1.05 + p.y * .4, a.z.x + Math.sin(y) * 3.4); o.fov = 58 - c.push * 7; o.roll = clamp(-this.yaw.v * .02, -.03, .03); this.lookYaw = y;
+    // Far enough back to see the shape of the attack, high enough to see over your own head. Outside the cage is fine: the near mesh fades.
+    const zoom = c.settings.camZoom || 1, back = (7.4 - c.push * 2) / zoom, cy = Math.cos(y), sy = Math.sin(y), fov = 50 - c.push * 5, ball = s.ball;
+    // Whatever the ball does, step back until it fits. Eased, so a long clearance pulls the lens rather than snatching it.
+    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect * .84, pitch = .36, sp = Math.sin(pitch), cp = Math.cos(pitch), ax = a.x.x + cy * 2.6, az = a.z.x + sy * 2.6; let need = 0;
+    const see = (x: number, h: number, z: number, m = 1) => { const f = (x - ax) * cy + (z - az) * sy, r = (z - az) * cy - (x - ax) * sy, u = h - 1, d = f * cp - u * sp, v = u * cp + f * sp; need = Math.max(need, (Math.abs(r) / th - d) * m, (Math.abs(v) / (tv * (v < 0 ? .8 : .72)) - d) * m); };
+    see(ball.x, Math.min(ball.y, 3), ball.z); see(a.x.x, 0, a.z.x); see(a.x.x, 2.1, a.z.x);
+    for (let i = team * TEAM_SIZE; i < (team + 1) * TEAM_SIZE; i++) see(s.players[i].x, 0, s.players[i].z, .8); // mates as well, nearly: you cannot pass to somebody you cannot see
+    const want2 = clamp(Math.max(back + 2.6, need), 8, 19), D = this.first ? this.far.set(want2) : this.far.to(want2, want2 > this.far.x ? .55 : 1.5, dt), px = ax - cy * cp * D, pz = az - sy * cp * D, h = 1 + sp * D + (p.act === Act.WallRun ? .4 : 0);
+    if (this.first) { this.cx.set(px); this.cz.set(pz); this.cy.set(h); } else { this.cx.to(px, .14, dt); this.cz.to(pz, .14, dt); this.cy.to(h, .3, dt); }
+    o.p.set(this.cx.x, this.cy.x, this.cz.x); o.t.set(ax, 1, az); o.fov = fov; o.roll = clamp(-this.yaw.v * .015, -.02, .02); this.lookYaw = y;
   }
   /** Shake, punch and roll are added last, to whichever pose is on screen. Offsets are in lens space so far and near shots feel alike. */
   apply(cam: THREE.PerspectiveCamera, q: Pose, dt: number, settings: Settings) {

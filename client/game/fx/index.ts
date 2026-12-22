@@ -6,6 +6,7 @@ import { BALL_R, HEAT_MAX, OUTFIELD, PITCH, attackDir, isKeeper, teamOf } from '
 import { COURTS } from '../../../shared/content/courts.ts';
 import { POWERUPS, powerIndex } from '../../../shared/content/powerups.ts';
 import { clamp, rng } from '../util.ts';
+import { beacon } from '../kits.ts';
 import { Spr } from './atlas.ts';
 import { Particles, type Emit } from './particles.ts';
 import { Ribbons, Rib } from './ribbons.ts';
@@ -23,19 +24,31 @@ const P_ = { boot: powerIndex('gumboot'), magnet: powerIndex('magnet'), coffee: 
 
 export class Fx {
   readonly parts: Particles; readonly rib: Ribbons; readonly dec = new Decals(); readonly markers = new Markers(); readonly sup: SuperFx; readonly picks: Pickups; private ghosts: Ghosts; private light: THREE.PointLight | null = null; private root = new THREE.Group();
-  private kits: THREE.Color[][]; private wet: boolean; private dustC: THREE.Color; private chipC: THREE.Color; private wood: boolean; private rand = rng(17); private t = 0; private step = new Float32Array(16); private slow = 0; private v = new THREE.Vector3(); private trail = 0; private cele = 0; private celeTeam = 0; private shocks: { x: number; z: number; r: number; t: number; d: number; c: THREE.Color; y: number }[] = [];
+  private kits: THREE.Color[][]; private wet: boolean; private dustC: THREE.Color; private chipC: THREE.Color; private wood: boolean; private rand = rng(17); private t = 0; private step = new Float32Array(16); private slow = 0; private v = new THREE.Vector3(); private trail = 0; private cele = 0; private celeTeam = 0; private shocks: { x: number; z: number; r: number; t: number; d: number; c: THREE.Color; y: number; st?: Dec }[] = [];
   private reduced = false; private white = new THREE.Color('#ffffff'); private peel: THREE.Mesh;
   constructor(private o: FxOptions, private config: MatchConfig) {
-    this.parts = new Particles(Math.round(clamp(3600 * o.density, 1000, 5000))); this.rib = new Ribbons(14); this.sup = new SuperFx(this.rib, this.parts, clamp(o.density, .7, 1.3)); this.sup.flash = (c, a) => o.flash(c, a); this.picks = new Pickups(o.shadows); this.ghosts = new Ghosts(o.ghosts ? 5 : 0);
+    this.parts = new Particles(Math.round(clamp(3600 * o.density, 1000, 5000))); this.rib = new Ribbons(14); this.sup = new SuperFx(this.rib, this.parts, clamp(o.density, .7, 1.3)); this.sup.flash = (c, a) => o.flash(c, a); this.picks = new Pickups(o.shadows); this.ghosts = new Ghosts(o.ghosts ? 3 : 0);
     this.root.name = 'fx'; this.root.add(this.dec.mesh, this.parts.mesh, this.rib.mesh, this.sup.group, this.picks.group, this.markers.back, this.markers.mesh, this.ghosts.group);
     // One permanent light: adding or removing lights would recompile every material mid-match.
     if (o.light) { this.light = new THREE.PointLight('#ffffff', 0, 9, 1.6); this.root.add(this.light); }
     // The ball drawn through whoever stands in front of it, as a flat silhouette. Losing the ball is the one unforgivable thing.
     this.peel = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.12, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false })); this.peel.renderOrder = 12; this.root.add(this.peel);
     o.scene.add(this.root);
-    this.kits = config.teams.map(t => [t.kit.primary, t.kit.secondary, t.kit.accent].map(c => new THREE.Color(c))); this.markers.setKits(config.teams[0].kit.primary, config.teams[1].kit.primary);
+    this.kits = config.teams.map(t => [beacon(t.kit), t.kit.secondary, t.kit.accent].map(c => new THREE.Color(c))); this.markers.setKits(this.kits[0][0], this.kits[1][0]);
     const s = COURTS.find(c => c.id === config.court)?.surface ?? 'concrete'; this.wood = s !== 'concrete'; this.dustC = new THREE.Color(SURF[s].dust); this.chipC = new THREE.Color(SURF[s].chip); this.wet = config.court === 'krd';
   }
+  /** Contact light: four frames, a hand's width, behind whoever is there. It says "hit", it never says "look at me". */
+  private pop(x: number, y: number, z: number, k: number, c = HOT) {
+    this.parts.emit({ n: 1, x, y, z, life: .066, vary: 0, size: .2 + .16 * k, size2: .34 + .22 * k, color: W, color2: c, gain: 1.5, add: 1, alpha: .75, spr: Spr.Star, behind: .4 });
+    this.parts.emit({ n: 1, x, y, z, life: .1, vary: 0, size: .3 + .2 * k, size2: .5 + .3 * k, color: c, gain: .8, add: 1, alpha: .55, spr: Spr.Glow, behind: .45 });
+  }
+  /** The one that comes off the laces perfectly. A pressure ring square to the shot, a line of air pulled after it, and the trail runs hot all the way in. */
+  sweet(b: BallState, k: number) {
+    const sp = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / sp, dz = b.vz / sp, c = this.kits[teamOf(Math.max(0, b.last))][0]; this.hot = k; this.pop(b.x, b.y, b.z, 1.5, c);
+    this.shocks.push({ x: b.x, z: b.z, r: 1.3 + .8 * k, t: 0, d: .2, c: W, y: .02, st: Dec.Sweet });
+    this.parts.emit({ n: this.reduced ? 5 : 8 + 8 * k | 0, x: b.x - dx * .2, y: b.y, z: b.z - dz * .2, box: .1, vx: dx * 9, vy: b.vy * .5, vz: dz * 9, spread: 1.7, life: .2, vary: .4, size: .07, size2: .02, color: W, color2: c, gain: 1.8, add: 1, spr: Spr.Streak, stretch: .16, drag: 5 });
+  }
+  private hot = 0;
   private e(o: Emit) { this.parts.emit({ ...o, n: Math.max(1, Math.round(o.n * this.o.density * (this.reduced ? .5 : 1))) }); }
   shock(x: number, z: number, r: number, d: number, c: THREE.Color, y = .02) { this.shocks.push({ x, z, r, t: 0, d, c, y }); }
   private scuff(x: number, y: number, z: number, vx: number, vz: number, k: number) {
@@ -48,25 +61,25 @@ export class Fx {
       case 'touch': if (Math.hypot(b.vx, b.vz) > 6) this.e({ n: 2, x, y, z, spread: .8, life: .3, size: .12, size2: .3, color: this.dustC, alpha: .3, spr: Spr.Smoke, drag: 3 }); break;
       case 'pass': this.scuff(x, 0, z, b.vx * .3, b.vz * .3, .5); break;
       case 'lob': this.scuff(x, 0, z, 0, 0, 1); break;
-      case 'shot': this.scuff(x, 0, z, b.vx * .3, b.vz * .3, 1 + v); this.shock(x, z, .7 + v, .3, W, y + .02); this.e({ n: 1, x, y, z, life: .16, size: .3, size2: 1.1 + v, color: W, gain: 1.2, add: .9, spr: Spr.Shard, spin: 3 }); break;
-      case 'super': if (p) { this.sup.start(this.config.lineup[e.p]?.superId ?? 'comet', b); this.shock(x, z, 3, .5, this.sup.color.clone()); this.shock(x, z, 1.8, .35, W); this.scuff(x, 0, z, -b.vx * .2, -b.vz * .2, 3); this.o.flash(this.config && '#' + this.sup.color.getHexString(), .1); } break;
+      case 'shot': this.scuff(x, 0, z, b.vx * .3, b.vz * .3, 1 + v); this.hot = 0; this.pop(x, y, z, v); if (v > .6) this.shock(x, z, .5 + .5 * v, .2, W); break;
+      case 'super': if (p) { this.sup.start(this.config.lineup[e.p]?.superId ?? 'comet', b); this.shock(x, z, 2.2, .35, this.sup.color.clone()); this.pop(x, y, z, 1.6, this.sup.color.clone()); this.scuff(x, 0, z, -b.vx * .2, -b.vz * .2, 2); this.o.flash('#' + this.sup.color.getHexString(), .06); } break;
       case 'bounce': if (v > .12) this.scuff(x, 0, z, b.vx * .2, b.vz * .2, .4 + v); break;
-      case 'wall': case 'cage': this.e({ n: 4 + v * 10, x, y, z, spread: 1.5 + v * 2.5, life: .35, size: .09, size2: .02, color: HOT, gain: 2, add: 1, spr: Spr.Streak, stretch: .16, grav: 7 }); if (v > .4) this.e({ n: 1, x, y, z, life: .2, size: .3, size2: 1.3, color: W, add: .8, spr: Spr.Dots, alpha: .7 }); break;
-      case 'post': this.e({ n: 26, x, y, z, spread: 5, life: .55, size: .12, size2: .02, color: HOT, gain: 2.6, add: 1, spr: Spr.Streak, stretch: .15, grav: 9 }); this.e({ n: 1, x, y, z, life: .3, size: .5, size2: 2.6, color: W, gain: 1.4, add: 1, spr: Spr.Shard }); this.o.flash('#ffffff', .12); break;
-      case 'tackle': this.e({ n: 13, x, y: .2, z, spread: 3.2, up: 2, life: .4, size: .11, size2: .02, color: HOT, gain: 2.4, add: 1, spr: Spr.Streak, stretch: .16, grav: 9 }); this.e({ n: 1, x, y: .35, z, life: .2, size: .4, size2: 1.5, color: W, add: .85, spr: Spr.Shard }); this.scuff(x, 0, z, 0, 0, 1.2); break;
+      case 'wall': case 'cage': this.e({ n: 4 + v * 10, x, y, z, spread: 1.5 + v * 2.5, life: .35, size: .09, size2: .02, color: HOT, gain: 2, add: 1, spr: Spr.Streak, stretch: .16, grav: 7 }); if (v > .4) this.pop(x, y, z, v * .8); break;
+      case 'post': this.e({ n: 26, x, y, z, spread: 5, life: .55, size: .12, size2: .02, color: HOT, gain: 2.6, add: 1, spr: Spr.Streak, stretch: .15, grav: 9 }); this.pop(x, y, z, 1.8); break;
+      case 'tackle': this.e({ n: 6, x, y: .2, z, spread: 2.6, up: 1.4, life: .25, size: .08, size2: .02, color: HOT, gain: 1.8, add: 1, spr: Spr.Streak, stretch: .14, grav: 9 }); this.pop(x, .3, z, .7); this.scuff(x, 0, z, 0, 0, 1); break;
       case 'slide': case 'fall': this.scuff(x, 0, z, p?.vx ?? 0, p?.vz ?? 0, 1.6); break;
-      case 'shove': this.e({ n: 1, x, y: 1, z, life: .2, size: .3, size2: 1.2, color: W, add: .5, alpha: .7, spr: Spr.Shard }); break;
-      case 'skill': if (p) { this.shock(p.x, p.z, 1.1, .35, kit[0]); this.ghosts.burst(e.p, .32); } break;
+      case 'shove': this.pop(x, 1, z, .4, this.dustC); break;
+      case 'skill': if (p) { this.shock(p.x, p.z, .8, .22, kit[0]); this.smear(e.p, .26); } break;
       case 'nutmeg': { // the rudest thing in football gets its own firework
-        this.shock(x, z, 2.6, .55, kit[0]); this.shock(x, z, 1.5, .4, W); for (let i = 0; i < 2; i++) this.e({ n: 16, x, y: .25, z, spread: 3.4, up: 3, life: .8, size: .22, size2: .03, color: i ? W : kit[0], gain: 1.9, add: .9, spr: i ? Spr.Star : Spr.Tri, spin: 7, grav: 6, drag: 1 });
-        this.e({ n: 1, x, y: .4, z, life: .35, size: .6, size2: 3, color: kit[0], gain: 1.3, add: .8, spr: Spr.Dots }); this.ghosts.burst(e.p, .4); break; }
+        this.shock(x, z, 1.9, .4, kit[0]); for (let i = 0; i < 2; i++) this.e({ n: 8, x, y: .25, z, spread: 3, up: 2.4, life: .5, size: .15, size2: .03, color: i ? W : kit[0], gain: 1.9, add: .9, spr: i ? Spr.Star : Spr.Tri, spin: 7, grav: 6, drag: 1 });
+        this.pop(x, .3, z, 1.2, kit[0]); this.smear(e.p, .3); break; }
       case 'combo': if (p) this.e({ n: 6 + v, x: p.x, y: 1, z: p.z, box: .3, boxY: .6, vy: 1.5, life: .7, size: .14, size2: .02, color: kit[0], gain: 2, add: 1, spr: Spr.Star, spin: 5 }); break;
       case 'wallpass': this.shock(x, z, 1.1, .3, kit[0]); break;
       case 'superReady': for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === e.id) { const q = s.players[i]; this.shock(q.x, q.z, 1.8, .6, this.kits[e.id][0]); this.e({ n: 10, x: q.x, y: .3, z: q.z, box: .35, vy: 3, life: .8, size: .16, size2: .02, color: this.kits[e.id][0], gain: 2, add: 1, spr: Spr.Flame }); } break;
       case 'pickup': { const c = new THREE.Color(POWERUPS[e.id]?.color ?? '#fff'); this.shock(x, z, 1.7, .4, c); this.e({ n: 20, x, y: .5, z, spread: 2.4, up: 3.4, life: .7, size: .18, size2: .02, color: c, gain: 1.8, add: .9, spr: Spr.Star, spin: 5, grav: 6 }); break; }
       case 'power': { const c = new THREE.Color(POWERUPS[e.id]?.color ?? '#fff'); if (p) { this.shock(p.x, p.z, 2.1, .5, c); this.e({ n: 18, x: p.x, y: .8, z: p.z, box: .3, boxY: .6, spread: 1.4, vy: 1.6, life: .8, size: .18, size2: .03, color: c, gain: 1.7, add: .9, spr: Spr.Dots }); } break; }
       case 'hazard': this.e({ n: 14, x, y: .15, z, spread: 2.4, up: 2.6, life: .6, size: .13, size2: .08, color: new THREE.Color(POWERUPS[e.id]?.color ?? '#fff'), spr: Spr.Drop, grav: 11 }); break;
-      case 'save': case 'catch': this.e({ n: e.k === 'save' ? 14 : 5, x, y, z, spread: 2.6, life: .4, size: .14, size2: .02, color: W, gain: 1.4, add: .9, spr: Spr.Star, spin: 5, drag: 2 }); this.e({ n: 1, x, y, z, life: .22, size: .5, size2: 1.8, color: W, add: .8, spr: Spr.Shard }); if (this.sup.active) this.sup.impact(x, y, z); break;
+      case 'save': case 'catch': this.pop(x, y, z, e.k === 'save' ? 1 : .4, W); if (e.k === 'save') this.e({ n: 6, x, y, z, spread: 2.4, life: .22, size: .08, size2: .02, color: W, gain: 1.3, add: 1, spr: Spr.Streak, stretch: .14, drag: 3 }); if (this.sup.active) this.sup.impact(x, y, z); break;
       case 'goal': this.goal(e, s); break;
       case 'over': this.winner = e.id; break;
     }
@@ -74,11 +87,12 @@ export class Fx {
   private goal(e: SimEvent, s: MatchState) {
     const team = (e.id === 1 ? 1 : 0), kit = this.kits[team], gx = attackDir(team) * PITCH.halfL, y = Math.max(.4, s.ball.y), z = clamp(s.ball.z, -PITCH.goalHalfW, PITCH.goalHalfW), dir = -attackDir(team);
     if (this.sup.active) this.sup.impact(gx, y, z);
-    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .08 : .22); this.cele = 3.2; this.celeTeam = team;
-    this.e({ n: 1, x: gx, y, z, life: .4, size: 1, size2: 7, color: kit[0], gain: 1.4, add: .85, spr: Spr.Dots }); this.shock(gx, z, 6, .8, kit[0]); this.shock(gx, z, 2.2, .4, W);
+    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .04 : .1); this.cele = 3.2; this.celeTeam = team;
+    this.pop(gx, y, z, 2, kit[0]); this.shock(gx, z, 4, .6, kit[0]);
     for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 20 + 26 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
-    this.e({ n: 30, x: gx, y, z, vx: dir * 3, spread: 6, up: 3, life: .7, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
+    this.e({ n: 12, x: gx, y, z, vx: dir * 3, spread: 5, up: 3, life: .4, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
   }
+  private views: FxFrame['views'] = []; private smear(i: number, secs: number) { this.ghosts.burst(i, secs, this.views); }
   /** Paper keeps falling through a camera cut. */
   cheer(team: number) { this.cele = 3; this.celeTeam = team; for (let i = 0; i < 14; i++) this.parts.emit({ n: 5, x: attackDir(team) * (3 + this.rand() * 11), y: 1.5 + this.rand() * 4.5, z: (this.rand() - .5) * 14, spread: 1, life: 4, size: .12, color: this.kits[team][i % 3], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
   private winner = -1;
@@ -86,13 +100,13 @@ export class Fx {
   confetti(team: number, dt: number) { if (this.winner >= 0) team = this.winner; if (this.rand() < dt * 14) { const c = this.kits[team][(this.rand() * 3) | 0]; this.e({ n: 8, x: (this.rand() - .5) * 22, y: 6.5, z: (this.rand() - .5) * 12, spread: 1, life: 5, size: .13, color: c, spr: Spr.Paper, spin: 8, grav: 2.4, drag: 1.4 }); } }
   setRain(on: boolean) { this.wet = on || this.config.court === 'krd'; }
   update(f: FxFrame) {
-    const { state: s, dt } = f, b = s.ball, d = this.dec; this.t += dt; this.reduced = f.settings.reducedMotion; d.begin();
+    const { state: s, dt } = f, b = s.ball, d = this.dec; this.views = f.views; this.t += dt; this.reduced = f.settings.reducedMotion; d.begin();
     this.balls(b, dt, f, s);
     this.players(s, dt, f);
     this.picks.update(dt, s, d, this.parts);
     this.markers.update(dt, s, this.config.controllers, f.local, f.settings, f.camera, d, this.parts, f.cinematic || s.phase === Phase.Over || s.phase === Phase.Intro);
     if (this.cele > 0) { this.cele -= dt; if (this.rand() < dt * 9) this.e({ n: 6, x: attackDir(this.celeTeam) * (4 + this.rand() * 11), y: 6.2, z: (this.rand() - .5) * 14, spread: .8, life: 4, size: .12, color: this.kits[this.celeTeam][(this.rand() * 3) | 0], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
-    for (let i = this.shocks.length - 1; i >= 0; i--) { const k = this.shocks[i]; k.t += dt; if (k.t >= k.d) this.shocks.splice(i, 1); else d.add(Dec.Shock, k.x, k.z, k.r, 0, k.c, 1, k.t / k.d, k.y); }
+    for (let i = this.shocks.length - 1; i >= 0; i--) { const k = this.shocks[i]; k.t += dt; if (k.t >= k.d) this.shocks.splice(i, 1); else d.add(k.st ?? Dec.Shock, k.x, k.z, k.r, 0, k.c, 1, k.t / k.d, k.y); }
     this.ghosts.update(dt, f.views, this.kits); d.end(dt); this.rib.update(dt, f.camera); this.parts.update(dt, b);
   }
   private balls(b: BallState, dt: number, f: FxFrame, s: MatchState) {
@@ -102,9 +116,9 @@ export class Fx {
     if (up > .55) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
     const live = this.sup.update(dt, b, b.superT > 0 && s.phase !== Phase.Kickoff);
     if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); const want = live ? 46 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
-    const want = f.settings.ballTrail && !live && b.owner < 0 ? clamp((sp - 6) / 14) : 0;
+    if (b.owner >= 0) this.hot = 0; const hot = this.hot, want = f.settings.ballTrail && !live && b.owner < 0 ? clamp((sp - (hot ? 5 : 10)) / 13) : 0; // an ordinary pass needs no comet's tail
     if (want > 0 && this.trail <= 0) { this.rib.begin(0, Rib.Soft, W, W, .3, .5); this.rib.begin(1, Rib.Neon, this.kits[0][0], W, .34, .8); }
-    if (want > 0) { const t = b.last >= 0 ? teamOf(b.last) : 0, c = this.kits[t][0]; this.rib.tint(0, W, c, .25 + want * .4); this.rib.push(0, b.x, b.y, b.z, .22 + want * .2); this.rib.tint(1, c, c, curl * want); if (curl > .15) this.rib.push(1, b.x, b.y + .06 * Math.sin(this.t * 40), b.z, .1 + curl * .08); }
+    if (want > 0) { const t = b.last >= 0 ? teamOf(b.last) : 0, c = this.kits[t][0]; this.rib.tint(0, W, c, .18 + want * (.3 + .45 * hot)); this.rib.push(0, b.x, b.y, b.z, .2 + want * (.1 + .16 * hot)); this.rib.tint(1, c, c, curl * want); if (curl > .15) this.rib.push(1, b.x, b.y + .06 * Math.sin(this.t * 40), b.z, .1 + curl * .08); }
     else if (this.trail > 0) { this.rib.end(0); this.rib.end(1); } this.trail = want;
   }
   private players(s: MatchState, dt: number, f: FxFrame) {
@@ -126,8 +140,8 @@ export class Fx {
     else if (k === P_.magnet) { const b = f.state.ball, d = Math.hypot(b.x - p.x, b.z - p.z); if (d < 4 && this.rand() < .6) { v.anchor(this.rand() < .5 ? 'footL' : 'footR', a); this.rib.bolt(8 + (i % 4), a.x, a.y, a.z, b.x, b.y, b.z, .09, c, this.rand, .1); } }
   }
   /** Put one of everything rare on stage so its shader is compiled on the loading card. */
-  warm(views: CharacterView[]) { this.ghosts.warm(views); this.parts.emit({ n: 1, x: 0, y: -9, z: 0, life: .1, size: .01, color: W, spr: Spr.Glow }); }
+  warm(views: CharacterView[]) { this.ghosts.warm(views); this.sup.shells.warm(true); this.parts.emit({ n: 1, x: 0, y: -9, z: 0, life: .1, size: .01, color: W, spr: Spr.Glow }); }
   /** Before a camera cut to another moment in time: nothing from the old moment may linger. */
-  clear() { this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; }
+  clear() { this.sup.shells.warm(false); this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; this.hot = 0; }
   dispose() { for (const x of [this.parts, this.rib, this.dec, this.markers, this.sup, this.picks, this.ghosts]) x.dispose(); this.peel.geometry.dispose(); (this.peel.material as THREE.Material).dispose(); this.light?.dispose(); this.root.removeFromParent(); }
 }

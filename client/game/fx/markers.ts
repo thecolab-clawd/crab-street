@@ -19,10 +19,12 @@ export class Markers {
     const mk = (geo: THREE.BufferGeometry, order: number, color: string) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false }), 6); m.frustumCulled = false; m.renderOrder = order; m.count = 0; m.setColorAt(0, this.c); m.name = 'fx-arrows'; return m; };
     this.back = mk(gb, 30, '#0b0a0c'); this.mesh = mk(g, 31, '#ffffff');
   }
-  setKits(a: string, b: string) { this.kits[0].set(a); this.kits[1].set(b); }
+  setKits(a: THREE.Color, b: THREE.Color) { this.kits[0].copy(a); this.kits[1].copy(b); }
   reset() { this.marks.length = 0; }
   update(dt: number, s: MatchState, defs: ControllerDef[], local: readonly number[], set: Settings, cam: THREE.Camera, dec: Decals, parts: Particles, quiet: boolean) {
     this.time += dt; let n = 0;
+    // Whose side: every outfielder stands on solid team colour, always, whatever the marker setting says. People on this sofa stand on a bigger, louder one.
+    if (!quiet) for (let i = 0; i < OUTFIELD && i < s.players.length; i++) { const p = s.players[i], me = s.controls.some(k => k.body === i && local.includes(k.slot)); dec.add(Dec.Kit, p.x, p.z, (me ? .74 : .62) / (1 + p.y * .25), 0, this.kits[teamOf(i)], 1 / (1 + p.y * .5), me ? 1 : 0, .012); }
     if (!quiet) for (const ctl of s.controls) {
       const def = defs.find(d => d.slot === ctl.slot), p = s.players[ctl.body]; if (!def || !p) continue; const mine = local.includes(ctl.slot);
       if (!mine && set.playerMarkers === 'mine') continue; // the ring colour matters for people on this sofa first
@@ -33,7 +35,7 @@ export class Markers {
       const was = m.t; m.t = Math.min(1, m.t + dt / MOVE); const e = smooth(m.t); m.at.set(lerp(m.from.x, p.x, e), p.y * e, lerp(m.from.z, p.z, e));
       if (m.t < 1 && mine) parts.emit({ n: 2, x: m.at.x, y: .25, z: m.at.z, life: .28, size: .28, size2: .02, color: m.color, gain: 1.5, add: 1, spr: Spr.Glow });
       const land = was < 1 && m.t >= 1; if (land && mine) dec.add(Dec.Shock, p.x, p.z, 1.6, 0, m.color, 1, .1);
-      const r = (mine ? .84 : .7) * (1 + .55 * (1 - smooth(m.t)));
+      const r = (mine ? 1.02 : .86) * (1 + .55 * (1 - smooth(m.t)));
       dec.add(Dec.Ring, m.at.x, m.at.z, r, p.face, m.color, mine ? 1 : .55);
       if (mine) {
         m.charge = lerp(m.charge, p.charge, damp(p.charge > m.charge ? 60 : 14, dt));
@@ -48,10 +50,6 @@ export class Markers {
           this.mesh.setMatrixAt(n, this.o.matrix); this.back.setMatrixAt(n, this.o.matrix); this.mesh.setColorAt(n, m.color); this.back.setColorAt(n, this.c.set('#ffffff')); n++;
         }
       }
-    }
-    if (!quiet && set.playerMarkers !== 'mine') { // quiet kit-coloured discs for everybody else
-      const myTeams = local.map(l => defs.find(d => d.slot === l)?.team);
-      for (let i = 0; i < OUTFIELD && i < s.players.length; i++) { if (s.players[i].slot >= 0) continue; if (set.playerMarkers === 'team' && !myTeams.includes(teamOf(i))) continue; dec.add(Dec.Kit, s.players[i].x, s.players[i].z, .62, 0, this.kits[teamOf(i)], .5); }
     }
     this.mesh.count = this.back.count = n; this.mesh.visible = this.back.visible = n > 0;
     if (n) { this.mesh.instanceMatrix.needsUpdate = this.back.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = this.back.instanceColor!.needsUpdate = true; }

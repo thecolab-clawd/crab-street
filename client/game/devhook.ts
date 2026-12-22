@@ -1,6 +1,7 @@
 // window.__cs: lets tools and tests drive the game by hand. Loaded only for debug builds or ?dev.
 import type { MatchConfig, MatchState, PlayerInput, Settings, SimEvent } from '../../shared/types.ts';
 import type { App } from './app.ts';
+import { RIG } from './cameras.ts';
 import type { SlotDevice } from '../ui/api.ts';
 import { makeConfig, type SetupOpts } from '../../shared/setup.ts';
 import { step, think, createBrain, emptyInput } from '../../shared/sim/index.ts';
@@ -11,7 +12,7 @@ export function installDevHook(app: App, settings: () => Settings) {
   let clock = 0; const log: SimEvent[] = []; let tapped: unknown = null;
   const tap = () => { const s = app.engine?.runner.session; if (!s || s === tapped) return; tapped = s; const d = s.drain.bind(s); s.drain = () => { const e = d(); log.push(...e); if (log.length > 4000) log.splice(0, 2000); return e; }; };
   const cs = {
-    app, settings, log, makeConfig, sim: { step, think, createBrain, emptyInput }, get engine() { return app.engine; }, get runner() { return app.engine?.runner; }, get session() { return app.engine?.runner.session ?? null; }, get state() { return app.engine?.runner.session?.view() ?? null; }, get drawn() { return app.engine?.runner.state ?? null; },
+    app, settings, log, makeConfig, rig: RIG, sim: { step, think, createBrain, emptyInput }, get engine() { return app.engine; }, get runner() { return app.engine?.runner; }, get session() { return app.engine?.runner.session ?? null; }, get state() { return app.engine?.runner.session?.view() ?? null; }, get drawn() { return app.engine?.runner.state ?? null; },
     /** Start a match from JSON. `devices` defaults to nothing plugged in: use script() or bots. */
     async start(o: SetupOpts = {}, devices: SlotDevice[] = []) { const c = makeConfig(o); await app.startMatch(c, devices); tap(); app.ui?.matchStarted?.(c, devices, false); return c.id; },
     script(slot: number, f: Script | null) { if (!f) app.script.delete(slot); else if (Array.isArray(f)) { let n = 0; app.script.set(slot, () => full(f[Math.min(n++, f.length - 1)])); } else app.script.set(slot, (s, t) => { const r = f(s, t); return r && full(r); }); },
