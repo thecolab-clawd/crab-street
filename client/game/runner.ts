@@ -1,6 +1,6 @@
 // Plays any MatchSession: samples input, advances the session, and shows the result. Nothing in here can change the outcome of a match.
 import * as THREE from 'three';
-import type { BallView, CharacterView, CourtView, MatchSession, MatchState, Settings, SimEvent } from '../../shared/types.ts';
+import type { Appearance, BallView, CharacterView, CourtView, MatchSession, MatchState, Settings, SimEvent } from '../../shared/types.ts';
 import { Phase } from '../../shared/types.ts';
 import { DT, OUTFIELD, attackDir, teamOf } from '../../shared/constants.ts';
 import type { Stage } from '../render/index.ts';
@@ -31,13 +31,13 @@ export class Runner {
   session: MatchSession | null = null; fx: Fx | null = null; views: CharacterView[] = []; ball: BallView | null = null; show: Show | null = null; feel = new TimeFeel(false);
   /** Set by tools to hold one camera still. */
   freeCam: ((cam: THREE.PerspectiveCamera, s: MatchState) => void) | null = null;
-  time = 0; paused = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0;
+  time = 0; paused = false; private rec: Recorder | null = null; private push = 0; private lastOwner = -1; private world = new THREE.Vector3(); private neutral = emptyInput(); private rx = new THREE.Vector3(); private drawn: MatchState | null = null; jsMs = 0; private looks: Appearance[] = [];
   constructor(readonly stage: Stage, private court: () => CourtView | null, private d: RunnerDeps) { this.overlay = new Overlay(() => d.settings().reducedMotion); }
   get state(): MatchState | null { return this.drawn; }
   /** Bodies are built a few per task so the loading card keeps moving. */
   async start(session: MatchSession, devices: ReadonlyMap<number, string>, progress: (f: number) => void) {
     this.stop(); this.session = session; this.devices.clear(); devices.forEach((v, k) => this.devices.set(k, v)); const c = session.config, q = this.stage.quality, s = session.view();
-    for (let i = 0; i < s.players.length; i++) { const v = createCharacter(c.lineup[i].look, c.teams[teamOf(i)].kit, { quality: q }); this.views.push(v); this.stage.scene.add(v.root); progress((i + 1) / (s.players.length + 2)); await nextFrame(); if (this.session !== session) return; }
+    for (let i = 0; i < s.players.length; i++) { const v = createCharacter(c.lineup[i].look, c.teams[teamOf(i)].kit, { quality: q }); this.views.push(v); this.looks[i] = c.lineup[i].look; this.stage.scene.add(v.root); progress((i + 1) / (s.players.length + 2)); await nextFrame(); if (this.session !== session) return; }
     this.ball = createBall(c.ball, this.stage); this.stage.scene.add(this.ball.root); const P = this.stage.preset;
     this.fx = new Fx({ scene: this.stage.scene, density: P.particles, shadows: q !== 'low', ghosts: q !== 'low', light: P.lights >= 2, flash: (a, b) => this.stage.flash(a, b) }, c);
     this.rec = new Recorder(s.players.length); this.feel = new TimeFeel(session.online); this.cams.reset(); this.exc.reset(); this.push = 0; this.paused = false;
@@ -57,7 +57,7 @@ export class Runner {
     const ss = this.session, show = this.show, fx = this.fx; if (!ss || !show || !fx || !this.ball || !this.rec) return; const t0 = performance.now(), set = this.d.settings(), scale = this.paused ? 0 : this.feel.update(dt), wdt = dt * scale; this.time += wdt; const { d } = this;
     // 1. Advance. Online the session always gets the real time, whatever the picture is doing.
     const before = ss.view(); if (ss.online) ss.update(dt, this.inputFor); else if (!this.paused && !show.holds(before)) { ss.update(wdt, this.inputFor); for (let i = 0; i < 400 && show.hurry(ss.view()); i++) ss.update(DT, () => this.neutral); }
-    const live = ss.view(), events = ss.drain(), c = ss.config; if (!this.paused && !show.replaying) this.rec.push(live, events, wdt);
+    if (ss.online) this.relook(); const live = ss.view(), events = ss.drain(), c = ss.config; if (!this.paused && !show.replaying) this.rec.push(live, events, wdt);
     for (const e of events) this.event(e, live);
     // 2. The film crew may overrule both the camera and the moment being shown.
     const want = sending(live) && !show.cinematic ? 1 : 0; this.push += (want - this.push) * damp(want ? 5 : 2.2, dt);
@@ -88,8 +88,8 @@ export class Runner {
       case 'goal': feel.hit(.11); feel.ramp(.3, .35, .5); cams.shake(.85); cams.kick(1); break;
     }
   }
-  /** Bodies wear what the match says: called when a remote player joins or changes. */
-  relook() { const c = this.session?.config; if (c) this.views.forEach((v, i) => v.setLook(c.lineup[i].look, c.teams[teamOf(i)].kit)); }
+  /** Online, people come and go mid-match and bring their own faces. */
+  private relook() { const c = this.session!.config; this.views.forEach((v, i) => { const l = c.lineup[i].look; if (l !== this.looks[i]) { this.looks[i] = l; v.setLook(l, c.teams[teamOf(i)].kit); } }); }
   setPaused(p: boolean) { if (!this.session || this.session.online) return; this.paused = p; this.session.setPaused(p); this.d.audio.setMode(p ? 'paused' : 'play'); }
   stop() {
     this.views.forEach(v => v.dispose()); this.views.length = 0; this.ball?.dispose(); this.ball?.root.removeFromParent(); this.ball = null; this.fx?.dispose(); this.fx = null; this.show = null; this.rec = null; this.drawn = null; this.overlay.clear(); this.stage.setFocus(0);

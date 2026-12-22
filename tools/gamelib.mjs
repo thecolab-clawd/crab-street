@@ -6,7 +6,11 @@ export const args = Object.fromEntries(process.argv.slice(2).filter(a => a.start
 const OUT = path.join(root, args.out || '.tmp/game');
 export async function build() {
   fs.mkdirSync(OUT + '/public', { recursive: true }); fs.cpSync(root + '/public', OUT + '/public', { recursive: true }); fs.rmSync(OUT + '/public/chunks', { recursive: true, force: true });
-  await esbuild.build({ entryPoints: [root + '/client/main.ts'], bundle: true, format: 'esm', splitting: true, outdir: OUT + '/public', entryNames: 'game', chunkNames: 'chunks/[name]-[hash]', target: 'es2022', define: { DEBUG: 'true' }, loader: { '.glsl': 'text', '.bin': 'binary' }, logLevel: 'error', sourcemap: args.map ? 'inline' : false });
+  // Six people edit this tree; a file caught mid-save is worth a short wait, not a crash.
+  for (let n = 0; ; n++) try { await bundle(); return; } catch (e) { if (n > 20) throw e; if (!n) console.log('  tree does not build right now, waiting:', String(e.message).split('\n')[1]); await new Promise(r => setTimeout(r, 6000)); }
+}
+async function bundle() {
+  await esbuild.build({ entryPoints: [root + '/client/main.ts'], bundle: true, format: 'esm', splitting: true, outdir: OUT + '/public', entryNames: 'game', chunkNames: 'chunks/[name]-[hash]', target: 'es2022', define: { DEBUG: 'true' }, loader: { '.glsl': 'text', '.bin': 'binary' }, logLevel: 'silent', sourcemap: args.map ? 'inline' : false });
 }
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary' };
 export async function serve() {
@@ -23,8 +27,8 @@ export async function open(url, { w = 640, h = 360, quality = 'low', settings = 
   const b = browser ?? await launch(); const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale }), page = await ctx.newPage(), errors = [];
   page.on('console', m => { if (m.type() === 'error' || args.verbose) { errors.push(m.text()); console.log('  [page]', m.text().slice(0, 600)); } }); page.on('pageerror', e => { errors.push(String(e.stack || e)); console.log('  [pageerror]', String(e.stack || e).slice(0, 900)); });
   if (init) await page.addInitScript(init.fn, init.arg);
-  await page.goto(url + '?dev' + query); await page.waitForFunction(() => window.__cs, null, { timeout: 60000 });
-  await page.evaluate(([q, st]) => { Object.assign(__cs.settings(), { quality: q, ...st }); __cs.manual(); }, [quality, settings]); await page.waitForFunction(() => __cs.engine, null, { timeout: 120000 });
+  await page.goto(url + '?dev' + query, { timeout: 180000, waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.__cs, null, { timeout: 300000 });
+  await page.evaluate(([q, st]) => { Object.assign(__cs.settings(), { quality: q, ...st }); __cs.manual(); }, [quality, settings]); await page.waitForFunction(() => __cs.engine, null, { timeout: 300000 });
   await page.evaluate(([q]) => { __cs.engine.applySettings({ ...__cs.settings(), quality: q }); }, [quality]); return { b, ctx, page, errors };
 }
 export const jpeg = async (page, file, q = .86) => { const d = await page.evaluate(q => __cs.jpeg(q), q); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(d.split(',')[1], 'base64')); return file; };

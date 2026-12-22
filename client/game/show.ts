@@ -38,7 +38,7 @@ export class Show {
   }
   skip() {
     if (this.h.overlay.wiping) return;
-    if (this.mode === 'intro') { this.t = 1e3; return; }
+    if (this.mode === 'intro') { this.t = 1e3; return; } if (this.mode === 'over') { if (this.wall > 1.2) this.finish(); return; }
     if (this.mode === 'replay' || (this.mode === 'goal' && this.t > .8 && !this.online)) this.h.overlay.wipe('', this.cfg.teams[this.goalInfo?.team ?? 0].kit, () => this.toPlay(true), .45);
   }
   private toPlay(done: boolean) { this.h.overlay.replay(false, ''); this.h.overlay.names([]); if (this.replayState) { this.h.clear(); this.h.mode('play'); } this.replayState = null; this.mode = 'play'; this.blend = 1; this.played = done; }
@@ -122,12 +122,13 @@ export class Show {
     return { pose: this.p, dt: r.dt };
   }
   private nextReel(live: MatchState) {
-    this.reel++; this.t = 0; const had = !!this.replayState; this.replayState = null; if (had) { this.h.clear(); this.h.mode('play'); } if (this.reel % 5 === 3 && this.best) this.beginReplay(this.best, 0, true); void live;
+    this.reel++; this.t = 0; const had = !!this.replayState; this.replayState = null; if (had) { this.h.clear(); this.h.mode('play'); } if (this.reel === 1 && this.best && this.best !== this.clip) this.beginReplay(this.best, 0, true); void live;
   }
   private doOver(dt: number, live: MatchState): { pose: Pose; dt: number } {
-    const win = live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; if (this.wall > 3.4 && !this.doneSent) { this.doneSent = true; this.h.done(); }
-    if (this.replayState) { const r = this.film(dt); if (r.end) this.nextReel(live); return { pose: this.p, dt: r.dt }; }
-    const k = this.reel % 5, dur = k === 0 ? 4.2 : 3.6; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, live, this.p); if (this.t >= dur) this.nextReel(live); return { pose: this.p, dt };
+    const win = live.score[0] === live.score[1] ? (this.goalInfo?.team ?? 0) : live.score[0] > live.score[1] ? 0 : 1; this.wall += dt; 
+    if (this.replayState) { const r = this.film(dt); if (r.end) { this.finish(); this.nextReel(live); } return { pose: this.p, dt: r.dt }; }
+    const k = this.reel % 4, dur = k === 0 ? 3.6 : 3.2; (k === 0 ? group(win) : winners(win, k - 1))(this.t, dur, live, this.p); if (this.t >= dur) { this.nextReel(live); if (!this.replayState) this.finish(); } return { pose: this.p, dt };
   }
+  private finish() { if (!this.doneSent) { this.doneSent = true; this.h.done(); } }
   private wall = 0; private doneSent = false; private angled = false; private angle = .6;
 }

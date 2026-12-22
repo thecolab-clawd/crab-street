@@ -29,7 +29,7 @@ export class Engine {
   local(config: MatchConfig) { return createLocalSession(config, config.controllers.map(c => c.slot)); }
   stopMatch() { this.runner.stop(); this.playing = false; }
   frame(dt: number) {
-    if (this.playing) { this.runner.frame(dt); if (this.runner.session) { this.stage.render(dt); this.solid(); } } else this.menu.frame(dt);
+    if (this.playing) { this.runner.frame(dt); if (this.runner.session) { this.stage.render(dt); if (this.menu.showing) this.menu.frame(dt, true); this.solid(); } } else this.menu.frame(dt);
     if (!this.playing && this.menuCourt()) this.solid();
   }
   /** Effects leave odd alpha behind; in a match the page must never show through. */

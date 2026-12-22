@@ -5,7 +5,7 @@ import { clamp, rng, smooth } from './util.ts';
 
 const torn = (seed: number) => { const r = rng(seed), a: string[] = [], N = 26; for (let i = 0; i <= N; i++) a.push(`${(3 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); for (let i = N; i >= 0; i--) a.push(`${(92 + r() * 5).toFixed(1)}% ${(i / N * 100).toFixed(1)}%`); return `polygon(${a.join(',')})`; };
 const css = `
-#cs-film{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5;font-family:Anton,Impact,'Arial Narrow',sans-serif;contain:strict}
+#cs-film{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5;font-family:var(--disp,Impact,'Arial Narrow',sans-serif);contain:strict}
 #cs-film .sheet{position:absolute;top:-6%;height:112%;width:150%;left:0;visibility:hidden;will-change:transform}
 #cs-film .word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(34vh,26vw);line-height:.8;letter-spacing:-.02em;text-transform:uppercase;white-space:nowrap;transform:rotate(-4deg)}
 #cs-film .plate{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;will-change:transform;text-align:center}
@@ -18,7 +18,7 @@ export interface Plate { name: string; sub: string; x: number; y: number; show: 
 export class Overlay {
   readonly el = document.createElement('div'); private sheet: HTMLDivElement[] = []; private word: HTMLDivElement; private plates: { el: HTMLDivElement; b: HTMLElement; i: HTMLElement; key: string; on: boolean }[] = []; private rep: HTMLDivElement; private bars: HTMLDivElement[] = []; private wipeT = -1; private wipeD = .62; private cut: (() => void) | null = null; private barK = -1; private repOn = false; private hint = '';
   constructor(reduced: () => boolean) {
-    this.reduced = reduced; this.el.id = 'cs-film'; const st = document.createElement('style'); st.textContent = css; this.el.append(st);
+    this.reduced = reduced; this.el.id = 'cs-film'; const st = new CSSStyleSheet(); st.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, st]; // our server's CSP forbids inline <style>
     for (let i = 0; i < 2; i++) { const b = document.createElement('div'); b.className = 'bar'; b.style[i ? 'bottom' : 'top'] = '0'; b.style.transform = `translateY(${i ? 101 : -101}%)`; this.bars.push(b); this.el.append(b); }
     this.rep = document.createElement('div'); this.rep.className = 'rep'; this.rep.innerHTML = 'Again<small></small>'; this.el.append(this.rep);
     for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.className = 'plate'; const b = document.createElement('b'), k = document.createElement('i'); e.append(b, k); this.el.append(e); this.plates.push({ el: e, b, i: k, key: '', on: false }); }
