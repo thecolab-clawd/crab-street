@@ -132,6 +132,7 @@ export interface Appearance {
   skin: string;               // hex
   head: number;               // face shape preset
   eyes: string; brows: string; nose: string; mouth: string; // cosmetic ids
+  eyeColor?: string;          // iris, hex
   hair: string; hairColor: string; hairTip: string; beard: string;
   hat: string; glasses: string; mask: string;
   top: string; topColor: string; topColor2: string; topPattern: Kit['pattern']; // top colours are replaced by the team kit when useKit
