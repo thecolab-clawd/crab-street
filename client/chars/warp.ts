@@ -58,7 +58,7 @@ export function makeWarp(look: Appearance): Warp {
   const face = (x0: number, y0: number, z0: number) => {
     let x = x0, y = y0, z = z0; const X = Math.abs(x0), s = x0 < 0 ? -1 : 1;
     if (y0 > 1.47) {
-      const low = ss(1.655, 1.545, y0) * ss(1.47, 1.52, y0 + z0 * 0.4), front = ss(-0.03, 0.05, z0), up = ss(1.62, 1.76, y0);
+      const gate = ss(1.47, 1.505, y0), low = ss(1.655, 1.545, y0) * ss(1.47, 1.52, y0 + z0 * 0.4) * gate, front = ss(-0.03, 0.05, z0), up = ss(1.62, 1.76, y0);
       // Eyes first: scale about each centre so socket, lids and eyeball agree.
       if (eye.size && z0 > 0) { const dx = X - EYE[0], dy = y0 - EYE[1], dz = z0 - EYE[2], r = Math.sqrt(dx * dx + dy * dy + dz * dz), k = eye.size * (1 - ss(0.036, 0.062, r)); x += s * dx * k; y += dy * k; z += dz * k; }
       // Nose, about its root.
@@ -70,9 +70,9 @@ export function makeWarp(look: Appearance): Warp {
       }
       const mw = g1(X, 0, 0.045) * g1(y0, 1.567, 0.019) * ss(0.06, 0.09, z0);
       if (mw > 0.001) { y += (y0 - 1.567) * mouth.full * mw * 1.3; z += mouth.full * 0.0055 * mw * g1(X, 0, 0.026); x += x0 * mouth.w * mw; y += mouth.smirk * mw * ss(0.012, 0.034, x0); }
-      x += x0 * (f.jawW * low + f.skullW * up + f.chinW * ss(1.565, 1.525, y0) * ss(0.03, 0.07, z0)) + s * (f.cheek * g1(y0, 1.59, 0.04) * front * ss(0.02, 0.06, X) + f.cheekbone * g1(y0, 1.628, 0.022) * front * ss(0.03, 0.065, X));
+      x += x0 * (f.jawW * low + f.skullW * up + f.chinW * ss(1.565, 1.525, y0) * ss(0.03, 0.07, z0) * gate) + s * (f.cheek * g1(y0, 1.59, 0.04) * front * ss(0.02, 0.06, X) + f.cheekbone * g1(y0, 1.628, 0.022) * front * ss(0.03, 0.065, X));
       z += f.cheek * 0.7 * g1(y0, 1.59, 0.035) * g1(X, 0.05, 0.03) * front + f.brow * g1(y0, 1.688, 0.016) * front * ss(0.1, 0.06, X) + f.chin * 0.8 * g1(y0, 1.525, 0.025) * ss(0.04, 0.08, z0);
-      y += (y0 - EYE[1]) * (y0 < EYE[1] ? f.faceL * ss(1.44, 1.52, y0 + z0 * 0.4) : f.skullH + f.faceL * 0.25) - f.chin * ss(1.565, 1.52, y0) * front;
+      y += (y0 - EYE[1]) * (y0 < EYE[1] ? f.faceL * ss(1.44, 1.52, y0 + z0 * 0.4) * gate : f.skullH + f.faceL * 0.25) - f.chin * ss(1.565, 1.52, y0) * front * gate;
       if (f.ears) { const e = ss(0.106, 0.116, X) * ss(1.59, 1.61, y0) * ss(1.7, 1.685, y0) * ss(0.03, 0.015, z0) * ss(-0.05, -0.035, z0); x += s * (X - 0.107) * f.ears * e; y += (y0 - 1.645) * f.ears * e; }
       if (f.age) z -= 0.003 * g1(X, 0.046, 0.012) * g1(y0, 1.622, 0.008) * front; // tired eyes
     } else if (b.belly || b.bust) {

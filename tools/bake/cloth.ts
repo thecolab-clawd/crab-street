@@ -24,7 +24,7 @@ export interface TopSpec {
   off: number;                        // gap over the shoulders and chest
   rx: readonly number[]; rz: readonly number[]; // half width / half depth of the body tube by height
   hem: number; hemDip?: number;       // hem height, extra drop at the back
-  neckR?: number; neckY?: number; neckTilt?: number; vee?: number;
+  neckR?: number; neckY?: number; nape?: number; vee?: number;
   sleeve?: { end: number; r: readonly number[]; bunch?: [number, number, number, number][] }; // radius by distance down the arm
   armhole?: number;                   // sleeveless: how far off the arm the cloth stops
   fold?: number; thick?: number; creases?: Crease[]; disp?: (x: number, y: number, z: number) => number;
@@ -33,7 +33,7 @@ export interface Top { f: Sdf; sleeve: Sdf | null; neckCut: Sdf; hemCut: Sdf; ar
 const zc = -0.008;
 export function makeTop(s: TopSpec): Top {
   const th = max(s.thick ?? 0, 0.0085), fold = s.fold ?? 1, cr = s.creases ? creases(s.creases) : () => 0;
-  const nR = s.neckR ?? 0.077, nY = s.neckY ?? 1.42, tilt = s.neckTilt ?? 0.5;
+  const nR = s.neckR ?? 0.077, nY = s.neckY ?? 1.42;
   const sleeve0: Sdf | null = s.sleeve ? (x, y, z) => {
     const q = s.sleeve!, a = armA(x, y), u = armU(x, y), w = z + 0.02 - 0.02 * sstep(0.3, 0.5, a), R = prof(q.r, a) - 0.03 * sstep(0.05, -0.03, a), ang = Math.atan2(w, u);
     let d = max(hypot(u - 0.006 * sstep(0, 0.2, a), w) - R, -0.05 - a); d = smin(d, arm(abs(x), y, z) - s.off, 0.02);
@@ -44,16 +44,16 @@ export function makeTop(s: TopSpec): Top {
     const X = abs(x), rx = prof(s.rx, y), rz = prof(s.rz, y), k = hypot(X / rx, (z - zc) / rz);
     let d = max((k - 1) * min(rx, rz) * (0.75 + 0.25 * min(1, k)), y - 1.36);
     // Over the hips it must clear whatever trousers are underneath.
-    const hipGap = lerp(s.off, max(s.off, 0.03), sstep(1.06, 0.97, y)), under = min(torso(x, y, z), y < 1.0 ? leg(X, y, z) : 1); d = smin(d, under - hipGap, 0.05);
+    const hipGap = lerp(s.off, max(s.off, 0.025), sstep(1.06, 0.97, y)), under = min(torso(x, y, z), y < 1.0 ? leg(X, y, z) : 1); d = smin(d, under - hipGap, 0.05);
     if (y > 1.1 && X > 0.08) d = smin(d, sleeve0 ? max(sleeve0(x, y, z), seamE(x, y) - 0.12) : max(arm(X, y, z) - s.off, armA(x, y) - 0.05), 0.035);
     // Gentle hang: long vertical undulations that grow towards the hem, pulls from the armpit, and named creases.
     const low = sstep(1.28, s.hem, y), ang = Math.atan2(x, z - zc);
     d -= fold * low * 0.0058 * (sin(ang * 5 + 1.7 * noise(x * 6, y * 3, 3) + y * 7) * 0.6 + noise(x * 15, y * 4.5, z * 15) * 0.8);
     d -= fold * 0.0024 * noise(x * 11 + 4, y * 11, z * 11) + cr(x, y, z); if (s.disp) d -= s.disp(x, y, z);
     if (sleeve0) { const e = seamE(x, y) / 0.0035; if (abs(e) < 3) d += 0.0026 * exp(-e * e); }     // stitched-in shoulder seam
-    return min(d, torso(x, y, z) - 0.005);
+    return min(d, (y > 1.3 ? smin(torso(x, y, z), neck(x, y, z), 0.03) : torso(x, y, z)) - 0.0055);
   };
-  const neckCut: Sdf = (x, y, z) => { const cy = nY + 0.045 + 0.2 * (0.5 - tilt) * z; let c = y < cy ? ellipsoid(x, y, z, 0, cy, 0.0, nR * 1.06, 0.088, nR * 1.34) : max(hypot(x / 1.06, z / 1.34) - nR, cy - y); if (s.vee) c = min(c, max(abs(x) - (y - (nY - s.vee)) * 0.52, -z, nY - s.vee - y) * 0.85); return c; };
+  const neckCut: Sdf = (x, y, z) => { const cy = nY + 0.045 + (s.nape ?? 0.35) * max(0, -z - 0.01); let c = y < cy ? ellipsoid(x, y, z, 0, cy, 0.0, nR * 1.06, 0.088, nR * 1.34) : hypot(x / 1.06, z / 1.34) - nR; if (s.vee) c = min(c, max(abs(x) - (y - (nY - s.vee)) * 0.52, -z, nY - s.vee - y) * 0.85); return c; };
   const hemCut: Sdf = (x, y, z) => s.hem - (s.hemDip ?? 0) * sstep(0.05, -0.09, z) + 0.004 * sin(x * 16 + z * 9) - y;
   const armCut = s.armhole !== undefined ? ((x, y, z) => min(arm(abs(x), y, z) - s.armhole!, max(0.176 - abs(x), 1.25 - y)) ) as Sdf : null;
   // Past the seam the sleeve is just its own tube; near it both pieces share one surface, so the join is flush.
@@ -83,9 +83,9 @@ export const topPieces = (t: Top, o: { tris?: number; sleeveTris?: number; colla
   const y0 = s.hem - (s.hemDip ?? 0) - 0.02;
   out.push({ sdf: t.shell, ...box3(0.36, y0, 1.52, -0.24, 0.24), lo: [-0.36, y0, T3[2]], cell: 0.0038, tris: o.tris ?? 5600, mat: inner(t.f, o.mat ?? MAT.top), bones: topW(s.hem), ao: 0.9, slack: 1.5, detail: (_x, y) => (y > 1.3 ? 1.4 : 1) });
   if (t.sleeveShell) out.push({ sdf: t.sleeveShell, ...box3(0.72, 0.84, 1.52, -0.18, 0.18), cell: 0.0038, tris: o.sleeveTris ?? (s.sleeve!.end > 0.3 ? 4200 : 1900), mat: inner(t.sleeve!, o.sleeveMat ?? MAT.sleeve), bones: sleeveSeamW(s.hem), ao: 0.9, slack: 1.5, occ: t.shell });
-  if (o.collar !== false) { const h = o.collar ?? 0.0095; out.push({ sdf: (x, y, z) => (y < 1.2 ? 1 : max(bandS(t.neckCut(x, y, z) + h * 0.3, t.f(x, y, z) + 0.0012, h, 0.0046), y - (s.neckY ?? 1.42) - 0.075 + 0.45 * z)), ...box3(0.16, 1.2, 1.52, -0.16, 0.18), cell: 0.0026, tris: 1100, lod: [0.35, 0.14], mat: o.collarMat ?? rib, bones: bodyW, ao: 0.6 }); }
+  if (o.collar !== false) { const h = o.collar ?? 0.0095; out.push({ sdf: (x, y, z) => (y < 1.2 ? 1 : max(bandS(t.neckCut(x, y, z) + h * 0.3, t.f(x, y, z) + 0.0012, h, 0.0046), y - (s.neckY ?? 1.42) - 0.125 + 0.45 * z)), ...box3(0.16, 1.2, 1.52, -0.16, 0.18), cell: 0.0026, tris: 1100, lod: [0.35, 0.14], mat: o.collarMat ?? rib, bones: bodyW, ao: 0.6 }); }
   if (o.hemBand) out.push({ sdf: (x, y, z) => bandS(t.hemCut(x, y, z) + o.hemBand! * 0.75, t.f(x, y, z) + 0.001, o.hemBand!, 0.0052, 0.004), ...box3(0.3, y0 - 0.03, s.hem + 0.11, -0.24, 0.24), cell: 0.0036, tris: 1300, lod: [0.4, 0.14], mat: rib, bones: topW(s.hem), ao: 0.7 });
-  if (o.cuff && t.sleeve) out.push({ sdf: (x, y, z) => bandS(armA(x, y) - s.sleeve!.end + o.cuff! * 0.6, t.sleeve!(x, y, z) + 0.001, o.cuff!, 0.005, 0.0035), ...box3(0.72, 0.84, 1.45, -0.16, 0.16), cell: 0.003, tris: 1100, lod: [0.4, 0.16], mat: rib, bones: sleeveW, ao: 0.7 });
+  if (o.cuff && t.sleeve) out.push({ sdf: (x, y, z) => max(bandS(armA(x, y) - s.sleeve!.end + o.cuff! * 0.6, t.sleeve!(x, y, z) + 0.001, o.cuff!, 0.005, 0.0035), 0.06 - seamE(x, y)), ...box3(0.72, 0.84, 1.45, -0.16, 0.16), cell: 0.003, tris: 1100, lod: [0.4, 0.16], mat: rib, bones: sleeveW, ao: 0.7 });
   if (o.bindArm && t.armCut) out.push({ sdf: (x, y, z) => (y < 1.1 ? 1 : bandS(t.armCut!(x, y, z) - 0.002, t.f(x, y, z) + 0.001, 0.0062, 0.004)), ...box3(0.3, 1.12, 1.5, -0.2, 0.2), cell: 0.0028, tris: 1000, lod: [0.35, 0.14], mat: rib, bones: bodyW, ao: 0.6 });
   return out;
 };
@@ -115,7 +115,8 @@ export function makeBottom(s: LegSpec): Bottom {
     // Whiskers from the crotch and a soft wobble.
     if (y > 0.72 && z > 0) d -= fold * 0.0035 * exp(-(((y - 0.86 - X * 0.35) / 0.05) ** 2)) * sin((y - X * 0.55) * 210);
     d -= fold * 0.0028 * noise(x * 12, y * 9 + 3, z * 12); if (s.disp) d -= s.disp(x, y, z);
-    return min(d, min(leg(X, y, z), torso(x, y, z)) - 0.0035);
+    d = min(d, min(leg(X, y, z), torso(x, y, z)) - 0.0035);
+    return y < 0.84 ? smax(d, 0.006 * sstep(0.835, 0.8, y) - X, 0.006) : d;   // two legs, not a skirt: an inseam gap below the crotch
   };
   const shell: Sdf = (x, y, z) => { const d = f(x, y, z), lo = s.end - y, hi = y - s.waist; return smax(smax(max(d, -max(d + th, min(-lo - 9, 9), lo > -0.035 ? -1 : 1), -max(d + th, hi > -0.03 ? -1 : 1)), lo, 0.003), hi, 0.003); };
   return { f, shell, cover: (x, y, z) => max(f(x, y, z), s.end + 0.024 - y, y - s.waist + 0.02), s };

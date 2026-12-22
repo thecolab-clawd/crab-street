@@ -57,6 +57,11 @@ const NEG = new Set(['rootX', 'rootRY', 'rootRZ', 'hipX', 'hipRY', 'hipRZ', 'spR
 const MIR = NAMES.map((n, i) => ({ to: PK[flipKey(n) as PoseKey] ?? i, neg: NEG.has(n) ? -1 : 1 }));
 export function mirrorPose(p: Pose, tmp: Pose) { tmp.set(p); for (let i = 0; i < NP; i++) p[MIR[i].to] = tmp[i] * MIR[i].neg; }
 
+const clipCache = new WeakMap<Clip, Clip>();
+export function mirrorClip(c: Clip): Clip { let o = clipCache.get(c); if (!o) { o = {}; for (const k in c) { const n = flipKey(k) as PoseKey, v = c[k as PoseKey]!; o[n] = NEG.has(k) ? v.map((q, i) => (i & 1 ? -q : q)) : v; } clipCache.set(c, o); } return o; }
+/** Everything but the feet: those have their own continuity in feet.ts. */
+const FEET0 = PK.ftXL, FEET1 = PK.plantR;
+
 /** Inertial blending: when the source of motion changes, remember the jump and let it decay instead of cross-fading two clips. */
 export class Inertia {
   private off = new Float32Array(NP); private vel = new Float32Array(NP); private last = new Float32Array(NP); private lastV = new Float32Array(NP); private left = 0; private dur = 0.001; private primed = false;
@@ -67,7 +72,7 @@ export class Inertia {
   apply(p: Pose, dt: number) {
     if (this.pending && this.primed) { for (let i = 0; i < NP; i++) { let d = this.last[i] - p[i]; if (ANGLES.has(i)) d = wrapPi(d); this.off[i] = d; this.vel[i] = this.lastV[i] * 0.5; } }
     this.pending = false;
-    if (this.left > 0) { this.left = Math.max(0, this.left - dt); const u = 1 - this.left / this.dur, w = 1 - u * u * u * (u * (6 * u - 15) + 10), t = this.dur - this.left, e = t * (1 - u) * (1 - u); for (let i = 0; i < NP; i++) p[i] += this.off[i] * w + this.vel[i] * e; }
+    if (this.left > 0) { this.left = Math.max(0, this.left - dt); const u = 1 - this.left / this.dur, w = 1 - u * u * u * (u * (6 * u - 15) + 10), t = this.dur - this.left, e = t * (1 - u) * (1 - u); for (let i = 0; i < NP; i++) if (i < FEET0 || i > FEET1) p[i] += this.off[i] * w + this.vel[i] * e; }
     if (dt > 0) for (let i = 0; i < NP; i++) { const v = (p[i] - this.last[i]) / dt; this.lastV[i] = this.primed ? clamp(v, -12, 12) : 0; }
     this.last.set(p); this.primed = true;
   }

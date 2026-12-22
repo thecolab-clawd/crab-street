@@ -150,7 +150,7 @@ if (kind < 1.5 && kind > .5 || kind > 13.5 && kind < 14.5) {
   }
   float tt = clamp(tattoo(b), 0., 1.); alb = mix(alb, mix(vec3(.02, .035, .05), alb, .14), tt * .9);
 } else if (kind < 2.5 && kind > 1.5) { // hair: paint = (clump shade, along, across)
-  gHair = 1.; float t = vPaint.y; vec2 huv = vec2(vPaint.z * 3.1 + vPaint.x * 7.3, t * 1.2 + vPaint.x * 3.); float s = bumpBy(normal, huv, 7., .0011);
+  gHair = 1.; float t = vPaint.y; vec2 huv = vec2(vPaint.z * 3.1 + vPaint.x * 7.3, t * 1.2 + vPaint.x * 3.); float busy = fwidth(huv.x) / (length(fwidth(vBind)) + 1e-5); busy = 1. - smoothstep(22., 60., busy); float s = mix(.5, bumpBy(normal, huv, 7., .0011 * busy), busy);
   alb = mix(alb, uTip * (vMat < 1.5 ? 1. : .92), vMat < 1.5 ? smoothstep(.42, .85, t + (s - .5) * .2) : 0.); alb *= mix(.55, 1.12, smoothstep(0., .4, t)) * (.72 + .56 * s) * (.86 + .28 * vPaint.x); rgh = .5 + .2 * s;
 } else if (kind < 3.5 && kind > 2.5) {
   vec3 e = vec3(abs(vBind.x) - EYEC.x, vBind.yz - EYEC.yz); float r = length(e.xy), an = atan(e.y, e.x), front = step(0., e.z), ir = EYER * .56, pu = EYER * .27;

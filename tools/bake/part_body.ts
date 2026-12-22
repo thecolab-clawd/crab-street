@@ -17,7 +17,7 @@ part('body', () => [{
     return [z > 0.07 && y < 1.6 && y > 1.53 ? H.lipsMask(x, y, z) : 0, clamp(f), y > 1.62 && z > 0.06 ? sstep(0.006, 0.0, len(x - EYE[0], y - EYE[1], z - EYE[2]) - EYE_R - 0.001) : 0];
   },
   detail: (x, y, z) => (len(abs(x) - EYE[0], y - EYE[1], z - EYE[2]) < 0.041 ? 9 : z > 0.06 && abs(y - 1.568) < 0.026 && abs(x) < 0.055 ? 8 : y > 1.5 ? (z > 0.03 ? 3.6 : abs(x) > 0.095 ? 2.4 : 1.4) : abs(x) > 0.5 ? 1.7 : 0.9),
-  bones: headW, ao: 0.85,
+  bones: headW, ao: 0.85, lean: false,
 }]);
 part('nails', () => [{ sdf: (x, y, z) => H.nails(abs(x), y, z), ...box3(0.74, 0.8, 1.05, -0.08, 0.1), cell: 0.0014, tris: 500, lod: [0.5, 0.5], minLod: 0, mat: MAT.nail, bones: bodyW, ao: 0 }]);
 part('eyes', () => [

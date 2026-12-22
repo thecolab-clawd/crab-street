@@ -12,6 +12,7 @@ export interface Piece {
   occ?: Sdf;                          // what else casts occlusion on this piece
   ao?: number;                        // strength
   minLod?: number;                    // drop entirely at LODs above this
+  lean?: false;                       // take the full budget
   slack?: number;                     // for fields that overestimate distance
 }
 export interface Baked { pos: Float32Array; nor: Float32Array; ao: Float32Array; mat: Uint8Array; paint: Uint8Array; bi: Uint8Array; bw: Uint8Array; lods: Uint32Array[] }
@@ -51,6 +52,8 @@ function nets(p: Piece) {
 const grad = (f: Sdf, x: number, y: number, z: number, e: number): [number, number, number, number] => {
   const a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e), l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l, l / (2 * e)];
 };
+/** Garments and hair carry fine detail in the shader, so they can run leaner than their nominal budgets. */
+const LEAN = 0.8;
 export async function bakePiece(p: Piece): Promise<Baked> {
   await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
   const m = nets(p), n = m.pos.length / 3; if (!n) throw new Error('empty piece');
@@ -62,7 +65,7 @@ export async function bakePiece(p: Piece): Promise<Baked> {
     const w = p.detail?.(x, y, z) ?? 1; for (let k = 0; k < 3; k++) { nor[i * 3 + k] = g[k]; attr[i * 3 + k] = g[k] * w; }
   }
   const scale = MeshoptSimplifier.getScale(m.pos, 3), simp = (src: Uint32Array, tris: number) => MeshoptSimplifier.simplifyWithAttributes(src, m.pos, 3, attr, 3, [0.012 / scale, 0.012 / scale, 0.012 / scale], null, Math.min(src.length, Math.floor(tris) * 3), 1, ['Regularize'])[0];
-  const l0 = simp(m.idx, p.tris), [f1, f2] = p.lod ?? [0.36, 0.12], l1 = simp(l0, (l0.length / 3) * f1), l2 = simp(l1, (l0.length / 3) * f2);
+  const l0 = simp(m.idx, p.tris * (p.lean === false ? 1 : LEAN)), [f1, f2] = p.lod ?? [0.36, 0.12], l1 = simp(l0, (l0.length / 3) * f1), l2 = simp(l1, (l0.length / 3) * f2);
   // Keep only the vertices LOD0 uses, in cache order.
   const [remap, count] = MeshoptEncoder.reorderMesh(l0, true, true), re = (a: Uint32Array) => a.map(v => remap[v]);
   const out: Baked = { pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), ao: new Float32Array(count), mat: new Uint8Array(count), paint: new Uint8Array(count * 3), bi: new Uint8Array(count * 4), bw: new Uint8Array(count * 4), lods: [l0, (p.minLod ?? 2) >= 1 ? re(l1) : new Uint32Array(0), (p.minLod ?? 2) >= 2 ? re(l2) : new Uint32Array(0)] };

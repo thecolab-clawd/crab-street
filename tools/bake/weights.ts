@@ -30,7 +30,7 @@ export const bodyW = (x: number, y: number, z: number): W => {
   const t = 1 - an; if (t <= 0) return out;
   const lg = y < 1.0 ? legBlend(x, y, z) : 0;
   if (lg > 0) {
-    const share = sstep(-1, 1, X / lerp(0.012, 0.045, sstep(0.76, 0.86, y))), cuts = [sstep(0.548, 0.452, y - 0.25 * (z - 0.01)), sstep(0.145, 0.085, y + 0.12 * Math.max(0, -z - 0.03)), sstep(0.074, 0.112, z)];
+    const share = sstep(-1, 1, X / lerp(0.003, 0.045, sstep(0.79, 0.87, y))), cuts = [sstep(0.548, 0.452, y - 0.25 * (z - 0.01)), sstep(0.145, 0.085, y + 0.12 * Math.max(0, -z - 0.03)), sstep(0.074, 0.112, z)];
     const o = s === 'L' ? 'R' : 'L';
     for (const [q, w] of [[s, share], [o, 1 - share]] as const) if (w > 0.002) chain(out, t * lg * w, [B['thigh' + q], B['shin' + q], B['foot' + q], B['toe' + q]], cuts);
   }

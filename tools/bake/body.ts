@@ -118,7 +118,7 @@ export const head: Sdf = (x0, y, z) => {
   d = ssub(d, ellipsoid(x, y, z, 0.104, 1.694, 0.076, 0.016, 0.026, 0.026), 0.04);                  // temple
   // Shallow orbit, then flesh hugging the eyeball so the lids grow out of the face instead of sitting on it.
   d = ssub(d, ellipsoid(x, y, z, EYE[0] + 0.004, EYE[1] - 0.001, EYE[2] + 0.047, 0.034, 0.021, 0.022), 0.03);
-  d = smin(d, len(x - EYE[0], y - EYE[1], z - EYE[2]) - EYE_R - 0.0044, 0.014);
+  d = smin(d, len(x - EYE[0], y - EYE[1], z - EYE[2]) - EYE_R - 0.0062, 0.014);
   d = smin(d, cone(x, y, z, [0.012, 1.6835, 0.0935], [0.046, 1.689, 0.0945], 0.0115, 0.0125), 0.02);
   d = smin(d, cone(x, y, z, [0.046, 1.689, 0.0945], [0.081, 1.675, 0.061], 0.0125, 0.0085), 0.02);
   d = smin(d, ellipsoid(x, y, z, 0, 1.688, 0.086, 0.024, 0.016, 0.0175), 0.018);                    // between the brows
@@ -141,7 +141,7 @@ export const head: Sdf = (x0, y, z) => {
   return smin(d, ear(x, y, z), 0.009);
 };
 /** Everything in front of the eye that must stay open for the lids: a cone from the eye centre. */
-export const eyeHole: Sdf = (x, y, z) => { const X = x - EYE[0], Y = y - EYE[1], Z = z - EYE[2], r = len(X, Y, Z), az = Math.atan2(X, max(Z, 0.001)), el = Math.atan2(Y, hypot(X, Z)); return max(r - EYE_R - 0.03, (hypot(az / 0.94, (el - 0.045) / 0.6) - 1) * EYE_R * 0.6, -Z); };
+export const eyeHole: Sdf = (x, y, z) => { const X = x - EYE[0], Y = y - EYE[1], Z = z - EYE[2], r = len(X, Y, Z), az = Math.atan2(X, max(Z, 0.001)), el = Math.atan2(Y, hypot(X, Z)); return max(r - EYE_R - lerp(0.013, 0.03, sstep(-0.016, 0.004, X)), (hypot(az / 0.94, (el - 0.045) / 0.6) - 1) * EYE_R * 0.6, -Z); };
 export const mouthCut: Sdf = (x0, y, z) => {
   const x = abs(x0), t = clamp(1 - (x / 0.0315) ** 2), h = 0.0003 + 0.0034 * Math.sqrt(t), my = mouthLine(x);
   const slit = max(abs(y - my) - h, x - 0.0315, 0.074 - z);

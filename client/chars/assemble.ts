@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Appearance } from '../../shared/types.ts';
 import { getPart, hasPart, type Part } from './pack.ts';
 import { makeWarp, EYES, type Warp } from './warp.ts';
-import { MAT, NB } from './rig.ts';
+import { B, MAT, NB } from './rig.ts';
 
 export interface Built { lods: THREE.BufferGeometry[]; warp: Warp; inverses: THREE.Matrix4[]; tris: number[]; verts: number; lens: boolean; refs: number; key: string }
 const cache = new Map<string, Built>();
@@ -14,7 +14,7 @@ export function partsFor(l: Appearance): string[] {
   const dave = l.species === 'dave', hat = l.hat !== 'none' && !dave, eyes = EYES[l.eyes] ?? EYES.almond;
   const out = ['body', 'nails', 'eyes', 'brow-' + l.brows, 'hair-' + l.hair, 'beard-' + l.beard];
   if (eyes.lash) out.push('lash');
-  if (dave) out.push('dave');
+  if (dave) { out.push('dave'); out.splice(1, 1); } // gloves: no nails
   else {
     const boots = l.shoes === 'gumboot';
     if (l.socks !== 'none') out.push('sock-' + l.socks);
@@ -54,6 +54,7 @@ export function build(look: Appearance): Built {
     p.lods.forEach((l, k) => { for (let t = 0; t < l.length; t += 3) { const a = l[t], b = l[t + 1], c = l[t + 2]; if (isBody && hidden[a] && hidden[b] && hidden[c]) continue; idx[k].push(a + o, b + o, c + o); } });
   }
   const attrs: [string, THREE.BufferAttribute][] = [['position', new THREE.BufferAttribute(pos, 3)], ['normal', new THREE.BufferAttribute(nor, 4, true)], ['aBind', new THREE.BufferAttribute(bind, 3)], ['skinIndex', new THREE.BufferAttribute(bi, 4)], ['skinWeight', new THREE.BufferAttribute(bw, 4, true)], ['aMat', new THREE.BufferAttribute(pm, 4)]];
+  attrs.push(['aAO', attrs[1][1]]); // occlusion rides in the normal's spare byte
   const sphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.8), box = new THREE.Box3(new THREE.Vector3(-1.3, -0.5, -1.3), new THREE.Vector3(1.3, 2.6, 1.3));
   const lods = idx.map(ix => { const g = new THREE.BufferGeometry(); for (const [k, a] of attrs) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1)); g.boundingSphere = sphere; g.boundingBox = box; return g; });
   const inverses = Array.from({ length: NB }, (_, i) => new THREE.Matrix4().makeTranslation(-warp.joints[i * 3], -warp.joints[i * 3 + 1], -warp.joints[i * 3 + 2]));
@@ -67,9 +68,18 @@ const getBody = (p: Part[]) => p.find(q => q.name === 'body');
 const sq: [number, number, number] = [0, 0, 0];
 function hatSquash(hat: Part) {
   const y0 = +(hat.meta.line ?? 1.7), tilt = +(hat.meta.tilt ?? 0), gap = +(hat.meta.gap ?? 0.006), soft = +(hat.meta.soft ?? 0.03);
+  const band = hat.meta.band !== undefined;
   return (x: number, y: number, z: number) => {
     sq[0] = x; sq[1] = y; sq[2] = z; const over = (y - (y0 + tilt * z)) / soft; if (over <= -0.5 || hat.meta.open) return;
     const dx = x / 0.107, dy = (y - 1.692) / 0.11, dz = (z + 0.02) / 0.126, r = Math.hypot(dx, dy, dz), lim = 1 + gap / 0.11;
-    if (r <= lim) return; const k = Math.min(1, over + 0.5), t = 1 + (lim / r - 1) * k; sq[0] = x * t; sq[1] = 1.692 + (y - 1.692) * t; sq[2] = -0.02 + (z + 0.02) * t;
+    if (r <= lim) return; const rel = (y - y0 - tilt * z) / 0.024, k = band ? Math.exp(-rel * rel * rel * rel) : Math.min(1, over + 0.5), t = 1 + (lim / r - 1) * k; sq[0] = x * t; sq[1] = 1.692 + (y - 1.692) * t; sq[2] = -0.02 + (z + 0.02) * t;
   };
+}
+
+/** Cup and saucer as two rigid meshes about their own feet: [saucer, cup]. They use the character's material. */
+let china: THREE.BufferGeometry[] | null = null;
+export function prop(): THREE.BufferGeometry[] | null {
+  if (china) return china; if (!hasPart('prop-tea')) return null; const p = getPart('prop-tea'), O = [0, 1.37, 0.1], nor = new Int8Array(p.n * 4), pos = new Float32Array(p.n * 3), pm = new Uint8Array(p.n * 4);
+  for (let i = 0; i < p.n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = p.pos[i * 3 + k] - O[k]; nor[i * 4 + k] = p.nor[i * 3 + k] * 127; } nor[i * 4 + 3] = p.ao[i] >> 1; pm[i * 4] = p.mat[i]; }
+  return china = [B.pend, B.strR].map(bone => { const g = new THREE.BufferGeometry(), ix: number[] = [], l = p.lods[0]; for (let t = 0; t < l.length; t += 3) if (p.bi[l[t] * 4] === bone) ix.push(l[t], l[t + 1], l[t + 2]); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aAO', g.getAttribute('normal')); g.setAttribute('aBind', g.getAttribute('position')); g.setAttribute('aMat', new THREE.BufferAttribute(pm, 4)); g.setIndex(ix); return g; });
 }
