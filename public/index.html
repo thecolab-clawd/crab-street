@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#ff4b1f">
+<meta name="description" content="3v3 street football in the browser. Solo, two on one screen, or six online. Dave is in goal, so it is Dave's fault.">
+<title>CRAB STREET</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ff4b1f'/%3E%3Cpath d='M7 17c0-5 4-8 9-8s9 3 9 8-4 9-9 9-9-4-9-9zM4 4l5 6-5 2zM28 4l-5 6 5 2z' fill='%2314110f'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/league-gothic-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-wall="orange">
+<div id="back"></div>
+<canvas id="game"></canvas>
+<div id="hud" hidden></div>
+<div id="ui"></div>
+<div id="turn" role="alert"><div><b>Turn it<br>sideways</b><i></i><span>It is a wide court. The phone has to be wide too.</span></div></div>
+<noscript>CRAB STREET needs JavaScript, and a reasonable attitude to losing.</noscript>
+<script type="module" src="game.js"></script>
+</body>
+</html>

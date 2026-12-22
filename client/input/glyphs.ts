@@ -69,9 +69,9 @@ const TOUCH: Partial<Record<GlyphName, string>> = { move: 'LEFT THUMB', aim: 'SW
 const MENU_BTN: Partial<Record<GlyphName, number>> = { ok: 0, back: 1, alt: 2, alt2: 3, tabL: 4, tabR: 5, start: 9 };
 /** Menu keys per keyboard half, so two people sharing a keyboard see their own. */
 const MENU_KEY: Record<'kb1' | 'kb2' | 'any', Partial<Record<GlyphName, string>>> = {
-  kb1: { ok: 'Space', back: 'Escape', alt: 'KeyF', alt2: 'KeyR', tabL: 'KeyQ', tabR: 'KeyE', start: 'Space' },
-  kb2: { ok: 'Enter', back: 'Backspace', alt: 'Slash', alt2: 'Quote', tabL: 'PageUp', tabR: 'PageDown', start: 'Enter' },
-  any: { ok: 'Enter', back: 'Escape', alt: 'KeyF', alt2: 'KeyR', tabL: 'KeyQ', tabR: 'KeyE', start: 'Escape' },
+  kb1: { ok: 'Space', back: 'Escape', alt: 'KeyF', alt2: 'KeyR', tabL: 'KeyQ', tabR: 'KeyE', start: 'KeyP' },
+  kb2: { ok: 'Enter', back: 'Backspace', alt: 'Slash', alt2: 'Quote', tabL: 'PageUp', tabR: 'PageDown', start: 'Backslash' },
+  any: { ok: 'Enter', back: 'Escape', alt: 'KeyF', alt2: 'KeyR', tabL: 'KeyQ', tabR: 'KeyE', start: 'KeyP' },
 };
 export function drawGlyph(name: GlyphName, fam: Family, set: 'kb1' | 'kb2' | 'any', padm: PadMap | null, keys: KeyMap | null): string {
   if (fam === 'touch') return touchG(TOUCH[name] ?? name.toUpperCase());

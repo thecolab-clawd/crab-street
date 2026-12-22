@@ -1,0 +1,26 @@
+// Helpers for the menu scripts: build the mock, serve it, open pages, plug in pretend pads.
+import * as esbuild from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { launch } from '../../../tools/chrome.mjs';
+const root = path.resolve(import.meta.dirname, '../../..'), OUT = path.join(root, '.tmp/ui'); export const SHOTS = path.join(root, 'shots/ui');
+export const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', DS = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', DS4_FF = '054c-09cc-Wireless Controller';
+export async function build() { fs.mkdirSync(SHOTS, { recursive: true }); fs.cpSync(path.join(root, 'public'), OUT, { recursive: true }); await esbuild.build({ entryPoints: [path.join(root, 'client/ui/dev/mock.ts')], outfile: path.join(OUT, 'game.js'), bundle: true, format: 'esm', target: 'es2022', define: { DEBUG: 'true' }, loader: { '.bin': 'binary', '.glsl': 'text' }, logLevel: 'warning', sourcemap: 'inline' }); }
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+export async function start() {
+  const srv = http.createServer((q, r) => { const f = path.join(OUT, path.normalize(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html')); if (!f.startsWith(OUT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] ?? 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); const url = `http://127.0.0.1:${srv.address().port}/`, b = await launch();
+  return { url, b, async page(w, h, opt = {}) {
+    const x = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!opt.touch, isMobile: !!opt.touch, deviceScaleFactor: opt.dpr ?? 1 }), p = await x.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(String(e))); p.on('console', m => { if (m.type() === 'error') p.errors.push(m.text()); });
+    await p.addInitScript(() => { const pads = [null, null, null, null]; window.__pads = pads; window.__rumble = []; navigator.getGamepads = () => pads; window.__plug = (i, id, mapping = 'standard', axes = 4, n = 17) => { pads[i] = { id, index: i, connected: true, mapping, timestamp: 1, axes: Array(axes).fill(0), buttons: Array.from({ length: n }, () => ({ pressed: false, value: 0, touched: false })), vibrationActuator: { playEffect: (t, o) => { window.__rumble.push([i, o]); return Promise.resolve('complete'); } } }; }; window.__unplug = i => { pads[i] = null; }; window.__btn = (i, b, v) => { pads[i].buttons[b] = { pressed: !!v, value: +v, touched: !!v }; }; window.__axis = (i, a, v) => { pads[i].axes[a] = v; }; });
+    if (opt.save) await p.addInitScript(s => { if (!localStorage.getItem('crabstreet.save')) localStorage.setItem('crabstreet.save', JSON.stringify(s)); }, opt.save); await p.goto(url + (opt.query ?? '')); await p.waitForFunction(() => window.__ui && document.fonts.status === 'loaded'); await p.waitForTimeout(500); return p;
+  }, async stop() { await b.close(); srv.close(); } };
+}
+/** Press and release by stepping frames, so nothing depends on how fast the machine draws. */
+export const press = (p, i, b) => p.evaluate(([i, b]) => { __btn(i, b, 1); __mock.step(2); __btn(i, b, 0); __mock.step(2); }, [i, b]);
+export const top = p => p.evaluate(() => [__ui.shell.top?.id, __ui.shell.focusKey]);
+/** Text that does not fit, things off screen, dead focus. */
+export const audit = p => p.evaluate(() => {
+  const out = [], W = innerWidth, H = innerHeight, scr = document.querySelector('#ui>.screen'); if (!scr) return out;
+  for (const e of scr.querySelectorAll('b,span,p,.big,.scrawl,.btn,.tab,.f,.sten')) { const r = e.getBoundingClientRect(); if (!r.width || !e.textContent.trim()) continue; const sc = e.closest('[data-scroll]'); if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow === 'hidden') out.push('clip: ' + e.textContent.slice(0, 40)); if (r.left < -4 || r.right > W + 4 || (!sc && (r.top < -4 || r.bottom > H + 4))) out.push(`off: ${e.className} ${e.textContent.slice(0, 40)} [${[r.left, r.top, r.right, r.bottom].map(Math.round)}]`); }
+  const fs = [...scr.querySelectorAll('.f')].filter(e => e.offsetParent && !e.closest('[data-scroll]')); for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) { const a = fs[i].getBoundingClientRect(), b = fs[j].getBoundingClientRect(), x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (x > 8 && y > 8 && !fs[i].contains(fs[j])) out.push(`overlap: ${fs[i].dataset.k} ${fs[j].dataset.k}`); }
+  const foot = scr.querySelector('.foot')?.getBoundingClientRect(); if (foot) for (const e of scr.querySelectorAll('.f')) { const b = e.getBoundingClientRect(); if (!e.offsetParent || e.closest('[data-scroll]')) continue; if (Math.min(foot.right, b.right) - Math.max(foot.left, b.left) > 6 && Math.min(foot.bottom, b.bottom) - Math.max(foot.top, b.top) > 6) out.push('foot hits ' + e.dataset.k); }
+  if (scr.querySelector('.f') && !scr.querySelector('.f.hot')) out.push('NO FOCUS'); return [...new Set(out)];
+});

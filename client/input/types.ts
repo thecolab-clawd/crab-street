@@ -30,7 +30,7 @@ export interface ViewInfo {
   /** Where the controlled body is on screen, CSS px. Only needed for mouse aim. */
   sx?: number; sy?: number;
 }
-export interface ReadContext { hasBall: boolean; scope: 'player' | 'team'; superReady: boolean; /** holding a power-up (touch button) */ held?: boolean; }
+export interface ReadContext { hasBall: boolean; scope: 'player' | 'team'; superReady: boolean; /** The other side owns the ball. Decides tackle or first-time shot; when missing, no ball counts as defending. */ defending?: boolean; /** holding a power-up (touch button) */ held?: boolean; }
 
 export type InputChange =
   | { t: 'connected' | 'disconnected' | 'reconnected'; device: DeviceInfo }

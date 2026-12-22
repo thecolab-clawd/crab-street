@@ -2,9 +2,11 @@
 //
 // What the buttons mean on the wire (shared/types.ts BTN), decided at the moment of the press and kept until release,
 // so losing the ball while charging a shot never turns the held button into a tackle:
-//   pass     PASS; without the ball the sim reads PASS as a shove (or a first-time pass if the ball is arriving)
-//   shoot    SHOOT with the ball; SHOOT|TACKLE without it (volley if the ball is there, otherwise a tackle)
-//   lob      LOB; without the ball the sim reads it as a slide
+//   pass     PASS, or a shove (TACKLE+CLOSE) while they have the ball
+//   shoot    SHOOT, or a standing tackle (TACKLE alone) while they have the ball
+//   lob      LOB, or a slide (TACKLE+SPRINT) while they have the ball
+//            With the ball loose or at a team-mate's feet all three stay kicks, which the sim buffers into first-time strikes
+//            The sim picks the tackle from SPRINT/CLOSE, so both are forced to match the button for as long as it is held
 //   super    SUPER when the meter is full and we are on the ball, otherwise CALL for a locked player
 //   switch   SWITCH for a whole team, CALL for a locked player
 //   flick    SKILL for a few samples with ax/az one of 8 directions; in team defence SWITCH in that direction
@@ -73,8 +75,8 @@ export function createInput(getSettings: () => Settings): InputManager {
   /* ---------------- keyboard: events set state, read() samples it */
   const down = new Set<string>(), tapped = new Set<string>(); let mouseX = 0, mouseY = 0, mouseSeen = false; const mouseBtn = new Set<string>();
   const typing = () => { const e = document.activeElement; return e instanceof HTMLInputElement && e.type === 'text'; };
-  const MENU1: Record<string, MenuKey> = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'ok', Escape: 'back', KeyF: 'alt', KeyR: 'alt2', KeyQ: 'tabL', KeyE: 'tabR', KeyJ: 'ok', KeyK: 'back' };
-  const MENU2: Record<string, MenuKey> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', NumpadEnter: 'ok', Backspace: 'back', PageUp: 'tabL', PageDown: 'tabR', Slash: 'alt', Quote: 'alt2', Numpad8: 'up', Numpad2: 'down', Numpad4: 'left', Numpad6: 'right' };
+  const MENU1: Record<string, MenuKey> = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'ok', Escape: 'back', KeyF: 'alt', KeyR: 'alt2', KeyQ: 'tabL', KeyE: 'tabR', KeyJ: 'ok', KeyK: 'back', KeyP: 'start' };
+  const MENU2: Record<string, MenuKey> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', NumpadEnter: 'ok', Backspace: 'back', PageUp: 'tabL', PageDown: 'tabR', Slash: 'alt', Quote: 'alt2', Backslash: 'start', Numpad8: 'up', Numpad2: 'down', Numpad4: 'left', Numpad6: 'right' };
   function onKey(e: KeyboardEvent) {
     const c = e.code; if (e.metaKey || (e.ctrlKey && !c.startsWith('Control')) || (e.altKey && c === 'Tab')) return;
     const cap = kb1.capture ? kb1 : kb2.capture ? kb2 : null;
@@ -88,8 +90,9 @@ export function createInput(getSettings: () => Settings): InputManager {
     if (/^(Arrow|Page|Space$|Tab$|Backspace$|Enter$|Slash$|Quote$)/.test(c)) e.preventDefault(); // no scrolling, no quick-find, no native click on top of ours
     if (e.repeat || down.has(c)) return;
     down.add(c); tapped.add(c);
-    const one = MENU1[c], two = MENU2[c], d = two && !one ? kb2 : kb1;
-    push(d, one ?? two ?? 'any'); used(kb1.info && active.has('kb2') && inMap(kb2, c) ? kb2 : kb1);
+    const one = MENU1[c], two = MENU2[c], d = two && !one ? kb2 : kb1; let k: MenuKey = one ?? two ?? 'any'; const map = mapOf(d).key!, user = KEY_ACTIONS.find(a => map[a].includes(c));
+    if (k === 'any' && user === 'pause') k = 'start'; else if (k === 'start' && user && user !== 'pause') k = 'any'; // a rebound pause key works; a key bound to playing never pauses
+    push(d, k); used(active.has('kb2') && inMap(kb2, c) ? kb2 : kb1);
   }
   const inMap = (d: Dev, c: string) => { const m = mapOf(d).key!; return KEY_ACTIONS.some(a => m[a].includes(c)); };
   function push(d: Dev, k: MenuKey) { queue.push({ device: d.info.id, k, repeat: false }); if (k === 'up' || k === 'down' || k === 'left' || k === 'right') d.menuHeld.set(k, now + REPEAT_DELAY); }
@@ -115,10 +118,11 @@ export function createInput(getSettings: () => Settings): InputManager {
     if (d.info.kind === 'touch') return a === 'sprint' ? touch.sprint : touch.held.has(a) || touch.tapped.has(a);
     return mapOf(d).key![a].some(c => down.has(c) || tapped.has(c)) || (d === kb1 && (mouseBtn.has(a) || tapped.has('mouse:' + a)));
   }
+  const def = (c: ReadContext) => !c.hasBall && (c.defending ?? true);
   function meaning(a: Action, c: ReadContext): number {
     switch (a) {
-      case 'pass': return BTN.PASS; case 'lob': return BTN.LOB;
-      case 'shoot': return c.hasBall ? BTN.SHOOT : BTN.SHOOT | BTN.TACKLE;
+      case 'pass': return def(c) ? BTN.TACKLE | BTN.CLOSE : BTN.PASS; case 'lob': return def(c) ? BTN.TACKLE | BTN.SPRINT : BTN.LOB;
+      case 'shoot': return def(c) ? BTN.TACKLE : BTN.SHOOT;
       case 'super': return c.superReady && (c.hasBall || c.scope === 'team') ? BTN.SUPER : c.scope === 'player' ? BTN.CALL : 0;
       case 'switch': return c.scope === 'team' ? BTN.SWITCH : BTN.CALL;
       case 'power': return BTN.POWERUP; case 'sprint': return BTN.SPRINT; case 'close': return BTN.CLOSE;
@@ -150,13 +154,14 @@ export function createInput(getSettings: () => Settings): InputManager {
     // screen to world: right = (-sin, cos), up the screen = (cos, sin)
     out.mx = q(-Math.sin(yaw) * mx - Math.cos(yaw) * my); out.mz = q(Math.cos(yaw) * mx - Math.sin(yaw) * my);
     out.ax = q(-Math.sin(yaw) * rx - Math.cos(yaw) * ry); out.az = q(Math.cos(yaw) * rx - Math.sin(yaw) * ry);
-    let em: [number, number] | undefined, step = false;
+    let em: [number, number] | undefined, step = false, tackle = 0;
     for (const a of ACTIONS) {
       if (!held(d, a)) { d.latch.delete(a); d.ignore.delete(a); continue; }
       if (d.ignore.has(a)) continue;
       let bits = d.latch.get(a); if (bits === undefined) d.latch.set(a, bits = meaning(a, c));
-      out.buttons |= bits; if (a === 'stepover') step = true; if (EMOTE[a]) em = EMOTE[a];
+      out.buttons |= bits; if (bits & BTN.TACKLE) tackle = bits; if (a === 'stepover') step = true; if (EMOTE[a]) em = EMOTE[a];
     }
+    if (tackle) out.buttons = out.buttons & ~(BTN.SPRINT | BTN.CLOSE) | tackle;
     if (d.flickT > 0) { d.flickT--; out.buttons |= d.flickBtn; out.ax = d.fx; out.az = d.fz; } else if (step) out.ax = out.az = 0; else if (em) { out.ax = em[0]; out.az = em[1]; }
     if (d.info.kind === 'keyboard') { const k = mapOf(d).key!; for (const a of KEY_ACTIONS) for (const x of k[a]) tapped.delete(x); if (d === kb1) for (const x of [...tapped]) if (x.startsWith('mouse:') || x.startsWith('Arrow')) tapped.delete(x); }
     else if (d.info.kind === 'touch') touch.tapped.clear();
@@ -173,7 +178,8 @@ export function createInput(getSettings: () => Settings): InputManager {
       for (let i = 0; i < 18; i++) { const on = p.b[i] > .55; if (!on) d.capture.base.delete(i); else if (!d.capture.base.has(i)) { const m = { ...mapOf(d).pad! }, a = d.capture.a as Action, s = bindPad(m, a, i); save(d, m); for (let j = 0; j < 18; j++) if (p.b[j] > .3) w.add(j); return finish(d, { ok: true, swapped: s }); } }
       return;
     }
-    for (const [k, i] of PRESS) { const on = p.b[i] > (w.has(i) ? .3 : .55); if (on && !w.has(i)) { w.add(i); menu.push({ device: d.info.id, k, repeat: false }); used(d); } else if (!on) w.delete(i); }
+    const pz = mapOf(d).pad!.pause;
+    for (const [k0, i] of PRESS) { const k = i === pz && i >= 8 ? 'start' : i === 9 && pz >= 8 && pz !== 9 ? 'any' : k0, on = p.b[i] > (w.has(i) ? .3 : .55); if (on && !w.has(i)) { w.add(i); menu.push({ device: d.info.id, k, repeat: false }); used(d); } else if (!on) w.delete(i); }
     const sx = Math.abs(p.lx) > Math.abs(p.ly) * 1.25, sy = Math.abs(p.ly) > Math.abs(p.lx) * 1.25;
     for (const [k, i] of NAV) {
       const t = d.menuHeld.has(k) ? .35 : .6, on = p.b[i] > .5 || (k === 'up' ? sy && p.ly < -t : k === 'down' ? sy && p.ly > t : k === 'left' ? sx && p.lx < -t : sx && p.lx > t);

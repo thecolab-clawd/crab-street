@@ -15,7 +15,6 @@
     "test": "node tools/test.mjs"
   },
   "dependencies": {
-    "@fontsource/anton": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/big-shoulders-stencil": "^5.3.1",
     "@fontsource/covered-by-your-grace": "^5.3.1",

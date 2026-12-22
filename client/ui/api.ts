@@ -6,6 +6,7 @@ import type {
 } from '../../shared/types.ts';
 import type { TrackId } from '../audio/tracklist.ts';
 import type { UiSound } from '../audio/index.ts';
+import type { Screen, Shell } from './shell.ts';
 import type { InputManager } from '../input/index.ts';
 
 /* ------------------------------------------------ page layers
@@ -46,11 +47,12 @@ export interface OnlineOptions {
   court: CourtId; time: MatchConfig['time']; ball: string;
   difficulty: MatchConfig['difficulty']; powerups: boolean;
   open: boolean;               // quick match may drop people in
+  format?: 'crew' | 'duel';    // six people with a body each, or two people with a team each. Fixed when the room is made
 }
 /** What one person brings to a match. Stats are looked up from characterId by the server, never trusted from here. */
-export interface OnlinePlayer { name: string; characterId: string; look: Appearance; superId: string; celebration: string; }
+export interface OnlinePlayer { name: string; characterId: string; look: Appearance; superId: string; celebration: string; autoSwitch?: Settings['autoSwitch']; }
 export interface LobbySeat extends OnlinePlayer {
-  seat: number;                // 0..5. Seat = body index: 0-2 team 0, 3-5 team 1
+  seat: number;                // crew: 0..5 = body index, 0-2 team 0, 3-5 team 1. duel: 0..1 = team
   slot: number;                // controller slot once the match starts
   ready: boolean; host: boolean; you: boolean; connected: boolean;
   ping: number; color: string;
@@ -59,13 +61,16 @@ export type LobbyPhase = 'connecting' | 'searching' | 'lobby' | 'starting' | 'pl
 export interface LobbyState {
   phase: LobbyPhase;
   code: string;                // four letters, no vowels or lookalikes
-  seats: (LobbySeat | null)[]; // six long, null = a bot will play it
+  seats: (LobbySeat | null)[]; // six long (two in a duel), null = a bot will play it
   mySeat: number;
   teams: [{ name: string; short: string; kit: Kit }, { name: string; short: string; kit: Kit }];
   options: OnlineOptions;
   countdown: number;           // seconds to kick-off while 'starting', else 0
   ping: number;                // ms, -1 unknown
   error: OnlineError | null;
+  format?: 'crew' | 'duel';
+  claim?: number;              // duel, opponent gone: seconds until claimWin() works, 0 = now, -1 = nothing to claim
+  autoStart?: number;          // quick match: seconds until it kicks off by itself. In 'results', seat.ready means voted for a rematch
 }
 export type OnlineError = 'not-found' | 'full' | 'offline' | 'lost' | 'version' | 'kicked';
 export type OnlineEvent =
@@ -78,7 +83,7 @@ export interface OnlineApi {
   on(cb: (e: OnlineEvent) => void): () => void;
   createRoom(me: OnlinePlayer, options: OnlineOptions): void;
   joinRoom(code: string, me: OnlinePlayer): void;
-  quickMatch(me: OnlinePlayer): void;
+  quickMatch(me: OnlinePlayer, format?: 'crew' | 'duel'): void;
   leave(): void;
   /** Move to an empty seat; ignored if taken. Changing team is moving to a seat on the other side. */
   setSeat(seat: number): void;
@@ -90,6 +95,9 @@ export interface OnlineApi {
   /** Preset phrases only. There is no free text anywhere in the game. */
   chat(phrase: number): void;
   shareUrl(): string;
+  claimWin?(): void;
+  toLobby?(): void;            // host, from results
+  readonly canResume?: boolean; resume?(): void; // after a page reload
 }
 
 /* ------------------------------------------------ what the UI needs from the app */
@@ -97,6 +105,9 @@ export interface AppApi {
   readonly input: InputManager;
   readonly audio: AudioHooks;
   readonly online: OnlineApi;
+  /** Optional camera and voice (client/rtc). The lobby and the online pause menu each show one entry when this exists.
+      screen: () => facecamScreen(shell, fc); faces: el => fc.view.attach(el). */
+  readonly facecam?: { label(): string; screen(shell: Shell): Screen; faces?(el: HTMLElement | null): void };
 
   /** Local match. Resolves once the court is up and the intro may play; the UI shows its loading card until then.
       Every controller in config.controllers has exactly one entry in `devices`. */
@@ -107,6 +118,8 @@ export interface AppApi {
   restart(): void;
   /** Tear the match down and go back to menu rendering. For online matches the UI calls online.leave() itself. */
   quit(): void;
+  /** Stop drawing a finished match and go back to menu rendering, but stay in the online room. Without it, online results sit on top of the match. */
+  endMatch?(): void;
   /** Point a slot at another device, or null to hand it to the bots. */
   setSlotDevice(slot: number, deviceId: string | null): void;
 

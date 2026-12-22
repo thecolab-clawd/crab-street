@@ -1,0 +1,33 @@
+// The Tour: twelve matches, three courts, and a pair of butlers who would like a word.
+import type { CourtId, Difficulty, Kit, ModeId, Stats } from '../../../shared/types.ts';
+export interface TourMatch {
+  id: string; court: CourtId; time: 'default' | 'alt'; boss?: boolean;
+  crew: string; short: string; kit: Kit; captain: string;       // captain is a roster id
+  others: [string, string];
+  mode: ModeId; target: number; seconds: number; difficulty: Difficulty; powerups: boolean;
+  lift: Partial<Stats>;                                          // added to the captain's stats
+  before: string; won: string; lost: string;                     // the captain talking
+  cred: number; item?: { slot: string; id: string };
+}
+const k = (primary: string, secondary: string, accent: string, pattern: Kit['pattern'], crest: number): Kit => ({ primary, secondary, accent, pattern, crest });
+export const TOUR: TourMatch[] = [
+  { id: 'krd1', court: 'krd', time: 'default', crew: 'Fire Escape FC', short: 'ESC', kit: k('#2c6fd1', '#f3efe4', '#ffb02e', 'plain', 5), captain: 'callum', others: ['bex', 'zeke'], mode: 'first5', target: 3, seconds: 0, difficulty: 'kickabout', powerups: true, lift: {}, before: 'I ran the numbers. You lose by two.', won: 'The numbers were a draft.', lost: 'As forecast.', cred: 120 },
+  { id: 'krd2', court: 'krd', time: 'default', crew: 'Kebab Queue', short: 'KBQ', kit: k('#f2c230', '#7a2331', '#f3efe4', 'halves', 3), captain: 'faisal', others: ['priya', 'mele'], mode: 'timed', target: 0, seconds: 120, difficulty: 'kickabout', powerups: true, lift: { pace: 4 }, before: 'Meter is running, boss.', won: 'No charge. This time.', lost: 'That will be two goals, plus the booking fee.', cred: 140, item: { slot: 'ball', id: 'jaffa' } },
+  { id: 'krd3', court: 'krd', time: 'alt', crew: 'Soundcheck', short: 'SND', kit: k('#1d1f24', '#ff4fa0', '#f3efe4', 'splat', 0), captain: 'jun', others: ['odette', 'zeke'], mode: 'panna', target: 5, seconds: 0, difficulty: 'street', powerups: true, lift: { skill: 6 }, before: 'Close your legs. Friendly advice.', won: 'I felt that one in my childhood.', lost: 'I did say.', cred: 170 },
+  { id: 'krdB', court: 'krd', time: 'default', boss: true, crew: 'The Residents', short: 'RES', kit: k('#ff2e9a', '#1d1f24', '#f2c230', 'stripes', 7), captain: 'roxy', others: ['jun', 'sol'], mode: 'first5', target: 5, seconds: 0, difficulty: 'street', powerups: true, lift: { shot: 10, skill: 10, pace: 6 }, before: 'My roof. My rules. My noise complaint.', won: 'Fine. Take the stairs, the lift is broken.', lost: 'Mind the washing on your way out.', cred: 350, item: { slot: 'ball', id: 'neon' } },
+  { id: 'blf1', court: 'bluff', time: 'default', crew: 'Bait Shop', short: 'BAT', kit: k('#ff8a1f', '#1f2f5c', '#f3efe4', 'hoops', 1), captain: 'shane', others: ['gordon', 'bex'], mode: 'first5', target: 4, seconds: 0, difficulty: 'street', powerups: true, lift: { body: 6 }, before: 'Parked the ute behind the goal. Aim elsewhere.', won: 'Yeah, nah. Good on ya.', lost: 'You dinged the ute.', cred: 180 },
+  { id: 'blf2', court: 'bluff', time: 'default', crew: 'Ferry Late Again', short: 'FLA', kit: k('#9fd2ff', '#1f2f5c', '#e8412a', 'fade', 5), captain: 'kahu', others: ['priya', 'callum'], mode: 'timed', target: 0, seconds: 150, difficulty: 'street', powerups: true, lift: { skill: 6, pace: 4 }, before: 'Tide turns in three minutes. So will this.', won: 'Went out with the tide.', lost: 'Told you. Tide.', cred: 200, item: { slot: 'ball', id: 'kiwifruit' } },
+  { id: 'blf3', court: 'bluff', time: 'alt', crew: 'Night Boat', short: 'NBT', kit: k('#f3efe4', '#14807c', '#1d1f24', 'sash', 1), captain: 'gordon', others: ['ingrid', 'shane'], mode: 'golden', target: 1, seconds: 0, difficulty: 'legend', powerups: false, lift: { shot: 10, tackle: 8 }, before: 'One goal. I have to be up at four.', won: 'Right. Bed, then.', lost: 'Ten past nine. Lovely.', cred: 220 },
+  { id: 'blfB', court: 'bluff', time: 'default', boss: true, crew: 'Under the Wharf', short: 'UTW', kit: k('#e8582c', '#19a7a0', '#f3efe4', 'splat', 0), captain: 'clawd', others: ['kahu', 'roxy'], mode: 'first5', target: 5, seconds: 0, difficulty: 'legend', powerups: true, lift: { tackle: 12, skill: 12, pace: 8 }, before: 'I only go sideways. You will see how little that matters.', won: 'I have reviewed the tape. You were very good. I was also a crab.', lost: 'Sideways is a direction.', cred: 500, item: { slot: 'ball', id: 'paua' } },
+  { id: 'mil1', court: 'mill', time: 'default', crew: 'Dropped Stitch', short: 'DST', kit: k('#7a2331', '#c9ae82', '#f3efe4', 'checks', 2), captain: 'ingrid', others: ['odette', 'callum'], mode: 'panna', target: 7, seconds: 0, difficulty: 'legend', powerups: true, lift: { pass: 10, skill: 8 }, before: 'I knitted your scarf. It says second.', won: 'I shall unpick it, then.', lost: 'It suits you.', cred: 260, item: { slot: 'ball', id: 'wool' } },
+  { id: 'mil2', court: 'mill', time: 'default', crew: 'Union Rules', short: 'UNR', kit: k('#1f5b45', '#f2c230', '#f3efe4', 'halves', 6), captain: 'odette', others: ['faisal', 'mele'], mode: 'timed', target: 0, seconds: 180, difficulty: 'legend', powerups: true, lift: { pace: 10, shot: 6 }, before: 'We break at three. You break before that.', won: 'I will be raising this at the meeting.', lost: 'Fair day, fair pay.', cred: 280 },
+  { id: 'mil3', court: 'mill', time: 'alt', crew: 'Fuse Box', short: 'FUS', kit: k('#c8f23c', '#1d1f24', '#ff8a1f', 'stripes', 4), captain: 'sol', others: ['jun', 'clawd'], mode: 'first5', target: 4, seconds: 0, difficulty: 'nightmare', powerups: true, lift: { tackle: 8, body: 8 }, before: 'Lights are out. I know where you are.', won: 'Someone get a torch.', lost: 'You kick like it is dark.', cred: 340 },
+  { id: 'milB', court: 'mill', time: 'default', boss: true, crew: "Dave's Day Off", short: 'DAV', kit: k('#1d1f24', '#f3efe4', '#e8412a', 'plain', 2), captain: 'dave', others: ['dave2', 'clawd'], mode: 'first5', target: 5, seconds: 0, difficulty: 'nightmare', powerups: true, lift: {}, before: 'For years they have blamed us, sir. Today we play up front.', won: 'It would appear to be our fault, sir.', lost: 'Your coat, sir. And the door.', cred: 1200, item: { slot: 'ball', id: 'gold' } },
+];
+export const STOPS: { court: CourtId; name: string; line: string }[] = [
+  { court: 'krd', name: 'The Rooftop', line: 'Four crews, one stairwell.' },
+  { court: 'bluff', name: 'The Wharf', line: 'Take the last road until it stops.' },
+  { court: 'mill', name: 'The Mill', line: 'Both Daves clocked off. That is the problem.' },
+];
+/** The Daves play outfield exactly once. */
+export const DAVE_STATS: Stats = { pace: 84, shot: 84, pass: 88, skill: 80, tackle: 88, body: 84 };

@@ -78,10 +78,10 @@ export class TouchPad {
     if (v === this.visible) return; this.visible = v; this.root.hidden = !v; if (!v) this.release();
   }
   context(c: ReadContext) {
-    const k = `${+c.hasBall}${c.scope}${+c.superReady}${+!!c.held}`; if (k === this.shown) return; this.shown = k;
-    const t: Record<Btn, string> = { pass: c.hasBall ? 'PASS' : 'SHOVE', shoot: c.hasBall ? 'SHOOT' : 'TACKLE', lob: c.hasBall ? 'LOB' : 'SLIDE', super: 'FULL<br>SEND', switch: c.scope === 'team' ? 'SWITCH' : 'CALL', power: 'USE', close: c.hasBall ? 'CLOSE' : 'JOCKEY' };
+    const atk = c.hasBall || c.defending === false; const k = `${+c.hasBall}${+atk}${c.scope}${+c.superReady}${+!!c.held}`; if (k === this.shown) return; this.shown = k;
+    const t: Record<Btn, string> = { pass: atk ? 'PASS' : 'SHOVE', shoot: atk ? 'SHOOT' : 'TACKLE', lob: atk ? 'LOB' : 'SLIDE', super: 'FULL<br>SEND', switch: c.scope === 'team' ? 'SWITCH' : 'CALL', power: 'USE', close: c.hasBall ? 'CLOSE' : 'JOCKEY' };
     for (const b of BTNS) this.label[b].innerHTML = t[b];
-    this.root.classList.toggle('def', !c.hasBall);
+    this.root.classList.toggle('def', !atk);
     this.hide('super', !c.superReady); this.hide('power', !c.held); this.hide('switch', c.scope === 'player' && c.hasBall);
   }
   private hide(b: Btn, h: boolean) { this.btn[b].hidden = h; if (h && this.held.has(b)) this.press(b, false); }
