@@ -7,7 +7,9 @@ const BALL = new Set<EvKind>(['bounce', 'wall', 'cage', 'post']);
 /** Things my own body does. Anything that depends on someone else's choices or changes the score waits: a goal that did not happen is worse than one 80 ms late. */
 const MINE = new Set<EvKind>(['touch', 'pass', 'lob', 'shot', 'super', 'slide', 'tackle', 'skill', 'shove', 'emote', 'swap']);
 const near = (k: EvKind) => (BALL.has(k) ? 10 : 20);
-interface Played { k: EvKind; p: number; tick: number; live: boolean; }
+/** A tackle won, a shove, a ball taken off somebody: true only if the other person did what we assumed, so these need a little proof first. */
+export const contested = (e: SimEvent) => e.q >= 0 && (e.k === 'tackle' || e.k === 'shove' || e.k === 'skill' || e.k === 'touch');
+interface Played { k: EvKind; p: number; tick: number; live: boolean; said: boolean; wait: number; e: SimEvent; }
 
 export class Ledger {
   private played: Played[] = []; private serial = 0; out: SimEvent[] = [];
@@ -22,17 +24,23 @@ export class Ledger {
   }
   /** A fresh re-simulation starts: nothing played so far is part of the new timeline until it turns up again. */
   rewind() { for (const q of this.played) q.live = false; }
-  predict(e: SimEvent) {
-    const q = this.find(e, false); if (q) { q.live = true; q.tick = e.tick; return; }
-    this.played.push({ k: e.k, p: e.p, tick: e.tick, live: true }); this.early++; this.out.push({ ...e });
+  /** `wait`: ticks the event has to stay true, snapshot after snapshot, before anyone hears it. */
+  predict(e: SimEvent, wait = 0) {
+    const q = this.find(e, false); if (q) { q.live = true; q.tick = e.tick; if (!q.said) q.e = e; return; }
+    this.played.push({ k: e.k, p: e.p, tick: e.tick, live: true, said: false, wait, e });
+  }
+  /** Call once a frame, at the end: plays what is due and quietly forgets what turned out not to happen. */
+  release(tick: number) {
+    let drop = false; for (const q of this.played) if (!q.said) { if (!q.live) drop = true; else if (tick - q.tick >= q.wait) { q.said = true; this.early++; this.out.push(q.e); } }
+    if (drop) this.played = this.played.filter(q => q.said || q.live);
   }
   /** Events from the server up to snapshot tick `tick`. */
   confirm(first: number, list: SimEvent[], tick: number) {
     list.forEach((e, i) => {
       if (first + i <= this.serial) return; this.serial = first + i; this.confirmed++;
-      const q = this.find(e, true); if (q) this.played.splice(this.played.indexOf(q), 1); else this.out.push(e);
+      const q = this.find(e, true); if (q) this.played.splice(this.played.indexOf(q), 1); if (!q?.said) this.out.push(e);
     });
-    this.played = this.played.filter(q => { const keep = q.tick + near(q.k) >= tick; if (!keep) this.ghosts++; return keep; });
+    this.played = this.played.filter(q => { const keep = q.tick + near(q.k) >= tick; if (!keep && q.said) this.ghosts++; return keep; });
     if (this.out.length > 600) this.out.splice(0, this.out.length - 600); // nobody is draining: a hidden tab
   }
   drain() { const o = this.out; this.out = []; return o; }

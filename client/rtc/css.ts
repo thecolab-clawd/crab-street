@@ -8,7 +8,7 @@ body.playing .fc-air{bottom:auto;right:auto;top:var(--sat,0px);height:3.4rem;lin
 .fc-tray{position:absolute;top:calc(5rem + var(--sat,0px));display:none;gap:1.1rem}.fc-tray.l{left:calc(2rem + var(--sal,0px))}.fc-tray.r{right:calc(2rem + var(--sar,0px));flex-direction:row-reverse}
 body.playing .fc-tray{display:flex}.fc-hush .fc-tray,.fc-hush .fc-spot{display:none!important}
 .fc-row{display:flex;gap:1.2rem;flex-wrap:wrap}
-.fc-spot{position:absolute;display:flex}.fc-spot[data-mode=goal]{left:6%;bottom:14%;--fw:34rem}.fc-spot[data-mode=results]{right:5%;top:16%;--fw:28rem}
+.fc-spot{position:absolute;display:flex}.fc-spot[data-mode=goal]{left:6%;bottom:14%;--fw:34rem}.fc-spot[data-mode=results]{right:5%;top:2%;--fw:21rem}
 .fc-spot .fc-b{transform:rotate(-3deg);animation:fc-slam .2s cubic-bezier(.2,.9,.3,1)}
 .fc-b{--w:var(--fw,10rem);position:relative;width:var(--w);height:calc(var(--w)*.8);flex:none;color:#14110f;font-size:calc(var(--w)*.1)}
 .fc-b:nth-child(odd){transform:rotate(-1.4deg)}.fc-b:nth-child(even){transform:rotate(1.2deg)}

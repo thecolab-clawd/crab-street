@@ -9,6 +9,7 @@ import type { ServerConfig } from './config.ts';
 import type { Peer } from './room.ts';
 import type { Rooms, Seat } from './rooms.ts';
 import { readMessage } from './validate.ts';
+import { handleSignal } from './signal.ts'; import { isSignal } from '../shared/net/signal.ts';
 
 const MAX_FRAME = 4096;               // the largest honest message (a full look) is about 1 KB
 const HELLO_MS = 10_000, IDLE_OUT = 5 * 60_000; // time to say something; time allowed outside any room
@@ -20,9 +21,13 @@ export class Bucket {
   private level: number; private at: number;
   constructor(private rate: number, private burst: number, now: number) { this.level = burst; this.at = now; }
   take(n: number, now: number) { this.level = Math.min(this.burst, this.level + (now - this.at) / 1000 * this.rate); this.at = now; if (this.level < n) return false; this.level -= n; return true; }
+  full(now: number) { this.take(0, now); return this.level >= this.burst; }
   give(n: number) { this.level = Math.min(this.burst, this.level + n); }
 }
-interface Origin { conns: number; tries: Bucket; }
+/** Everyone behind one address. `wide`: the /48 around an IPv6 one, because whoever has a /48 has 65,536 addresses that all look like different homes. */
+interface Origin { key: string; conns: number; tries: Bucket; wide: Origin | null; }
+const WIDE = 8;                       // how many homes' worth of allowance a /48 shares
+const JOIN_COST = .5, RESUME_COST = .25; // coming and going disturbs everyone in the room, so it is cheap but not free
 
 class Conn implements Peer {
   seat: Seat | null = null; ping = -1; pongAt: number; outAt: number; spoke = false; private beatAt = 0;
@@ -50,15 +55,16 @@ export class Gateway {
   get size() { return this.conns.size; }
   get tracked() { return this.origins.size; }
 
-  private key(req: IncomingMessage): string {
+  private from(req: IncomingMessage): Origin {
     let a = req.socket.remoteAddress ?? '';
     if (this.cfg.proxyHeader) { // the last entry is the one our own proxy appended; anything before it is the client's word
       const h = req.headers[this.cfg.proxyHeader], last = (Array.isArray(h) ? h[h.length - 1] : h)?.split(',').pop()?.trim(); if (last && last.length < 64) a = last;
     }
     else if (!this.warned && req.headers['x-forwarded-for']) { this.warned = true; this.log('requests carry X-Forwarded-For but TRUST_PROXY_HEADER is not set: if this is your proxy, everyone is sharing one address and its limits (see docs/hosting.md)'); }
-    a = a.replace(/^::ffff:/i, ''); if (a.includes(':')) a = prefix64(a); // one home usually owns a whole /64
-    return createHmac('sha256', this.salt).update(a).digest('base64url').slice(0, 16);
+    a = a.replace(/^::ffff:/i, ''); if (!a.includes(':')) return this.origin(this.hash(a));
+    const home = prefix64(a); return this.origin(this.hash(home), this.origin(this.hash(home.split(':').slice(0, 3).join(':') + '/48'), null, WIDE)); // one home usually owns a whole /64
   }
+  private hash(a: string) { return createHmac('sha256', this.salt).update(a).digest('base64url').slice(0, 16); }
   private originOk(req: IncomingMessage): boolean {
     const o = req.headers.origin?.toLowerCase(), want = this.cfg.origins; if (want === 'any') return true;
     if (want !== 'same') return !!o && want.includes(o);
@@ -71,13 +77,16 @@ export class Gateway {
     if ((req.url ?? '').split('?', 1)[0] !== '/ws') return no('404 Not Found');
     if (!this.originOk(req)) return no('403 Forbidden');
     if (this.conns.size >= this.cfg.maxConns) return no('503 Service Unavailable');
-    const from = this.origin(this.key(req)); if (from.conns >= this.cfg.maxPerAddress) return no('429 Too Many Requests');
-    from.conns++; socket.once('close', () => { from.conns--; }); // on the raw socket, so a handshake that never finishes is counted too
+    const from = this.from(req), wide = from.wide; if (from.conns >= this.cfg.maxPerAddress || (wide && wide.conns >= this.cfg.maxPerAddress * WIDE)) return no('429 Too Many Requests');
+    from.conns++; if (wide) wide.conns++; socket.once('close', () => { from.conns--; if (wide) wide.conns--; }); // on the raw socket, so a handshake that never finishes is counted too
     this.wss.handleUpgrade(req, socket, head, ws => this.open(ws, from));
   }
-  private origin(k: string): Origin {
-    let o = this.origins.get(k); if (!o) this.origins.set(k, o = { conns: 0, tries: new Bucket(.5, Math.max(20, this.cfg.maxPerAddress), this.now()) }); return o; // room codes cannot be guessed at speed
+  private get burst() { return Math.max(20, this.cfg.maxPerAddress); }
+  private origin(key: string, wide: Origin | null = null, n = 1): Origin {
+    let o = this.origins.get(key); if (!o) this.origins.set(key, o = { key, conns: 0, tries: new Bucket(.5 * n, this.burst * n, this.now()), wide }); return o; // room codes cannot be guessed at speed
   }
+  /** One address may not fill the server with rooms, not even by making them and hanging up. */
+  private get roomsEach() { return Math.max(Math.ceil(this.cfg.maxRooms / 10), this.cfg.maxPerAddress >> 2); }
   /** Takes over an accepted socket. Public so tests can hand in simulated ones. */
   open(ws: WebSocket, from: Origin = this.origin('test')) {
     const c = new Conn(ws, from, this.now()); this.conns.add(c); c.beat(this.now());
@@ -96,6 +105,7 @@ export class Gateway {
     else if (b[0] === C_PING && b.length === 9) { const w = this.w.reset(); w.u8(S_PONG); w.f64(new Reader(b.subarray(1)).f64()); w.f64(c.seat?.room.match?.clock(now) ?? -1); c.send(w.done()); }
   }
   private text(c: Conn, s: string, now: number) {
+    if (isSignal(s)) { const q = c.seat; if (q && q.member.peer === c) handleSignal(q.room.members, q.member, s, now); return; } // facecam: consent and limits live there
     const m = readMessage(s); if (!m) return; const fail = (error: (ServerMsg & { t: 'error' })['error']) => c.send(JSON.stringify({ t: 'error', error } satisfies ServerMsg));
     if (m === 'version') { fail('version'); return c.close(CLOSE.VERSION, 'version'); }
     c.spoke = true;
@@ -104,11 +114,12 @@ export class Gateway {
       if (c.seat) { c.seat.room.handle(c.seat.member, m); if (m.t === 'leave') { c.seat = null; c.outAt = now; } } return;
     }
     if (c.seat) { c.seat.room.leave(c.seat.member); c.seat = null; c.outAt = now; }
-    if (!c.from.tries.take(1, now)) return fail(m.t === 'resume' ? 'lost' : 'not-found');
-    const free = () => c.from.tries.give(1); // only wrong guesses and new rooms cost anything
-    if (m.t === 'resume') { c.seat = this.rooms.resume(m.token, c, m.ev); if (c.seat) free(); else fail('lost'); return; }
-    const r = m.t === 'join' ? this.rooms.join(m.code, m.me, c) : m.t === 'quick' ? this.rooms.quick(m.me, c, m.format) : this.rooms.create(m.me, m.options, c);
-    if (!r) return fail('full'); if (typeof r === 'string') return fail(r); c.seat = r; if (m.t !== 'create') free();
+    const { from } = c; if (!from.tries.take(1, now) || (from.wide && !from.wide.tries.take(1, now))) return fail(m.t === 'resume' ? 'lost' : 'not-found');
+    const back = (cost: number) => { from.tries.give(1 - cost); from.wide?.tries.give(1 - cost); }; // wrong guesses and new rooms cost the full price
+    if (m.t === 'resume') { c.seat = this.rooms.resume(m.token, c, m.ev); if (c.seat) back(RESUME_COST); else fail('lost'); return; }
+    const fresh = () => { let n = 0; for (const r of this.rooms.all()) if (r.owner === from.key) n++; return n < this.roomsEach ? from.key : null; };
+    const r = m.t === 'join' ? this.rooms.join(m.code, m.me, c) : m.t === 'quick' ? this.rooms.quick(m.me, c, m.format, fresh) : this.rooms.create(m.me, m.options, c, fresh);
+    if (!r) return fail('full'); if (typeof r === 'string') return fail(r); c.seat = r; if (m.t !== 'create') back(JOIN_COST);
   }
   sweep() {
     const now = this.now();
@@ -117,7 +128,7 @@ export class Gateway {
       if (!c.seat || c.seat.member.peer !== c) { if (c.seat) { c.seat = null; c.outAt = now; } if (now - c.outAt > (c.spoke ? IDLE_OUT : HELLO_MS)) { c.close(CLOSE.IDLE, 'idle'); continue; } }
       if (now - c.pongAt < BEAT * 2.5) c.beat(now); // one ping in flight at a time, so the round trip is the real one
     }
-    for (const [k, o] of this.origins) if (!o.conns && o.tries.take(Math.max(20, this.cfg.maxPerAddress), now)) this.origins.delete(k); // forgotten once its allowance has refilled
+    for (const [k, o] of this.origins) if (!o.conns && o.tries.full(now)) this.origins.delete(k); // forgotten once its allowance has refilled
   }
   close() { clearInterval(this.timer); for (const c of this.conns) c.close(1001, 'restart'); this.wss.close(); }
 }

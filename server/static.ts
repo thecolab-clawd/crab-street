@@ -16,7 +16,7 @@ export const SECURITY: Record<string, string> = {
     "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self' blob:", "connect-src 'self' blob: data:", "img-src 'self' data: blob:",
     "media-src 'self' blob:", "font-src 'self' data:", "style-src 'self'", "style-src-attr 'unsafe-inline'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'",
   ].join('; '),
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
 };
 interface Asset { type: string; etag: string; cache: string; raw: Buffer; br?: Buffer; gz?: Buffer; }
 export type StaticHandler = (req: IncomingMessage, res: ServerResponse) => void;

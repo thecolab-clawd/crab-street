@@ -42,7 +42,7 @@ Wheat-pasted gig posters on a K Road wall. Torn paper edges, one-colour halftone
 
 ## Budgets
 - Desktop high: 60 fps at 1080p on a mid laptop GPU; under 350 draw calls and 900k triangles a frame. Low: playable on a mid-range phone, under 150 draw calls and 200k triangles, no post beyond tone mapping/FXAA.
-- First load under 6 MB compressed. No external requests at runtime: everything is served by our own server.
+- First load under 6 MB compressed. No external requests at runtime: everything is served by our own server. One exception: facecam asks a public STUN server for the player's own address, only after that player and another have both opted in; `RTC_STUN=none` turns it off (docs/facecam.md).
 - Everything is made in code or is openly licensed for redistribution and listed in CREDITS.md.
 
 ## Working rules

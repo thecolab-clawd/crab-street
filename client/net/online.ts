@@ -3,6 +3,7 @@ import type { LobbyPhase, LobbyState, OnlineApi, OnlineError, OnlineEvent, Onlin
 import type { MatchSession, Team } from '../../shared/types.ts';
 import { CLOSE, C_PING, FORMATS, PROTOCOL, REJOIN_MS, S_PONG, S_SNAP, type ClientMsg, type Format, type ServerMsg, type WireOptions, type WirePlayer, type WireRoom } from '../../shared/net/protocol.ts';
 import { Reader, Writer } from '../../shared/net/bytes.ts';
+import { SIGNAL_MAX } from '../../shared/net/signal.ts';
 import { NetSession } from './session.ts';
 
 /** What the lobby carries beyond the UI contract. All additive. In 'results', a seat's `ready` means it voted for a rematch. */
@@ -30,18 +31,28 @@ export interface OnlineClient extends OnlineApi {
   /** After a page reload: is there a seat we may still get back? */
   readonly canResume: boolean;
   resume(): void;
+  /** Player's choice, off by default: on a slow line, draw the match a few ticks less far ahead. Steadier picture, slightly later response. */
+  inputDelay: boolean;
+  /** Facecam's line to the room: who is here, whether the socket is up (null = no room), and its messages. The match never looks at any of it. */
+  facecam: { room(r: WireRoom | null, me: number, up: boolean): void; heard(m: unknown): void } | null;
+  /** Sends facecam's own text as it is; dropped when the socket is not open. */
+  signal(text: string): void;
   dispose(): void;
 }
 export interface SocketLike {
   binaryType: string; readonly readyState: number; readonly bufferedAmount: number; send(d: any): void; close(code?: number, reason?: string): void;
   onopen: ((e: any) => void) | null; onmessage: ((e: any) => void) | null; onclose: ((e: any) => void) | null; onerror: ((e: any) => void) | null;
 }
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** Replaceable for tests, which run whole matches in virtual time. */
-export interface NetEnv { open(url: string): SocketLike; now(): number; after(ms: number, f: () => void): () => void; store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null; page: string; }
+export interface NetEnv { open(url: string): SocketLike; now(): number; after(ms: number, f: () => void): () => void; store: Store | null; page: string;
+  /** Shared by all tabs. Holds a seat only between a tab closing and somebody claiming it, so two open tabs stay two players. */
+  spare?: Store | null; onHide?(f: () => void): void; }
 const browser = (): NetEnv => ({
   open: u => new WebSocket(u), now: () => performance.now(), after: (ms, f) => { const t = setTimeout(f, ms); return () => clearTimeout(t); },
   // per tab, so two tabs are two players. Reading the property itself can throw when storage is blocked.
   store: (() => { try { return globalThis.sessionStorage ?? null; } catch { return null; } })(), page: globalThis.location ? location.origin + location.pathname : '',
+  spare: (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })(), onHide: f => globalThis.addEventListener?.('pagehide', f),
 });
 const KEY = 'crab-street-seat', RETRY = [250, 500, 1000, 2000, 3000], DEAF = 6000;
 
@@ -49,10 +60,17 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
   let ws: SocketLike | null = null, open = false, tries = 0, lostAt = 0, heardAt = 0, stopRetry: (() => void) | null = null, stopBeat: (() => void) | null = null;
   let hello: ClientMsg | null = null, token = '', myId = -1, room: WireRoom | null = null, roomAt = 0, phase: LobbyPhase = 'closed', error: OnlineError | null = null;
   let state: NetLobbyState | null = null, session: NetSession | null = null, ping = -1, pings: number[] = [];
+  let seated = false, inputDelay = false, facecam: OnlineClient['facecam'] = null; const tellCam = (gone = false) => { try { facecam?.room(gone ? null : room, myId, seated); } catch {} };
   const subs = new Set<(e: OnlineEvent) => void>(), matchSubs = new Set<(s: MatchSession) => void>(), w = new Writer();
   const emit = (e: OnlineEvent) => { for (const f of [...subs]) f(e); };
-  const save = (t: string) => { token = t; try { if (t) env.store?.setItem(KEY, JSON.stringify({ t, at: Date.now() })); else env.store?.removeItem(KEY); } catch {} };
-  const saved = (): string => { try { const s = JSON.parse(env.store?.getItem(KEY) ?? 'null'); return s && typeof s.t === 'string' && Date.now() - s.at < 60 * 60_000 ? s.t : ''; } catch { return ''; } };
+  let second: ClientMsg | null = null; // what to say if the seat we tried to take back is gone
+  const put = (k: Store | null | undefined, v: string) => { try { if (v) k?.setItem(KEY, v); else k?.removeItem(KEY); } catch {} };
+  const save = (t: string, gone = 0) => { token = t; const v = t && JSON.stringify({ t, at: Date.now(), code: room?.code ?? '', gone }); put(env.store, v); if (gone) put(env.spare, v); };
+  /** A seat this tab had before a reload, or that a closed tab left behind. Once the page has gone the server holds it for REJOIN_MS. */
+  const peek = (k: Store | null | undefined): { t: string; code: string } | null => { try { const s = JSON.parse(k?.getItem(KEY) ?? 'null'); return s && typeof s.t === 'string' && s.t && Date.now() - (s.gone || s.at) < (s.gone ? REJOIN_MS : 60 * 60_000) ? { t: s.t, code: String(s.code ?? '') } : null; } catch { return null; } };
+  const saved = () => peek(env.store) ?? peek(env.spare), take = (t: string) => { if (peek(env.spare)?.t === t) put(env.spare, ''); save(t); };
+  const mine = peek(env.store); if (mine && peek(env.spare)?.t === mine.t) put(env.spare, ''); // only a reload: no other tab may have it
+  env.onHide?.(() => { if (token) save(token, Date.now()); });
 
   /* ---------------------------------------------- state for the UI */
   const noTeam = { name: '', short: '', kit: { primary: '#f3efe4', secondary: '#1d1f24', accent: '#e2472e', pattern: 'plain' as const, crest: 0 } };
@@ -69,11 +87,14 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
   }
   const setPhase = (p: LobbyPhase) => { phase = p; publish(); };
   /** The end of the road: nothing more will be tried. */
-  function fail(e: OnlineError) { error = e; save(''); hang(); if (session && session.status !== 'ended') session.status = 'lost'; setPhase('closed'); }
+  function fail(e: OnlineError) {
+    if (second && e === 'lost') { const m = second; second = null; return enter(m, 'connecting'); }
+    second = null; error = e; save(''); hang(); tellCam(true); if (session && session.status !== 'ended') session.status = 'lost'; setPhase('closed');
+  }
 
   /* ---------------------------------------------- the socket */
   const say = (m: ClientMsg) => { if (ws && open) ws.send(JSON.stringify(m)); };
-  function hang(code = 1000) { stopRetry?.(); stopRetry = null; stopBeat?.(); stopBeat = null; const s = ws; ws = null; open = false; if (s) { s.onopen = s.onmessage = s.onclose = s.onerror = null; try { s.close(code); } catch {} } }
+  function hang(code = 1000) { stopRetry?.(); stopRetry = null; stopBeat?.(); stopBeat = null; const s = ws; ws = null; open = seated = false; if (s) { s.onopen = s.onmessage = s.onclose = s.onerror = null; try { s.close(code); } catch {} } }
   function connect() {
     hang(); let s: SocketLike; try { s = env.open(url); } catch { return dropped(0); }
     ws = s; s.binaryType = 'arraybuffer'; heardAt = env.now();
@@ -90,7 +111,7 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
     beat();
   }
   function dropped(code: number) {
-    const live = open; hang();
+    const live = open; hang(); tellCam();
     if (code === CLOSE.VERSION) return fail('version'); if (code === CLOSE.IDLE || code === CLOSE.ABUSE) return fail('kicked'); if (code === CLOSE.REPLACED) return fail('lost');
     if (live || !lostAt) { lostAt = env.now(); tries = 0; }
     if (token ? env.now() - lostAt > REJOIN_MS : tries >= 3) return fail(token ? 'lost' : 'offline');
@@ -111,38 +132,44 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
   function binary(b: Uint8Array) {
     if (b[0] === S_SNAP) session?.frame(b); else if (b[0] === S_PONG) gotPong(new Reader(b.subarray(1)).f64());
   }
-  const link = { send: (b: Uint8Array) => { if (ws && open) ws.send(b); }, get buffered() { return ws && open ? ws.bufferedAmount : 1e9; }, get ping() { return ping; }, now: env.now, leave };
+  const link = { send: (b: Uint8Array) => { if (ws && open) ws.send(b); }, get buffered() { return ws && open ? ws.bufferedAmount : 1e9; }, get ping() { return ping; }, now: env.now };
   function text(m: ServerMsg) {
     switch (m.t) {
-      case 'joined': myId = m.id; save(m.token); lostAt = 0; tries = 0; error = null; break;
+      case 'joined': myId = m.id; second = null; save(m.token); lostAt = 0; tries = 0; error = null; break;
       case 'room':
-        room = m; roomAt = env.now(); if (session && m.phase !== 'playing') session.status = 'ended'; if (m.phase === 'lobby') session = null;
+        if (room?.code !== m.code) { room = m; save(token); } room = m; roomAt = env.now(); seated = true; tellCam(); if (session && m.phase !== 'playing') session.status = 'ended'; if (m.phase === 'lobby') session = null;
         setPhase(m.phase); break;
       case 'pings': if (room) { m.p.forEach((p, i) => { const s = room!.seats[i]; if (s) s.ping = p; }); publish(); } break;
       case 'begin':
         if (session && session.config.id === m.config.id && session.status !== 'ended') session.rejoin(m.config, m.slot);
-        else { session = new NetSession(m.config, m.slot, link); for (const f of [...matchSubs]) f(session); }
+        else { session = new NetSession(m.config, m.slot, link); session.delay = inputDelay; for (const f of [...matchSubs]) f(session); }
         break;
       case 'crew': session?.crew(m); break;
       case 'chat': emit({ t: 'chat', seat: m.seat, phrase: m.id }); break;
       case 'came': case 'went': emit({ t: m.t === 'came' ? 'joined' : 'left', name: m.name, team: m.team }); break;
       case 'error': fail(m.error); break;
+      default: if ((m as { t: string }).t === 'rtc') facecam?.heard(m);
     }
   }
 
   /* ---------------------------------------------- from the UI */
-  function enter(m: ClientMsg | null, p: LobbyPhase) { if (m) save(''); hello = m; room = null; session = null; error = null; lostAt = 0; tries = 0; myId = -1; setPhase(p); if (ws && open && m) say(m); else connect(); }
-  function leave() { say({ t: 'leave' }); save(''); hello = null; hang(); room = null; session = null; phase = 'closed'; state = null; }
+  function enter(m: ClientMsg | null, p: LobbyPhase) { second = null; if (m) save(''); hello = m; room = null; seated = false; tellCam(); session = null; error = null; lostAt = 0; tries = 0; myId = -1; setPhase(p); if (ws && open && m) say(m); else connect(); }
+  function leave() { say({ t: 'leave' }); second = null; save(''); hello = null; hang(); room = null; tellCam(); session = null; phase = 'closed'; state = null; }
   return {
     get state() { return state; }, get session() { return session; },
     on(cb) { subs.add(cb); return () => { subs.delete(cb); }; }, onMatch(cb) { matchSubs.add(cb); return () => { matchSubs.delete(cb); }; },
     createRoom(me, options) { wanted = options.format ?? 'crew'; enter({ t: 'create', v: PROTOCOL, me, options: { ...options, format: wanted } }, 'connecting'); },
-    joinRoom(code, me) { wanted = 'crew'; enter({ t: 'join', v: PROTOCOL, me, code: code.trim().toUpperCase() }, 'connecting'); },
+    joinRoom(code, me) { // the link to a room we just dropped out of leads back to our own seat, which would otherwise count as taken
+      wanted = 'crew'; code = code.trim().toUpperCase(); const m: ClientMsg = { t: 'join', v: PROTOCOL, me, code }, s = token ? null : saved(); if (s?.code !== code) return enter(m, 'connecting');
+      enter(null, 'connecting'); second = m; take(s.t);
+    },
     quickMatch(me, format = 'crew') { wanted = format; enter({ t: 'quick', v: PROTOCOL, me, format }, 'searching'); },
     leave, setSeat: seat => say({ t: 'seat', seat }), setLook: me => say({ t: 'me', me }), setReady: on => say({ t: 'ready', on }), setOptions: options => say({ t: 'options', options }),
     start: () => say({ t: 'start' }), rematch: () => say({ t: 'rematch' }), toLobby: () => say({ t: 'lobby' }), claimWin: () => say({ t: 'claim' }), chat: id => say({ t: 'chat', id }),
     shareUrl: () => (room ? `${env.page}?room=${room.code}` : env.page),
-    get canResume() { return !token && !!saved(); }, resume() { const t = saved(); if (!t) return; enter(null, 'connecting'); save(t); },
+    get canResume() { return !token && !!saved(); }, resume() { const s = saved(); if (!s) return; enter(null, 'connecting'); take(s.t); },
+    get inputDelay() { return inputDelay; }, set inputDelay(on) { inputDelay = on; if (session) session.delay = on; },
+    get facecam() { return facecam; }, set facecam(f) { facecam = f; tellCam(); }, signal: text => { if (ws && open && text.length <= SIGNAL_MAX) ws.send(text); },
     dispose() { hang(); subs.clear(); matchSubs.clear(); },
   };
 }

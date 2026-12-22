@@ -16,9 +16,10 @@ export class Rooms {
   all() { return this.byCode.values(); }
 
   private code(): string { for (;;) { let c = ''; while (c.length < CODE_LEN) c += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]; if (!this.byCode.has(c)) return c; } }
-  create(me: WirePlayer, options: WireOptions, peer: Peer, quick = false): Seat | null {
-    if (this.byCode.size >= this.max) return null;
-    const room = new Room(this.code(), options, this.now, m => this.byToken.delete(m.token), quick); this.byCode.set(room.code, room);
+  /** `owner` names whoever is making the room, or null when they have made enough. */
+  create(me: WirePlayer, options: WireOptions, peer: Peer, owner: () => string | null = () => '', quick = false): Seat | null {
+    const by = this.byCode.size < this.max ? owner() : null; if (by === null) return null;
+    const room = new Room(this.code(), options, this.now, m => this.byToken.delete(m.token), quick, by); this.byCode.set(room.code, room);
     return this.enter(room, me, peer);
   }
   private enter(room: Room, me: WirePlayer, peer: Peer): Seat | null {
@@ -26,14 +27,14 @@ export class Rooms {
   }
   join(code: string, me: WirePlayer, peer: Peer): Seat | 'not-found' | 'full' { const r = this.byCode.get(code); return !r || r.dead ? 'not-found' : this.enter(r, me, peer) ?? 'full'; }
   /** People waiting first, then matches in progress with a bot to replace, fullest first; otherwise a new room. */
-  quick(me: WirePlayer, peer: Peer, format: Format = 'crew'): Seat | null {
+  quick(me: WirePlayer, peer: Peer, format: Format = 'crew', owner?: () => string | null): Seat | null {
     let best: Room | null = null, top = -1;
     for (const r of this.byCode.values()) {
       if (r.options.format !== format || !r.options.open || r.dead || !r.people || !r.freeSeats) continue;
       if (r.phase === 'playing' && (r.match!.over || format === 'duel')) continue; // nobody wants to inherit half a duel
       const score = (r.phase === 'playing' ? 0 : r.phase === 'results' ? 5 : 10) + r.people; if (score > top) { top = score; best = r; }
     }
-    return best ? this.enter(best, me, peer) : this.create(me, defaultOptions(true, format), peer, true);
+    return best ? this.enter(best, me, peer) : this.create(me, defaultOptions(true, format), peer, owner, true);
   }
   resume(token: string, peer: Peer, seen: number): Seat | null { const s = this.byToken.get(token); return s && s.room.resume(s.member, peer, seen) ? s : null; }
 

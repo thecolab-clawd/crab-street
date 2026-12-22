@@ -86,6 +86,13 @@ test('duel: opponent gone, claim the win or play on', () => {
 });
 test('duel: a rematch takes both, and the one left behind waits in the room', () => {
   const w = new World(NET, 3), [a, b] = ['A', 'B'].map((n, i) => new Player(w, n, i + 1)), over = () => w.run(12 * 60_000, () => phase(a) === 'results' && phase(b) === 'results'); a.api.createRoom(a.me(), { ...duel, seconds: 1 }); w.run(400); b.api.joinRoom(a.api.state!.code, b.me()); w.run(400); a.api.start(); assert.ok(over()); const first = a.session;
-  a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'one vote is not enough'); b.api.rematch(); w.run(4500); assert.equal(phase(b), 'playing'); assert.notEqual(a.session, first); assert.ok(over());
-  b.dead = true; b.sock.gone(1006); w.run(300); a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'his seat is still held'); b.dead = false; assert.ok(w.run(8000, () => phase(b) === 'results')); b.api.leave(); w.run(500); assert.equal(phase(a), 'lobby'); assert.equal(a.api.state!.code.length, 4); w.close();
+  a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'one vote is not enough'); b.api.setReady(true); w.run(4500); assert.equal(phase(b), 'playing'); assert.notEqual(a.session, first); assert.ok(over());
+  b.dead = true; b.sock.gone(1006); w.run(300); a.api.rematch(); w.run(5000); assert.equal(phase(a), 'results', 'his seat is still held'); b.dead = false; assert.ok(w.run(8000, () => !!a.api.state!.seats[1]?.connected), 'back in time'); w.run(300); b.api.leave(); w.run(500); assert.equal(phase(a), 'lobby'); assert.equal(a.api.state!.code.length, 4); w.close();
+});
+test('a closed tab: the link or the button in a new one leads back to the same seat, but an open tab is left alone', () => {
+  const w = new World(NET, 4), [a, b] = ['A', 'B'].map((n, i) => new Player(w, n, i + 1)), tab = (p: Player, seed: number) => new Player(w, 'new', seed, w.net, 60, new Map(), p.shelf); a.api.createRoom(a.me(), duel); w.run(400); const code = a.api.state!.code; b.api.joinRoom(code, b.me()); w.run(400); a.api.start(); w.run(8000);
+  const twin = tab(b, 20); assert.equal(twin.api.canResume, false, 'two open tabs are two people'); twin.api.joinRoom(code, twin.me()); w.run(500); assert.equal(twin.api.state!.error, 'full'); twin.stopped = true;
+  b.shut(); w.run(1000); const c = tab(b, 21); assert.equal(c.api.canResume, true); c.api.joinRoom(code.toLowerCase(), c.me()); w.run(1500); assert.equal(phase(c), 'playing'); assert.equal(c.api.state!.mySeat, 1); assert.equal(c.api.state!.seats[1]!.name, 'B'); assert.equal(tab(b, 22).api.canResume, false, 'taken');
+  c.shut(); w.run(500); const d = tab(c, 23); d.api.resume(); w.run(1500); assert.equal(phase(d), 'playing');
+  d.shut(); w.run(100); const kept = new Map(d.shelf); w.run(77_000); const e = new Player(w, 'E', 24, w.net, 60, new Map(), kept); e.api.joinRoom(code, e.me()); w.run(1500); assert.equal(phase(e), 'playing', 'seat gone: joins as anyone would'); assert.equal(e.api.state!.seats[1]!.name, 'E'); assert.equal(e.api.state!.error, null); w.close();
 });

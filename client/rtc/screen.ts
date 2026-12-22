@@ -13,7 +13,7 @@ export function facecamScreen(shell: Shell, fc: Facecam): Screen {
       h('p', null, h('b', null, 'Entirely optional. '), 'The game is the same without it.'),
       h('p', null, 'Facecam connects your browser ', h('b', null, 'directly'), " to the other players' browsers, so they may be able to see your IP address, which gives a rough idea of where you are."),
       h('p', null, 'Nothing is recorded or stored, by us or the server. What other people do with their own screens is up to them.'),
-      h('p', null, s.open ? 'There may be strangers in this room, so nobody is connected until you accept them one by one, and they accept you.' : 'Yes covers everyone in this private room, and anyone who joins with the code. Each of them has to say yes as well.'),
+      h('p', null, s.open ? 'There may be strangers in this room, so nobody is connected until you accept them one by one, and they accept you.' : 'Yes covers everyone in this room right now. Each of them has to say yes as well, and anyone who turns up later has to ask you first.'),
       h('div.fc-go', null, button('yes', 'Fair enough, go on', () => { fc.answerNotice(true); redraw('cam'); }, { cls: 'go' }), button('no', 'No thanks', () => { fc.answerNotice(false); redraw('cam'); }, { cls: 'go' }))));
   };
   const person = (p: PeerView, holes: Map<number, HTMLElement>) => {

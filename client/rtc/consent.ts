@@ -25,11 +25,11 @@ export class Consent {
     this.room = r; if (!r) return moved; if (r.open) this.strict = true; if (!r.up) this.theirs.clear();
     const here = new Set(r.people.map(p => p.id)); here.delete(r.me);
     for (const m of [this.yes, this.known, this.theirs] as { keys(): Iterable<number>; delete(k: number): boolean }[]) for (const i of [...m.keys()]) if (!here.has(i)) m.delete(i);
-    for (const i of here) if (!this.known.has(i)) { this.known.add(i); if (this.agreed && !this.strict) this.yes.add(i); }
+    for (const i of here) this.known.add(i); // whoever turns up after my yes has to be accepted: four letters can be guessed, and a camera must not go to whoever guesses them
     return moved;
   }
-  /** Yes to the notice. In a private room that covers the room; among strangers it covers nobody yet. */
-  agree() { if (!this.room) return; this.agreed = true; this.declined = this.resting = false; if (!this.strict) for (const i of this.known) if (!this.bad.has(i)) this.yes.add(i); }
+  /** Yes to the notice. In a private room that covers everyone here now; among strangers it covers nobody yet. */
+  agree() { if (!this.room) return; const first = !this.agreed; this.agreed = true; this.declined = this.resting = false; if (first && !this.strict) for (const i of this.known) if (!this.bad.has(i)) this.yes.add(i); }
   accept(id: number) { if (this.agreed && this.known.has(id) && !this.bad.has(id)) { this.yes.add(id); this.resting = false; } }
   withdraw(id: number) { this.yes.delete(id); }
   /** Someone blocked could leave and walk back in as a new person, so from here on this room gets no blanket yes. */

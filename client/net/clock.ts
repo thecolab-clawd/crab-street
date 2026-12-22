@@ -6,7 +6,7 @@ import { TICK } from '../../shared/constants.ts';
 const WINDOW = 3000, SPARE = 1.2, MAX_JITTER = 9, JUMP = 12;
 export class TickClock {
   private lead = 0; private need = 0; private at = 0; private ready = false;
-  private sent = new Float64Array(256); private sentTick = new Float64Array(256).fill(-1); private samples: { at: number; d: number }[] = [];
+  private sent = new Float64Array(256); private sentTick = new Float64Array(256).fill(-1); private samples: { at: number; d: number }[] = []; private sorted = new Float64Array(512); private lookedAt = 0;
   /** First guess, from the tick on a snapshot that has just arrived and the measured round trip. */
   start(tick: number, rttMs: number, now: number) { this.samples.length = 0; this.need = this.lead = tick + rttMs * TICK / 1000 + 2 - now * TICK / 1000; this.at = now; this.ready = true; }
   get started() { return this.ready; }
@@ -15,8 +15,9 @@ export class TickClock {
   noteSent(tick: number) { this.sent[tick & 255] = this.lead; this.sentTick[tick & 255] = tick; }
   heard(tick: number, margin: number, now: number) {
     if (this.sentTick[tick & 255] !== tick) return;
-    const s = this.samples; s.push({ at: now, d: this.sent[tick & 255] - margin }); while (s[0].at < now - WINDOW) s.shift();
-    const d = s.map(x => x.d).sort((a, b) => a - b), mid = d[d.length >> 1];
+    const s = this.samples; s.push({ at: now, d: this.sent[tick & 255] - margin }); while (s[0].at < now - WINDOW || s.length > 512) s.shift();
+    if (now - this.lookedAt < 100 && s[s.length - 1].d <= this.need && s.length > 8) return; this.lookedAt = now; // ten times a second will do, unless something was late
+    const d = this.sorted.subarray(0, s.length); for (let i = 0; i < s.length; i++) d[i] = s[i].d; d.sort(); const mid = d[d.length >> 1];
     // A stall is not jitter. Waiting out every half-second hiccup would mean living half a second in the future, so cap it.
     this.need = Math.min(d[Math.ceil((d.length - 1) * .95)], mid + MAX_JITTER) + SPARE;
   }

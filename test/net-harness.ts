@@ -58,11 +58,13 @@ export class Player {
   readonly api: OnlineClient; sock!: ClientSocket; heard: SimEvent[] = []; frames = 0; dead = false; stopped = false; jumps: number[] = []; private r: () => number; private lastBall = [0, 0]; bytesDown = 0; bytesUp = 0;
   brain: ((s: MatchState, me: number) => PlayerInput) | null;
   /** Called after every drawn frame, with exactly what is on this person's screen. */ watch: ((s: NetSession, v: MatchState, heard: SimEvent[]) => void) | null = null; /** Play by what is on the screen, as people do, not by the last snapshot. */ eyes = false;
-  constructor(readonly w: World, readonly name: string, seed: number, net = w.net, private fps = 60, readonly mem = new Map<string, string>()) {
+  constructor(readonly w: World, readonly name: string, seed: number, net = w.net, private fps = 60, readonly mem = new Map<string, string>(), readonly shelf = new Map<string, string>()) {
     this.r = rng(seed * 7919 + w.seed); this.brain = script(rng(seed * 31 + w.seed));
-    const env: NetEnv = { open: () => { this.count(); return this.sock = new ClientSocket(w, net, this.r, () => this.dead); }, now: w.now, after: (ms, f) => w.after(ms, f), store: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); }, removeItem: k => { mem.delete(k); } }, page: 'https://example.test/' };
+    const box = (m: Map<string, string>) => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } });
+    const env: NetEnv = { open: () => { this.count(); return this.sock = new ClientSocket(w, net, this.r, () => this.dead); }, now: w.now, after: (ms, f) => w.after(ms, f), store: box(mem), spare: box(shelf), onHide: f => { this.hide = f; }, page: 'https://example.test/' };
     this.api = createOnline('ws://x/ws', env); w.players.push(this); w.after(this.r() * 16, () => this.frame());
   }
+  private hide = () => {}; /** The tab is closed: its own storage goes with it, what the browser keeps (`shelf`) stays. */ shut() { this.hide(); this.dead = this.stopped = true; this.sock.gone(1001); }
   me() { const p = ROSTER[0]; return { name: this.name, characterId: p.id, look: p.look, superId: p.superId, celebration: p.celebration }; }
   get session() { return this.api.session as NetSession | null; }
   count() { if (this.sock) { this.bytesDown += this.sock.down.bytes; this.bytesUp += this.sock.up.bytes; this.sock.down.bytes = this.sock.up.bytes = 0; } }

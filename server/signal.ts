@@ -2,15 +2,8 @@
 // thing it will tell anybody is "this person would like to". No media comes through here, nothing is stored or logged, and it never closes a
 // socket: whatever is wrong, too big or too often is dropped, so facecam trouble cannot cost anyone their match.
 //
-// GLUE, for the owner of server/ (a room Member already has the shape of SignalMember):
-//   gateway.ts   import { handleSignal } from './signal.ts'; import { isSignal } from '../shared/net/signal.ts';
-//                first line of Gateway.text(c, s, now):
-//                  if (isSignal(s)) { const q = c.seat; if (q && q.member.peer === c) handleSignal(q.room.members, q.member, s, now); return; }
-//   room.ts      import { leaveSignal } from './signal.ts';
-//                in drop(), after `m.peer = null`:                          leaveSignal(this.members, m);
-//                in leave(), after `this.seats[m.seat] = null; m.peer = null`: leaveSignal(this.members, m);
-//   static.ts    in SECURITY: 'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()'
-//                Nothing else: CSP does not govern WebRTC or MediaStreams, and the client adds no <style> elements.
+// Called from gateway.ts (every text message that starts like ours) and room.ts (drop and leave). static.ts sends the Permissions-Policy that lets
+// the page ask for a camera; CSP does not govern WebRTC or MediaStreams.
 // Joining and resuming need no call: state belongs to one connection, and a member seen on a new one starts again with no consent given.
 // Environment (docs/facecam.md): RTC_STUN, RTC_TURN, RTC_TURN_SECRET or RTC_TURN_USER + RTC_TURN_PASS, RTC_RELAY_ONLY.
 import { createHmac, randomBytes } from 'node:crypto';
@@ -23,6 +16,9 @@ const DATA_RATE = 5, DATA_BURST = 50;             // offers, answers and candida
 const BYTE_RATE = 8_000, BYTE_BURST = 80_000;
 const STATE_RATE = 3, STATE_BURST = 20;
 const CLOGGED = 64_000;                           // unsent bytes at which game traffic gets what is left of a bad line
+/** Lets two homes find each other. The one outside service the game ever touches, and only from the browsers of two players who have both said yes.
+    RTC_STUN=none (or empty) turns it off. */
+const STUN = 'stun:stun.l.google.com:19302';
 const TURN_TTL = 6 * 3600;                        // seconds a generated TURN password lasts
 
 class Bucket {
@@ -77,9 +73,9 @@ export function leaveSignal(members: readonly SignalMember[], gone: SignalMember
 interface IceEnv { fixed: IceServer[]; turn: string[]; secret: string; relay: boolean; }
 function list(v: string | undefined) { return (v ?? '').split(',').map(s => s.trim()).filter(Boolean); }
 export function readIceEnv(env: Record<string, string | undefined>): IceEnv {
-  const stun = list(env.RTC_STUN), turn = list(env.RTC_TURN), secret = env.RTC_TURN_SECRET ?? '', username = env.RTC_TURN_USER ?? '', credential = env.RTC_TURN_PASS ?? '';
+  const relay = /^(1|true|yes|on)$/i.test(env.RTC_RELAY_ONLY ?? ''), stun = relay && env.RTC_STUN === undefined ? [] : list(env.RTC_STUN ?? STUN), turn = list(env.RTC_TURN), secret = env.RTC_TURN_SECRET ?? '', username = env.RTC_TURN_USER ?? '', credential = env.RTC_TURN_PASS ?? '';
   const fixed = readServers([{ urls: stun }, ...(secret ? [] : [{ urls: turn, username, credential }])]);
-  return { fixed, turn: secret ? turn : [], secret, relay: /^(1|true|yes|on)$/i.test(env.RTC_RELAY_ONLY ?? '') };
+  return { fixed, turn: secret ? turn : [], secret, relay };
 }
 /** With a shared secret every person gets their own password that expires (coturn's use-auth-secret), so nothing worth stealing is sent out. */
 export function iceSetup(at = Date.now()): IceSetup {

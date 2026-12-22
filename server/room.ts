@@ -10,6 +10,7 @@ import { ROSTER } from '../shared/content/roster.ts';
 import { Match, type Link } from './match.ts';
 import { readOptions } from './validate.ts';
 import { pickTeams } from './teams.ts';
+import { leaveSignal } from './signal.ts';
 
 /** What the room needs from a connection. */
 export interface Peer extends Link { close(code: number, reason: string): void; readonly ping: number; }
@@ -22,10 +23,12 @@ const MATCH_MAX = 25 * 60 * TICK;                   // nothing should get here; 
 const IDLE_KICK = 120 * TICK;                       // a bot has been covering since 25 s
 
 export class Room {
+  /** Match seeds. The measuring harness replaces it so two versions can play the same matches. */
+  static dice = () => randomInt(1, 2 ** 31 - 1);
   phase: RoomPhase = 'lobby'; readonly seats: (Member | null)[]; private readonly fmt: FormatDef;
   match: Match | null = null; dead = false; private hostId = 0; private nextId = 1; private startAt = 0; private autoAt = 0; private doneAt = 0; private forfeit: Team | null = null; private quitAt = 0;
   private teams = pickTeams(); private dirty = true; private sentAt = 0; private pingsAt = 0; private slowAt = 0;
-  constructor(readonly code: string, public options: WireOptions, private now: () => number, private onGone: (m: Member) => void, readonly quick = false) {
+  constructor(readonly code: string, public options: WireOptions, private now: () => number, private onGone: (m: Member) => void, readonly quick = false, readonly owner = '') {
     this.fmt = FORMATS[options.format]; this.seats = new Array(this.fmt.seats).fill(null);
   }
 
@@ -62,7 +65,7 @@ export class Room {
   /** The socket went away. The seat is held; a bot is on the body before the next tick. */
   drop(m: Member, peer: Peer) {
     if (m.peer !== peer || this.seats[m.seat] !== m) return;
-    m.peer = null; m.goneAt = this.now(); m.ready = false; this.quitAt = 0; this.unseat(m); this.pickHost(); this.dirty = true;
+    m.peer = null; leaveSignal(this.members, m, this.now()); m.goneAt = this.now(); m.ready = false; this.quitAt = 0; this.unseat(m); this.pickHost(); this.dirty = true; this.checkVotes();
   }
   /** Back with the right token: same seat, same body. */
   resume(m: Member, peer: Peer, seen: number): boolean {
@@ -73,7 +76,7 @@ export class Room {
   }
   leave(m: Member) {
     if (this.seats[m.seat] !== m) return;
-    const last = m.peer ? this.now() - CLAIM_MS : m.goneAt; this.seats[m.seat] = null; m.peer = null; if (this.phase === 'playing') this.quitAt = last; // walking out is not a bad connection: no waiting
+    const last = m.peer ? this.now() - CLAIM_MS : m.goneAt; this.seats[m.seat] = null; m.peer = null; leaveSignal(this.members, m, this.now()); if (this.phase === 'playing') this.quitAt = last; // walking out is not a bad connection: no waiting
     this.unseat(m); this.onGone(m); this.pickHost(); this.say({ t: 'went', name: m.me.name, team: this.fmt.team(m.seat) }); this.dirty = true;
     this.checkVotes();
   }
@@ -96,6 +99,7 @@ export class Room {
         if (!idle || this.seats[x.seat]) return;
         this.seats[m.seat] = null; this.seats[x.seat] = m; m.seat = x.seat; break;
       case 'ready':
+        if (this.phase === 'results' && x.on && !m.ready) { m.ready = true; this.checkVotes(); break; } // came back after full time and sees the lobby: Ready means again
         if (!idle || m.ready === x.on) return; m.ready = x.on;
         if (!x.on && this.phase === 'starting' && !this.quick) this.cancel(); else if (x.on) this.checkReady(); break;
       case 'options': if (!host || this.phase !== 'lobby') return; this.options = readOptions(x.options, this.options); break;
@@ -112,9 +116,11 @@ export class Room {
     this.dirty = true;
   }
   private checkReady() { const p = this.members.filter(m => m.peer); if (this.phase === 'lobby' && p.length && p.every(m => m.ready)) this.countdown(COUNTDOWN); }
-  /** During results `ready` means "again". More than half the people still here decides. */
+  /** During results `ready` means "again". More than half the people still here decides. A duel takes both: with the other one gone for good it is
+      back to the room, to wait for somebody. */
   private checkVotes() {
     if (this.phase !== 'results') return; const p = this.members.filter(m => m.peer);
+    if (this.options.format === 'duel' && p.length < 2) { if (this.members.length < 2 && p.some(m => m.ready)) this.toLobby(); return; }
     if (p.length && p.filter(m => m.ready).length * 2 > p.length) this.countdown(COUNTDOWN);
   }
   private countdown(ms: number) { this.phase = 'starting'; this.startAt = this.now() + ms; this.match = null; this.dirty = true; }
@@ -132,7 +138,7 @@ export class Room {
   }
   private kickOff() {
     this.freshen(); this.forfeit = null; this.quitAt = 0; const { open: _open, format: _format, ...o } = this.options;
-    const config: MatchConfig = makeConfig({ ...o, id: randomBytes(9).toString('base64url'), seed: randomInt(1, 2 ** 31 - 1), teams: this.teams, controllers: this.defs() });
+    const config: MatchConfig = makeConfig({ ...o, id: randomBytes(9).toString('base64url'), seed: Room.dice(), teams: this.teams, controllers: this.defs() });
     config.controllers = this.defs(); for (const m of this.members) config.lineup[this.fmt.body(m.seat)] = this.entry(m);
     this.match = new Match(config, this.now); this.match.onEvents = this.onEvents; this.phase = 'playing'; this.dirty = true; this.flush();
     for (const m of this.members) if (m.peer) this.begin(m, -1);
