@@ -7,8 +7,8 @@ import type { Surface } from './contact.ts';
 import type { FootPose } from './feet.ts';
 
 /** Memory that outlives a frame but not an act. */
-export interface Memo { act: Act; skill: number; start: number; at: [number, number, number]; con: FootPose | null; struck: boolean; back: boolean; handed: boolean; side: number; pick: number; kind: string; charge: number; root: number; seen: number; roll: number; plan: string }
-export const newMemo = (): Memo => ({ act: Act.Run, skill: -1, start: 0, at: [0, 0.13, 0.5], con: null, struck: false, back: false, handed: false, side: 1, pick: 0, kind: '', charge: 0, root: 0, seen: 0, roll: 0, plan: '' });
+export interface Memo { act: Act; skill: number; start: number; at: [number, number, number]; con: FootPose | null; struck: boolean; back: boolean; handed: boolean; side: number; pick: number; kind: string; charge: number; root: number; seen: number; roll: number; foot: number; plan: string }
+export const newMemo = (): Memo => ({ act: Act.Run, skill: -1, start: 0, at: [0, 0.13, 0.5], con: null, struck: false, back: false, handed: false, side: 1, pick: 0, kind: '', charge: 0, root: 0, seen: 0, roll: 0, foot: 0, plan: '' });
 
 type P3 = [number, number, number];
 /** Written for the right foot; x is to the left. back, thru and high are measured from the ball along the way it is going. */
