@@ -29,10 +29,10 @@ export class Look {
     for (let i = 0; i < NMAT; i++) { this.a.set([0.5, 0.5, 0.5, 1], i * 4); this.b.set([0.7, 0, 0, 0], i * 4); }
     this.set('skin', l.skin, 0.5, K.skin); this.set('lid', l.skin, 0.46, K.lid); this.set('nail', l.skin, 0.3, K.plain); this.set('mouth', '#4a1414', 0.4, K.mouth); this.set('teeth', '#e9e2d3', 0.2, K.plain); this.set('lash', '#120d0a', 0.5, K.lash); this.set('eye', '#efeae2', 0.07, K.eye);
     this.set('hair', l.hairColor, 0.5, K.hair, 0, 0.3); this.set('strand', l.hairColor, 0.7, K.fur, 0, 0.25); this.set('beard', l.hairColor, 0.7, K.fur, 0, 0.2, 1.1); this.set('coil', l.hairColor, 0.92, K.coil, 0, 1); this.set('brow', l.hairColor, 0.75, K.plain, 0, 0.1, 0.62);
-    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.9, 0.25], oversize: [K.knit, 0.93, 0.25], jersey: [K.mesh, 0.68, 0.25], longsleeve: [K.mesh, 0.68, 0.25], singlet: [K.mesh, 0.7, 0.2], hoodie: [K.fleece, 0.95, 0.5], crophoodie: [K.fleece, 0.95, 0.5], bomber: [K.nylon, 0.6, 0.3], puffer: [K.nylon, 0.46, 0.2], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.74, 0.5], hivis: [K.mesh, 0.7, 0.15] };
+    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.9, 0.25], oversize: [K.knit, 0.93, 0.25], jersey: [K.mesh, 0.56, 0.32], longsleeve: [K.mesh, 0.56, 0.32], singlet: [K.mesh, 0.58, 0.28], hoodie: [K.fleece, 0.95, 0.5], crophoodie: [K.fleece, 0.95, 0.5], bomber: [K.nylon, 0.6, 0.3], puffer: [K.nylon, 0.46, 0.2], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.74, 0.5], hivis: [K.mesh, 0.7, 0.15] };
     const [tk, tr, ts] = fab[l.top] ?? fab.tee; this.set('top', top, tr, tk, 0, ts); this.set('sleeve', l.top === 'hivis' || l.top === 'puffer' ? '#4b525c' : top, l.top === 'puffer' || l.top === 'hivis' ? 0.9 : tr, l.top === 'hivis' || l.top === 'puffer' ? K.fleece : tk, 0, ts);
     this.set('top2', top2, tr, tk, 0, ts); this.set('topRib', l.top === 'bomber' || l.top === 'jersey' || l.top === 'longsleeve' || l.top === 'track' ? top2 : top, 0.88, K.rib, 0, 0.4, l.top === 'jersey' || l.top === 'longsleeve' || l.top === 'bomber' || l.top === 'track' ? 1 : 0.86); this.set('topTrim', accent, 0.7, K.nylon, 0, 0.2); this.set('inner', l.top === 'bomber' ? '#e8641c' : top, 0.85, K.nylon, 0, 0.2, l.top === 'bomber' ? 1 : 0.45); this.set('string', '#efe9da', 0.8, K.rib); this.set('metal', '#c9ccd0', 0.24, K.plain, 1); this.set('zip', '#8d9095', 0.32, K.plain, 0.9);
-    const bf: Record<string, [number, number]> = { jeans: [K.denim, 0.88], cargo: [K.denim, 0.9], joggers: [K.fleece, 0.94], track: [K.nylon, 0.74], stubbies: [K.denim, 0.85], shorts: [K.nylon, 0.74], longshorts: [K.mesh, 0.74], leggings: [K.knit, 0.62] }, [bk, br] = bf[l.bottom] ?? bf.shorts;
+    const bf: Record<string, [number, number]> = { jeans: [K.denim, 0.88], cargo: [K.denim, 0.9], joggers: [K.fleece, 0.94], track: [K.nylon, 0.74], stubbies: [K.denim, 0.85], shorts: [K.nylon, 0.6], longshorts: [K.mesh, 0.74], leggings: [K.knit, 0.62] }, [bk, br] = bf[l.bottom] ?? bf.shorts;
     this.set('bottom', bottom, br, bk, 0, 0.3); this.set('bottomRib', bottom, 0.9, K.rib, 0, 0.3, 0.82); this.set('bottomTrim', use ? kit!.accent : l.topColor2, 0.7, K.nylon, 0, 0.2); this.set('legging', '#22242a', 0.55, K.knit, 0, 0.35);
     this.set('sock', sock, 0.9, K.rib, 0, 0.4); this.set('sock2', use || keeper ? accent : l.shoeColor2, 0.9, K.rib, 0, 0.4);
     const rub = l.shoes === 'gumboot' || l.shoes === 'jandal', lea = l.shoes === 'workboot' || l.shoes === 'hitop';
@@ -45,12 +45,12 @@ export class Look {
     this.set('neck', l.neck === 'chain' ? '#e2b04a' : l.neck === 'whistle' ? '#c9ccd0' : l.neck === 'scarf' ? '#c23b2e' : '#3a2a1c', l.neck === 'scarf' ? 0.95 : l.neck === 'cord' ? 0.8 : 0.22, l.neck === 'scarf' ? K.chunky : K.plain, l.neck === 'chain' || l.neck === 'whistle' ? 1 : 0, l.neck === 'scarf' ? 0.5 : 0);
     this.set('black', '#17181c', 0.8, K.knit, 0, 0.35); this.set('white', '#f3f0e8', 0.72, K.knit, 0, 0.2); this.set('glove', '#f1ede2', 0.6, K.leather); this.set('china', '#fbfaf5', 0.12, K.plain); this.set('tea', '#8a4a1c', 0.1, K.plain); this.set('reflect', '#cfd3d6', 0.35, K.reflect, 0.3);
     if (l.species === 'crab') { this.set('top2', kit?.primary ?? '#19a7a0', 0.85, K.rib, 0, 0.4); this.set('black', '#2b1512', 0.5, K.plain); this.set('shell', l.skin, 0.34, K.shell, 0, 0.12); this.set('shell2', '#ffc58f', 0.42, K.shell, 0, 0.15); this.set('eye', '#f6f3ee', 0.06, K.eye); }
-    const u = this.u, crab = l.species === 'crab', sex = sexOf(l); u.uBare.value = crab ? 1 : 0; u.uLip.value.set(l.skin); u.uLip.value.setRGB(u.uLip.value.r * 0.6, u.uLip.value.g * 0.32, u.uLip.value.b * 0.32); u.uSleeve.value = l.top === 'longsleeve' || l.top === 'tails' ? 0.5 : 0.192; if (crab) u.uEyeK.value.set(0.6, 0.27, 0, 1); else u.uEyeK.value.set(...EYE_K);
+    const u = this.u, crab = l.species === 'crab', sex = sexOf(l); u.uBare.value = crab ? 1 : 0; u.uLip.value.set(l.skin); u.uLip.value.setRGB(u.uLip.value.r * 0.6, u.uLip.value.g * 0.32, u.uLip.value.b * 0.32); u.uSleeve.value = l.top === 'singlet' ? -1 : l.top === 'tee' || l.top === 'jersey' ? 0.18 : l.top === 'oversize' ? 0.25 : 0.5; if (crab) u.uEyeK.value.set(0.6, 0.27, 0, 1); else u.uEyeK.value.set(...EYE_K);
     u.uHair.value.set(l.hairColor); u.uTip.value.set(l.hairTip); u.uIris.value.set(l.eyeColor ?? '#4a2c17');
     u.uScalp.value.set(...scalpOf(l)); u.uBrow.value.set(...browOf(l, sex)); u.uBeard.value.set(...beardOf(l, sex)); u.uBrowCol.value.set(l.hairColor).lerp(col.set('#1c120c'), 0.45).multiplyScalar(0.8);
     u.uPat.value.set(PATTERN_ID[use ? kit!.pattern : l.topPattern] ?? 0, l.top === 'swanny' ? 1 : 0, TATTOO_ID[l.tattoo] ?? 0, l.bottom === 'track' ? 1 : 0); u.uPatCol.value.set(top2); u.uPatCol2.value.set(accent);
-    const numbered = ['tee', 'oversize', 'jersey', 'longsleeve', 'singlet'].includes(l.top), y = l.number > 9 ? 1 : 0;
-    u.uNum.value.set(l.number % 10, Math.floor(l.number / 10) % 10, y, numbered && (use || keeper || l.top === 'jersey' || l.top === 'longsleeve' && l.useKit || l.top === 'singlet') ? 1 : 0); u.uInk.value.set(use ? kit!.crest % 8 : 0, use || l.top === 'jersey' ? 1 : 0, 0, 0);
+    const numbered = ['jersey', 'longsleeve', 'singlet'].includes(l.top) || use && (l.top === 'tee' || l.top === 'oversize'), y = l.number > 9 ? 1 : 0;
+    u.uNum.value.set(l.number % 10, Math.floor(l.number / 10) % 10, y, numbered ? 1 : 0); const kitted = l.top === 'jersey' || l.top === 'longsleeve' || l.top === 'singlet'; u.uInk.value.set((use ? kit!.crest : l.number) % 8, kitted ? 1 : 0, 0, u.uPat.value.x > 0 ? 1 : 0);
     // Numbers must be readable on any shirt: use whichever ink contrasts more with the base.
     const lum = (c: THREE.Color) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b, base = lum(col.set(top)), alt = lum(u.uPatCol.value); u.uInk.value.z = u.uPat.value.x > 0 ? (Math.max(alt, base) > 0.4 ? 1 : 2) : Math.abs(alt - base) > 0.16 ? 0 : base > 0.3 ? 1 : 2;
     col.set(l.skin); const sl = 0.3 * col.r + 0.59 * col.g + 0.11 * col.b; u.uFace.value.set(l.freckles ?? 0, l.age ?? 0, sex === 'f' ? 1 : 0, THREE.MathUtils.smoothstep(sl, 0.08, 0.5));
@@ -104,20 +104,21 @@ vec2 surfUV(vec3 b, vec3 n) {
 // Cloth is mapped on the pattern: round the limb and along it, folded over at the side seams so nothing jumps.
 vec2 clothUV(vec3 b, float m) {
   float X = abs(b.x);
-  if (m > ${MAT.sleeve - 0.5} && m < ${MAT.sleeve + 0.5}) { vec2 p = vec2(X - .212, b.y - 1.4419); return vec2(atan(dot(p, vec2(-.7498, -.6616)), abs(b.z - .012) + .002) * .078, dot(p, vec2(.6616, -.7498))); }
+  if (m > ${MAT.sleeve - 0.5} && m < ${MAT.sleeve + 0.5}) { vec3 q = vec3(X, b.yz) - vec3(.388, 1.242, .018), D = vec3(.5024, -.4807, .7192); float s = dot(q, D); if (s > 0. && X > .3) return vec2(atan(dot(q, vec3(-.690, -.723, 0.)), abs(dot(q, vec3(.520, -.496, -.695))) + .002) * .06, .266 + s);
+    vec2 p = vec2(X - .212, b.y - 1.4419); return vec2(atan(dot(p, vec2(-.7498, -.6616)), abs(b.z - .012) + .002) * .078, dot(p, vec2(.6616, -.7498))); }
   if (m > ${MAT.bottom - 0.5} && m < ${MAT.sock2 + 0.5} && b.y < .93) return vec2(atan(X - mix(.2, .104, smoothstep(.15, .95, b.y)), abs(b.z - .012)) * .08, b.y);
   return vec2(atan(b.x, abs(b.z - .022) + .002) * .165, b.y - .8 * abs(b.z - .022) * smoothstep(1.2, 1.45, b.y));
 }
 float det(vec2 uv, float layer) { return texture(uDetail, vec3(uv, layer)).r; }
-/** Bump from a tiling height layer; returns the height for tinting. */
-float bumpBy(inout vec3 n, vec2 uv, float layer, float amt) {
-  float h0 = det(uv, layer);
+/** Bump from a tiling height layer; returns the height for tinting. A weave finer than about two pixels a thread is only shimmer, so it settles to its own average first. */
+float bumpBy(inout vec3 n, vec2 uv, float layer, float amt, float threads) {
+  vec2 dx = dFdx(uv), dy = dFdy(uv); float seen = 1. - smoothstep(.16, .42, max(length(dx), length(dy)) * threads), flat0 = textureLod(uDetail, vec3(uv, layer), 7.).r; if (seen <= 0.) return flat0; float h0 = textureGrad(uDetail, vec3(uv, layer), dx, dy).r;
 #ifdef DETAIL_BUMP
-  vec2 dx = dFdx(uv), dy = dFdy(uv); float hx = det(uv + dx, layer) - h0, hy = det(uv + dy, layer) - h0;
+  float hx = textureGrad(uDetail, vec3(uv + dx, layer), dx, dy).r - h0, hy = textureGrad(uDetail, vec3(uv + dy, layer), dx, dy).r - h0;
   vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, n), r2 = cross(n, px); float d = dot(px, r1) * faceDirectionG;
-  vec3 g = sign(d) * (hx * amt * r1 + hy * amt * r2); n = normalize(abs(d) * n - g);
+  vec3 g = sign(d) * (hx * r1 + hy * r2) * amt * seen, m = abs(d) * n - g; float l = dot(m, m); if (l > 1e-30) n = m * inversesqrt(l);
 #endif
-  return h0;
+  return mix(flat0, h0, seen);
 }
 vec4 digit(float d, vec2 p) { if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) return vec4(0); return textureGrad(uAtlas, vec2((mod(d, 8.) + p.x) * .125, (floor(d / 8.) + p.y) * .375), dFdx(p) * vec2(.125, .375), dFdy(p) * vec2(.125, .375)); }
 vec3 patterned(vec3 base, vec3 b, bool sleeve, vec2 uv) {
@@ -138,13 +139,20 @@ vec3 patterned(vec3 base, vec3 b, bool sleeve, vec2 uv) {
   if (id < 6.5) { float t = sleeve ? smoothstep(-.72, -.5, a) : 1. - smoothstep(.98, 1.28, b.y); vec2 q = fl * 62.; q = mat2(.7071, .7071, -.7071, .7071) * q; float r = length(fract(q) - .5); return mix(c, uPatCol, aastep(0., t * .78 - r)); }
   float s = vn2((fl + vec2(b.z < 0. ? 3.1 : 0., 0.)) * 15.) * .72 + vn2(fl * 42.) * .28; c = mix(c, uPatCol, aastep(.56, s)); return mix(c, uPatCol2, aastep(.7, s));
 }
+float lumOf(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 vec3 printed(vec3 c, vec3 b, vec3 n) {
-  if (uNum.w > .5) {
-    vec3 ink = uInk.z < .5 ? uPatCol : uInk.z < 1.5 ? vec3(.015) : vec3(.9), edge = dot(ink, vec3(.33)) > .3 ? vec3(.015) : vec3(.9);
-    bool back = b.z < .02; float hh = back ? .23 : .1; vec2 p = back ? vec2(-b.x, 1.4 - b.y) : vec2(b.x + .0, 1.27 - b.y); p /= vec2(hh * .62, hh); vec4 d = uNum.z > .5 ? digit(uNum.y, p + vec2(.98, 0.)) + digit(uNum.x, p + vec2(.02, 0.)) : digit(uNum.x, p + vec2(.5, 0.));
-    if (abs(b.x) < .18) { c = mix(c, edge, clamp(d.g, 0., 1.)); c = mix(c, ink, clamp(d.r, 0., 1.)); }
+  bool back = b.z < .02;
+  if (uNum.w > .5 && abs(b.x) < .19) {
+    // As on a real kit: twenty-two centimetres on the back from just under the shoulder blades' top, ten in the middle of the chest.
+    vec3 ink = uInk.z < .5 ? uPatCol : uInk.z < 1.5 ? vec3(.012) : vec3(.88), edge = lumOf(ink) > .25 ? vec3(.012) : vec3(.88); float hh = back ? .232 : .108;
+    vec2 p = back ? vec2(-b.x, 1.402 - b.y) : vec2(b.x, 1.338 - b.y); p /= vec2(hh * .667, hh); vec4 d = uNum.z > .5 ? digit(uNum.y, p + vec2(.92, 0.)) + digit(uNum.x, p + vec2(.08, 0.)) : digit(uNum.x, p + vec2(.5, 0.));
+    c = mix(c, edge, clamp(d.g, 0., 1.) * uInk.w); c = mix(c, ink, clamp(d.r, 0., 1.));
   }
-  if (uInk.y > .5 && b.z > .02) { vec2 p = vec2(b.x - .082, 1.372 - b.y) / .056 + .5; if (p.x > 0. && p.x < 1. && p.y > 0. && p.y < 1.) { vec4 d = texture2D(uAtlas, vec2((uInk.x + p.x) * .125, .75 + p.y * .25)); c = mix(c, uPatCol2, d.g); c = mix(c, vec3(.92, .9, .84), d.r); } }
+  if (uInk.y > .5 && !back) {
+    vec2 p = vec2(b.x - .084, 1.392 - b.y) / .074 + .5; // crest over the heart: a dark or pale border, the field, and the badge in whichever ink shows on it
+    if (p.x > 0. && p.x < 1. && p.y > 0. && p.y < 1.) { vec2 q = vec2((uInk.x + p.x) * .125, .75 + p.y * .25); vec4 d = textureGrad(uAtlas, q, dFdx(p) * vec2(.125, .25), dFdy(p) * vec2(.125, .25)); float lc = lumOf(c), lf = lumOf(uPatCol2); vec3 field = abs(lf - lc) > .07 ? uPatCol2 : lc > .25 ? vec3(.02, .03, .06) : vec3(.8, .77, .68), ink = lumOf(field) > .22 ? vec3(.015, .02, .035) : vec3(.86, .83, .74); c = mix(c, ink, d.b); c = mix(c, field, d.g); c = mix(c, ink, d.r); }
+    vec2 m = vec2(b.x + .084, 1.392 - b.y) / vec2(.034, .051) + .5; vec3 mk = uInk.z < .5 ? uPatCol : uInk.z < 1.5 ? vec3(.012) : vec3(.88); c = mix(c, mk, clamp(digit(10., m).r, 0., 1.)); // maker's mark
+  }
   return c;
 }
 ${SKIN_PARS}${HAIR_PARS}
@@ -173,24 +181,24 @@ else if (vMat > ${MAT.teeth - 0.5} && vMat < ${MAT.teeth + 0.5}) { ${TEETH} floa
 else if (kind > 15.5 && kind < 16.5) {${COIL}}
 else {
   float h = .5; bool cloth = kind > 3.5 && kind < 7.5 || kind > 8.5 && kind < 9.5 || kind > 16.5, shoe = vMat > ${MAT.shoe - 0.5} && vMat < ${MAT.lace + 0.5}; if (cloth && !shoe) suv = clothUV(vBind, vMat);
-  if (kind > 3.5 && kind < 4.5) h = bumpBy(normal, suv * 26., 0., .00055); else if (kind > 4.5 && kind < 5.5) h = bumpBy(normal, suv * vec2(38., 38.), 1., .0006); else if (kind > 5.5 && kind < 6.5) h = bumpBy(normal, suv * 22., 2., .0006);
-  else if (kind > 6.5 && kind < 7.5) h = bumpBy(normal, suv * 13., 3., .0022); else if (kind > 7.5 && kind < 8.5) h = bumpBy(normal, suv * 17., 4., .0005); else if (kind > 8.5 && kind < 9.5) h = bumpBy(normal, suv * 9., 6., .0007); else if (kind > 10.5 && kind < 11.5) h = bumpBy(normal, suv * 13., 8., .0042); else if (kind > 17.5) h = bumpBy(normal, suv * 15., 12., .0011); else if (kind > 16.5) h = bumpBy(normal, suv * 52., 11., .0003);
-  else if (kind > 11.5 && kind < 12.5) h = bumpBy(normal, suv * 9., 9., .00042);
+  if (kind > 3.5 && kind < 4.5) h = bumpBy(normal, suv * 34., 0., .0003, 18.); else if (kind > 4.5 && kind < 5.5) h = bumpBy(normal, suv * vec2(46., 46.), 1., .00042, 8.); else if (kind > 5.5 && kind < 6.5) h = bumpBy(normal, suv * 22., 2., .0006, 24.);
+  else if (kind > 6.5 && kind < 7.5) h = bumpBy(normal, suv * 13., 3., .0022, 14.); else if (kind > 7.5 && kind < 8.5) h = bumpBy(normal, suv * 17., 4., .0005, 18.); else if (kind > 8.5 && kind < 9.5) h = bumpBy(normal, suv * 9., 6., .0006, 10.); else if (kind > 10.5 && kind < 11.5) h = bumpBy(normal, suv * 13., 8., .0042, 6.); else if (kind > 17.5) h = bumpBy(normal, suv * 15., 12., .0011, 26.); else if (kind > 16.5) h = bumpBy(normal, suv * 46., 11., .00012, 9.);
+  else if (kind > 11.5 && kind < 12.5) h = bumpBy(normal, suv * 9., 9., .00042, 9.);
   if (vMat > ${MAT.top - 0.5} && vMat < ${MAT.top + 0.5} || isSleeve) { alb = patterned(alb, vBind, isSleeve, suv); if (!isSleeve) alb = printed(alb, vBind, bnrm); }
-  if (kind > 5.5 && kind < 6.5) alb *= .74 + .5 * h; else if (kind > 6.5 && kind < 7.5) alb *= .8 + .4 * h; else if (kind > 10.5 && kind < 11.5) alb *= .6 + .6 * h; else if (kind > 4.5 && kind < 5.5) alb *= .74 + .36 * h; else if (kind > 3.5 && kind < 4.5) alb *= .88 + .2 * h;
+  if (kind > 5.5 && kind < 6.5) alb *= .74 + .5 * h; else if (kind > 6.5 && kind < 7.5) alb *= .8 + .4 * h; else if (kind > 10.5 && kind < 11.5) alb *= .6 + .6 * h; else if (kind > 4.5 && kind < 5.5) alb *= .84 + .22 * h; else if (kind > 3.5 && kind < 4.5) alb *= .92 + .13 * h;
   if (kind > 11.5 && kind < 12.5) { alb = mix(alb, alb * vec3(.62, .3, .22), vPaint.x * .8); alb = mix(alb, vec3(1., .74, .5), vPaint.y * .75); alb = mix(alb, vec3(.95, .13, .12), .55 * exp(-pow(length(vec2(abs(vBind.x) - .19, (vBind.y - 1.215) * 1.35)) / .036, 2.)) * step(.05, vBind.z)); alb *= .94 + .1 * h; gSSS = .35; float cave = smoothstep(.35, .75, vPaint.z); alb *= 1. - cave; gDark = 1. - .96 * cave; }
-  if (kind > 16.5 && kind < 17.5) alb *= .66 + .36 * h; else if (kind > 17.5) alb *= .86 + .24 * h;
+  if (kind > 16.5 && kind < 17.5) alb *= .88 + .13 * h; else if (kind > 17.5) alb *= .86 + .24 * h;
   if (vMat > ${MAT.top - 0.5} && vMat < ${MAT.top2 + 0.5} || isSleeve || vMat > ${MAT.bottom - 0.5} && vMat < ${MAT.bottom + 0.5}) {
     // Seams and hems, from the distances baked into the cloth: a pressed line, and thread beside it.
     float ed = vPaint.x * .062, sd = vPaint.y * .031, w = fwidth(suv.x) + fwidth(suv.y), nearby = 1. - smoothstep(.0012, .003, w), jean = step(5.5, kind) * step(kind, 6.5), run = abs(dFdx(sd)) + abs(dFdy(sd)) + 1e-6;
     float dash = smoothstep(.2, .35, abs(fract((suv.x + suv.y) * 230.) - .5) + .12), t = 0.;
     t = max(t, 1. - smoothstep(.0004, .0004 + max(w, .0005), abs(ed - .0135))); t = max(t, 1. - smoothstep(.0004, .0004 + max(w, .0005), abs(sd - .0035))); if (jean > .5) t = max(t, 1. - smoothstep(.0004, .0004 + max(w, .0005), abs(sd - .0085)));
-    float press = (1. - smoothstep(.0006, .0016 + w, sd)) * step(run, .02); alb *= 1. - .32 * press;
+    float press = (1. - smoothstep(.0006, .0016 + w, sd)) * step(run, .02); alb *= 1. - .2 * press;
     alb = mix(alb, jean > .5 ? vec3(.62, .3, .09) : alb * .62 + .035, t * dash * nearby * (jean > .5 ? .85 : .6));
     if (jean > .5 && vMat > ${MAT.bottom - 0.5}) { float fade = smoothstep(.0, .07, vBind.z) * smoothstep(.36, .5, vBind.y) * smoothstep(.88, .72, vBind.y) * (.75 + .5 * vn2(vBind.xy * vec2(22., 60.))); alb = mix(alb, alb * 1.5 + .03, fade * .55); }
   }
   if (kind > 14.5 && kind < 15.5) gloss = .35;
-  rgh = clamp(rgh + (h - .5) * .12, .04, 1.);
+  rgh = clamp(rgh + (h - .5) * .08, .04, 1.);
 }
 alb *= mix(vec3(1.), gSSS > .5 ? pow(vec3(ao), vec3(.6, .85, .92)) : vec3(ao), .55);
 diffuseColor.rgb = alb;

@@ -52,6 +52,19 @@ function hold(p: Part): Hold {
   }
   holds.set(p, o); return o;
 }
+/** Who is next to whom in a piece of cloth; vertices split by a change of colour count as one. */
+const webs = new WeakMap<Part, { same: Uint16Array; at: Uint32Array; to: Uint16Array }>();
+function web(p: Part) {
+  const hit = webs.get(p); if (hit) return hit; const same = new Uint16Array(p.n), seen = new Map<string, number>(), N: Set<number>[] = [];
+  for (let v = 0; v < p.n; v++) { const k = `${Math.round(p.pos[v * 3] * 5e3)},${Math.round(p.pos[v * 3 + 1] * 5e3)},${Math.round(p.pos[v * 3 + 2] * 5e3)}`; const q = seen.get(k); if (q === undefined) seen.set(k, v); same[v] = q ?? v; N.push(new Set()); }
+  const l = p.lods[0]; for (let t = 0; t < l.length; t += 3) for (let k = 0; k < 3; k++) { const a = same[l[t + k]], b = same[l[t + (k + 1) % 3]]; if (a !== b) { N[a].add(b); N[b].add(a); } }
+  const at = new Uint32Array(p.n + 1); N.forEach((s, v) => { at[v + 1] = at[v] + s.size; }); const to = new Uint16Array(at[p.n]); N.forEach((s, v) => { let i = at[v]; for (const q of s) to[i++] = q; }); const o = { same, at, to }; webs.set(p, o); return o;
+}
+/** Cloth does not take every bump of the body under it: even out how far each point has moved. */
+function ironed(p: Part, d: Float32Array, rounds: number) {
+  const { same, at, to } = web(p), q = d.slice(); for (let it = 0; it < rounds; it++) { for (let v = 0; v < p.n; v++) { const n = at[v + 1] - at[v]; if (same[v] !== v || !n) continue; for (let k = 0; k < 3; k++) { let s = 0; for (let i = at[v]; i < at[v + 1]; i++) s += d[to[i] * 3 + k]; q[v * 3 + k] = 0.4 * d[v * 3 + k] + 0.6 * s / n; } } d.set(q); }
+  for (let v = 0; v < p.n; v++) if (same[v] !== v) for (let k = 0; k < 3; k++) d[v * 3 + k] = d[same[v] * 3 + k];
+}
 /** Move a part from the reference body on to this one. snug keeps it at least as far off the skin as it was (up to that many metres). */
 export function carry(p: Part, m: Person, out: Float32Array, o: number, snug: number, fx?: Uint16Array, press?: (y: number, z: number) => number /* how firmly a hat holds hair down there */) {
   const H = hold(p), { D } = m;
@@ -61,6 +74,7 @@ export function carry(p: Part, m: Person, out: Float32Array, o: number, snug: nu
     if (press) { const w = press(p.pos[v * 3 + 1], p.pos[v * 3 + 2]), q = H.at[v * K] * 3, d = (x - m.pos[q]) * m.nor[q] + (y - m.pos[q + 1]) * m.nor[q + 1] + (z - m.pos[q + 2]) * m.nor[q + 2], over = (d - 0.0015 - 0.05 * Math.min(0.05, d)) * w; if (over > 0) { x -= m.nor[q] * over; y -= m.nor[q + 1] * over; z -= m.nor[q + 2] * over; } }
     out[(o + v) * 3] = x; out[(o + v) * 3 + 1] = y; out[(o + v) * 3 + 2] = z; if (fx) fx[(o + v) * 2] = slots().of[H.at[v * K]];
   }
+  if (/^(top|bottom|sock)-/.test(p.name)) { const d = new Float32Array(p.n * 3); for (let i = 0; i < d.length; i++) d[i] = out[o * 3 + i] - p.pos[i]; ironed(p, d, 8); for (let i = 0; i < d.length; i++) out[o * 3 + i] = p.pos[i] + d[i]; }
 }
 
 /* ------------------------------------------------ expressions: one small texture for everybody */

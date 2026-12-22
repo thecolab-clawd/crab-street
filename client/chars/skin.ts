@@ -40,7 +40,7 @@ float shadow(vec3 b) {
 /** Writes alb, rgh, normal, gSSS. uFace = (freckles, age, -, 1 for light skin .. 0 for dark). */
 export const SKIN = /* glsl */`
   gSSS = 1.; vec3 b = vBind; float X = abs(b.x), light = uFace.w; bool onHead = b.y > 1.545 && X < .12; vec2 huv = onHead ? headUV(b) : suv;
-  float near1 = 1. - smoothstep(.0006, .0022, fwidth(huv.y) + fwidth(huv.x)), pore = bumpBy(normal, huv * 58., 5., .00007 * near1); 
+  float near1 = 1. - smoothstep(.0006, .0022, fwidth(huv.y) + fwidth(huv.x)), pore = bumpBy(normal, huv * 58., 5., .00007 * near1, 20.); 
   float mott = vn2(huv * 38.) * .55 + vn2(huv * 120.) * .3 + vn2(huv * 11.) * .5; alb *= .955 + .07 * mott; alb = mix(alb, alb * vec3(1.035, .985, .955), smoothstep(.45, .9, vn2(huv * 24. + 9.)));
   { float l = dot(alb, vec3(.3, .59, .11)); alb = mix(vec3(l), alb, mix(.88, 1.02, light)) * mix(vec3(1.0, 1.0, 1.03), vec3(.86, .765, .715), light); } // the light in the game is warm already
   // Blood close to the surface: nose, cheeks, ears, knuckles, knees. On dark skin it reads as warmth and depth rather than pink.

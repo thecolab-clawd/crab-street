@@ -79,10 +79,10 @@ export const hangW = (hem: number) => (x: number, y: number, z: number): W => {
 };
 
 /** Cut a region from the draped sheet and give it body. keep > 0 is inside the region. */
-export interface Bit extends Thick { keep?: Fn[]; lines?: Fn[]; mat: number | ((x: number, y: number, z: number, was: number) => number); tris: number; lod?: [number, number]; minLod?: number; raise?: Fn; seam?: Fn; tint?: MeshPiece['tint'] }
+export interface Bit extends Thick { keep?: Fn[]; lines?: Fn[]; mat: number | ((x: number, y: number, z: number, was: number) => number); tris: number; lod?: [number, number]; minLod?: number; raise?: Fn; seam?: Fn; tint?: MeshPiece['tint']; err?: number }
 export const bit = (g: { sheet: () => Sheet; bones: MeshPiece['bones'] }, b: Bit): MeshPiece => ({
   solid: () => { let m = g.sheet(); for (const k of b.keep ?? []) m = cut(m, (x, y, z) => -k(x, y, z)); for (const l of [...(b.lines ?? []), ...(b.seam ? [b.seam] : [])]) m = cut(m, l, 'both'); m = tagBy({ ...m, tag: m.tag.slice() }, typeof b.mat === 'number' ? () => b.mat as number : b.mat); if (b.raise) m = puff(m, b.raise); return thicken(m, b); },
-  tris: b.tris, lod: b.lod, minLod: b.minLod, bones: g.bones, tint: b.tint ?? (b.seam ? (x, y, z) => [min(1, abs(b.seam!(x, y, z)) / 0.031), 0] : undefined),
+  tris: b.tris, err: b.err, lod: b.lod, minLod: b.minLod, bones: g.bones, tint: b.tint ?? (b.seam ? (x, y, z) => [min(1, abs(b.seam!(x, y, z)) / 0.031), 0] : undefined),
 });
 /** Point on the cloth above a place on the pattern, looking at the front (or back). */
 export function locate(s: Sheet, x: number, y: number, front = true, lift = 0): { p: P3; n: P3 } {
