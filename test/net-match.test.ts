@@ -112,3 +112,13 @@ test('idle: a bot covers first, the stick takes the body back, and only then is 
   w.run(40_000); assert.ok(still(5000) > 1, 'covered'); assert.equal(m.state.players[seat].slot, seat, 'still their marker'); p.brain = brain; w.run(1000); assert.ok(m.idleFor(seat) < 60); p.brain = null;
   assert.ok(w.run(6 * 60_000, () => p.api.state?.phase === 'closed')); assert.equal(p.api.state!.error, 'kicked'); assert.equal(m.state.players[seat].slot, -1); assert.equal(ps[0].api.state!.phase, 'playing'); w.close();
 });
+test('a slow device: the walk-on waits for whoever says they are loading, but never past the cap', () => {
+  const w = new World(LAN, 6), ps = room(w, 2), m = [...w.rooms.all()][0].match!, tick = m.state.tick; ps[0].api.loading(true); ps[1].api.loading(true); w.run(1000); ps[0].api.loading(false); w.run(6000);
+  assert.equal(m.state.phase, Phase.Intro); assert.ok(m.state.phaseT <= 1); assert.ok(m.state.tick - tick > 380, 'ticks and snapshots keep flowing'); assert.ok(ps[0].session!.view().phaseT < 50, 'the quick one sees the wait');
+  ps[1].api.loading(false); w.run(2000); assert.ok(m.state.phaseT > 90); assert.ok(w.run(4000, () => m.state.phase === Phase.Kickoff)); ps[1].api.loading(true); w.run(3000); assert.equal(m.state.phase, Phase.Play, 'nobody can stop a match that has begun'); w.close();
+  const v = new World(LAN, 7), qs = room(v, 2), n = [...v.rooms.all()][0].match!; qs[1].api.loading(true); v.run(13_000); assert.equal(n.state.phase, Phase.Intro); v.run(8000); assert.notEqual(n.state.phase, Phase.Intro, 'fifteen seconds is the limit'); v.close();
+});
+test('a slow device that drops out, or never says anything, holds nobody up', () => {
+  const w = new World(LAN, 8), ps = room(w, 2), m = [...w.rooms.all()][0].match!; ps[1].api.loading(true); w.run(1500); assert.ok(m.state.phaseT <= 1); ps[1].shut(); w.run(5000); assert.notEqual(m.state.phase, Phase.Intro); w.close();
+  const v = new World(LAN, 9); room(v, 1); v.run(5000); assert.notEqual([...v.rooms.all()][0].match!.state.phase, Phase.Intro); v.close();
+});

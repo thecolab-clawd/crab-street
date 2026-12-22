@@ -13,6 +13,7 @@ export interface Emit {
   color: THREE.Color; color2?: THREE.Color; gain?: number; alpha?: number;
   spr: Spr; add?: number;                      // add: 0 solid, 1 additive
   grav?: number; drag?: number; spin?: number; stretch?: number;
+  /** Metres to sit further from the lens than it really is: a burst with this lights up the edges of a body instead of covering it. */ behind?: number;
 }
 const STRIDE = 24;
 const vert = /* glsl */`
@@ -37,7 +38,7 @@ void main() {
     float shade = 1.; if (paper > .5) { float fl = landed > .5 ? .35 : cos(rot * 1.7 + a4.y * 3.); q.x *= fl; }
     float c = cos(rot), s = sin(rot); mv.xy += mat2(c, s, -s, c) * q * size;
   }
-  gl_Position = projectionMatrix * mv;
+  if (a4.w < 0.) { vec4 far = projectionMatrix * vec4(mv.xy, mv.z + a4.w, 1.); gl_Position = projectionMatrix * mv; gl_Position.z = far.z / far.w * gl_Position.w; } else gl_Position = projectionMatrix * mv;
   float col = mod(spr, 4.), row = floor(spr / 4.);
   vUv = vec2((col + uv.x * .98 + .01) / 4., 1. - (row + 1. - (uv.y * .98 + .01)) / 4.);
   float a = a5.w * smoothstep(0., .06, k + step(a1.w, .2)) * (1. - smoothstep(.55, 1., k)) * smoothstep(.5, 1.8, -mv.z);
@@ -82,7 +83,7 @@ export class Particles {
       a[i + 4] = (o.vx ?? 0) + Math.cos(th) * s * m; a[i + 5] = (o.vy ?? 0) + u * m + r() * (o.up ?? 0); a[i + 6] = (o.vz ?? 0) + Math.sin(th) * s * m; a[i + 7] = life;
       a[i + 8] = o.color.r * gain; a[i + 9] = o.color.g * gain; a[i + 10] = o.color.b * gain; a[i + 11] = o.add ?? 0;
       a[i + 12] = o.size * sz; a[i + 13] = (o.size2 ?? o.size) * sz; a[i + 14] = o.grav ?? 0; a[i + 15] = o.drag ?? 0;
-      a[i + 16] = o.spr; a[i + 17] = r() * 6.28; a[i + 18] = (o.spin ?? 0) * (r() * 2 - 1); a[i + 19] = o.stretch ?? 0;
+      a[i + 16] = o.spr; a[i + 17] = r() * 6.28; a[i + 18] = (o.spin ?? 0) * (r() * 2 - 1); a[i + 19] = o.behind ? -o.behind : o.stretch ?? 0;
       a[i + 20] = c2.r * gain; a[i + 21] = c2.g * gain; a[i + 22] = c2.b * gain; a[i + 23] = o.alpha ?? 1;
       this.busyUntil = Math.max(this.busyUntil, this.time + life);
     }

@@ -8,6 +8,8 @@ const KICKS: Partial<Record<SimEvent['k'], number>> = { goal: 1, super: .5, nutm
 export class Excitement {
   value = .15; private burst = 0;
   onEvent(e: SimEvent) { const k = KICKS[e.k]; if (k) this.burst = Math.min(1, this.burst + k); }
+  /** Something only the runtime can see: a near miss, a perfect strike. */
+  gasp(k: number) { this.burst = Math.min(1, this.burst + k); }
   update(s: MatchState, c: MatchConfig, dt: number) {
     this.burst *= Math.exp(-dt * (s.phase === Phase.Goal ? .25 : .6)); let base = .12;
     if (s.phase === Phase.Play) {

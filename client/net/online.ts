@@ -22,6 +22,8 @@ export interface OnlineClient extends OnlineApi {
   setLook(me: NetPlayer): void;
   /** Duel: the opponent has been gone long enough. Not calling it is how you play on. */
   claimWin(): void;
+  /** Around building a match: the server holds the walk-on while anybody is still at it. */
+  loading(on: boolean): void;
   readonly state: NetLobbyState | null;
   /** The match being played or just finished; null in the lobby. */
   readonly session: MatchSession | null;
@@ -169,7 +171,7 @@ export function createOnline(url: string, env: NetEnv = browser()): OnlineClient
     },
     quickMatch(me, format = 'crew') { wanted = format; enter({ t: 'quick', v: PROTOCOL, me, format }, 'searching'); },
     leave, setSeat: seat => say({ t: 'seat', seat }), setLook: me => say({ t: 'me', me }), setReady: on => say({ t: 'ready', on }), setOptions: options => say({ t: 'options', options }),
-    start: () => say({ t: 'start' }), rematch: () => say({ t: 'rematch' }), toLobby: () => say({ t: 'lobby' }), claimWin: () => say({ t: 'claim' }), kick: seat => { const s = room?.seats[seat]; if (s) say({ t: 'kick', id: s.id }); }, setLocked: on => say({ t: 'lock', on }), chat: id => say({ t: 'chat', id }),
+    start: () => say({ t: 'start' }), rematch: () => say({ t: 'rematch' }), toLobby: () => say({ t: 'lobby' }), claimWin: () => say({ t: 'claim' }), loading: on => say({ t: 'loading', on }), kick: seat => { const s = room?.seats[seat]; if (s) say({ t: 'kick', id: s.id }); }, setLocked: on => say({ t: 'lock', on }), chat: id => say({ t: 'chat', id }),
     shareUrl: () => (room ? `${env.page}?room=${room.code}` : env.page),
     get canResume() { return !token && !!saved(); }, resume() { const s = saved(); if (!s) return; enter(null, 'connecting'); take(s.t); },
     get inputDelay() { return inputDelay; }, set inputDelay(on) { inputDelay = on; if (session) session.delay = on; },

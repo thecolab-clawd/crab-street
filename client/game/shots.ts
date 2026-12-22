@@ -20,38 +20,39 @@ export function blocked(s: MatchState, x: number, z: number, tx: number, tz: num
 /** Low dolly along one side's line-up, wherever the sim has stood them. */
 export const lineup = (team: 0 | 1): Shot => (t, d, s, o) => {
   let x = 0, z = 0, zMin = 1e9, zMax = -1e9; for (let i = team * TEAM_SIZE; i < (team + 1) * TEAM_SIZE; i++) { const p = s.players[i]; x += p.x / TEAM_SIZE; z += p.z / TEAM_SIZE; zMin = Math.min(zMin, p.z); zMax = Math.max(zMax, p.z); }
-  const k = t / d, dir = attackDir(team), spread = Math.max(2.5, zMax - zMin); V(o.p, x + dir * (spread * .62 + 2.9), 1.05 + .25 * k, z + lerp(-1, 1, k) * dir * 1.1); V(o.t, x, 1.12, z + lerp(-.35, .35, k) * dir); o.fov = 40; o.roll = dir * .02;
+  const k = t / d, dir = attackDir(team), spread = Math.max(2.5, zMax - zMin); V(o.p, x + dir * (spread * .62 + 3), 1.05 + .25 * k, z + lerp(-1, 1, k) * dir * 1.1); V(o.t, x, 1.12, z + lerp(-.35, .35, k) * dir); o.fov = 40; o.roll = dir * .02;
 };
-/** Scorer from the front, drifting round and closing in. Stays inside the cage so nothing gets between them and the lens. */
-export const celebrate = (body: number, at: number): Shot => (t, d, s, o) => {
-  const p = s.players[body] ?? s.players[0], k = smooth(t / d), side = at < 0 ? -1 : 1, a = p.face + at - side * lerp(-.2, .3, k), r = lerp(5.2, 3.3, k);
-  V(o.p, clamp(p.x + Math.cos(a) * r, -PITCH.halfL + .4, PITCH.halfL - .4), lerp(1.9, 1.15, k), clamp(p.z + Math.sin(a) * r, -PITCH.halfW + .4, PITCH.halfW - .4)); V(o.t, p.x, 1.05 + p.y * .6, p.z); o.fov = lerp(48, 40, k); o.roll = side * .035;
-};
-/** Straight after the ball crosses the line: hold on the net for a breath. */
-export const netHold = (team: number): Shot => (t, d, s, o) => {
-  const g = attackDir(team) * PITCH.halfL, k = t / d, x = g - attackDir(team) * 6, z = [3.4, -3.4, .4].reduce((a, b) => (blocked(s, x, b, g, 0, -1) + .1 < blocked(s, x, a, g, 0, -1) ? b : a)); V(o.p, x + attackDir(team) * lerp(-.4, .4, k), 1.7, z); V(o.t, g + attackDir(team) * .3, .95, clamp(s.ball.z, -1.6, 1.6) * .6); o.fov = 46; o.roll = 0;
+/** Ahead of the scorer as he runs at it, tracking backwards; when he stops it keeps drifting in and round. `run` is how long he runs for. */
+export const celebrate = (body: number, dir: number, side: number, run: number): Shot => (t, d, s, o) => {
+  const p = s.players[body] ?? s.players[0], k = smooth(t / d), u = clamp((t - run) / Math.max(.1, d - run)), a = dir + side * lerp(.34, .1, k) + side * -.22 * u, r = lerp(5, 3.5, smooth(t / (run + .5)));
+  V(o.p, p.x + Math.cos(a) * r, lerp(.95, 1.3, k), p.z + Math.sin(a) * r); inside(o); V(o.t, p.x - Math.cos(dir) * .2, lerp(1.12, 1.02, k), p.z - Math.sin(dir) * .2); o.fov = lerp(42, 38, k); o.roll = side * lerp(.03, .012, k);
 };
 const inside = (o: Pose) => { o.p.x = clamp(o.p.x, -PITCH.halfL + .35, PITCH.halfL - .35); o.p.z = clamp(o.p.z, -PITCH.halfW + .35, PITCH.halfW - .35); };
 
 /** Replay angles. Clip metadata says where the strike and the finish happened. */
-export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: Shot; name: string }[] {
-  const dir = attackDir(c.team), at = read(c.strike), bx = at.ball.x, bz = at.ball.z, end = read(c.goal), gz = clamp(end.ball.z, -1.8, 1.8), who = c.scorer, aim = Math.atan2(gz - bz, dir * PITCH.halfL - bx) + Math.PI;
-  // Whichever side of the striker shows the strike instead of somebody's back.
-  const cost = (sd: number) => [1.1, .8, .5].reduce((n, a) => n + blocked(at, bx + Math.cos(aim + sd * a) * 3.4, bz + Math.sin(aim + sd * a) * 3.4, bx, bz, who), 0) + Math.max(0, Math.abs(bz + Math.sin(aim + sd) * 3.4) - PITCH.halfW) * .6, side = cost(1) <= cost(-1) ? 1 : -1;
-  const rs = Math.sign(bz) || 1, raw = bz * rs > 5 ? -rs : (blocked(at, bx - dir * 2.2, bz + 2.7, bx + dir * 4, bz, who) < blocked(at, bx - dir * 2.2, bz - 2.7, bx + dir * 4, bz, who) ? 1 : -1);
-  return [
-    { name: 'strike', shot: (t, d, s, o) => { // at the hip of the striker, swinging round to watch it go
-      const p = s.players[who] ?? s.players[0], k = smoother(t / d), a = aim + side * lerp(1.15, .5, k), r = lerp(3.2, 3.9, k), fx = lerp(p.x, s.ball.x, .35 + .25 * k), fz = lerp(p.z, s.ball.z, .35 + .25 * k);
-      V(o.p, lerp(bx, p.x, .5) + Math.cos(a) * r, lerp(.75, 1.25, k), lerp(bz, p.z, .5) + Math.sin(a) * r); inside(o); V(o.t, fx, lerp(.85, .95, k), fz); o.fov = lerp(44, 50, k); o.roll = side * .04; } },
-    { name: 'goal', shot: (t, d, s, o) => { // from behind the net, everything coming at you
-      const k = smooth(t / d); V(o.p, dir * (PITCH.halfL + PITCH.goalD + lerp(2.1, 1.5, k)), lerp(2.9, 2.5, k), gz * .35 - side * lerp(1.5, 1, k)); V(o.t, lerp(dir * 9, s.ball.x, .8), .55 + s.ball.y * .45, s.ball.z * .85); o.fov = 52; o.roll = 0; } },
-    { name: 'rail', shot: (t, d, s, o) => { // riding a rail beside the ball
-      const lag = 2.2; V(o.p, s.ball.x - dir * lag, .62 + s.ball.y * .35, s.ball.z + raw * 2.7); inside(o); V(o.t, s.ball.x + dir * 1.8, .55 + s.ball.y * .5, s.ball.z * .9); o.fov = lerp(56, 50, t / d); o.roll = -raw * .05; } },
-    { name: 'high', shot: (t, d, s, o) => { const k = t / d; V(o.p, dir * lerp(4, 6, k), 7.8, -side * 5.5); V(o.t, lerp(dir * 10, s.ball.x, .6), .5, s.ball.z * .8); o.fov = 42; o.roll = 0; } },
+export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: Shot; name: string; bare?: boolean }[] {
+  const dir = attackDir(c.team), at = read(c.strike), bx = at.ball.x, bz = at.ball.z, end = read(c.goal), gz = clamp(end.ball.z, -1.8, 1.8), who = c.scorer, aim = Math.atan2(gz - bz, dir * PITCH.halfL - bx);
+  // Whichever side of the striker is clearer of other bodies and of the cage.
+  const cost = (sd: number) => [2.7, 2.45, 2.2].reduce((n, a) => n + blocked(at, bx + Math.cos(aim + sd * a) * 3.6, bz + Math.sin(aim + sd * a) * 3.6, bx, bz, who), 0) + Math.max(0, Math.abs(bz + Math.sin(aim + sd * 2.45) * 3.6) - PITCH.halfW + .4) * .6, side = cost(1) <= cost(-1) ? 1 : -1;
+  // The finish is watched from in front of the near post, on the side the ball did not go, so it crosses the frame into the net, unless that side is full of people.
+  const gx = dir * PITCH.halfL, view = (p: number) => [.35, .15, 0].reduce((n, b) => { const q = read(Math.max(0, c.goal - b)); return n + blocked(q, gx - dir * 4, p * 3.4, q.ball.x, q.ball.z, -1); }, p === (gz > 0 ? 1 : -1) ? .35 : 0), post = view(1) < view(-1) ? 1 : -1;
+  const list: { shot: Shot; name: string; bare?: boolean }[] = [
+    { name: 'strike', shot: (t, d, s, o) => { // over the shooter's shoulder: foot, ball and the goal it is going to, in one frame
+      const k = smoother(t / d), p = s.players[who] ?? s.players[0], a = aim + side * lerp(2.5, 2.75, k), r = lerp(3.5, 3.9, k), hx = lerp(p.x, bx, .4), hz = lerp(p.z, bz, .4), m = clamp(.22 + .4 * k, 0, .6);
+      V(o.p, hx + Math.cos(a) * r, lerp(1.05, 1.55, k), hz + Math.sin(a) * r); inside(o); V(o.t, lerp(hx, lerp(s.ball.x, gx, .25), m), lerp(.85, 1, k), lerp(hz, lerp(s.ball.z, gz, .25), m)); o.fov = lerp(44, 40, k); o.roll = side * .02; } },
+    { name: 'goal', shot: (t, d, s, o) => { // beside the post: past the keeper and into the net
+      const k = smooth(t / d); V(o.p, gx - dir * lerp(4.4, 3.7, k), lerp(1.15, 1.35, k), post * lerp(3.6, 3.1, k)); inside(o); const f = clamp((s.ball.x * dir - (PITCH.halfL - 9)) / 9);
+      V(o.t, lerp(gx - dir * 1.2, clamp(s.ball.x, -15.6, 15.6), .35 + .25 * f), .75 + s.ball.y * .2, lerp(gz * .5, s.ball.z, .5)); o.fov = 47; o.roll = 0; } },
+    { name: 'face', bare: true, shot: (t, d, s, o) => { // from just above the crossbar, looking out: the shooter's face and the ball growing. Bar and net are behind the lens.
+      const k = smooth(t / d), p = s.players[who] ?? s.players[0], mx = lerp(p.x, s.ball.x, .45), mz = lerp(p.z, s.ball.z, .45), cx = gx - dir * .25, cz = gz * .3 - post * .5, D = Math.max(3, Math.hypot(cx - mx, cz - mz)), gap = Math.hypot(p.x - s.ball.x, p.z - s.ball.z);
+      V(o.p, cx, lerp(2.45, 2.3, k), cz); V(o.t, mx, .8 + s.ball.y * .3, mz); o.fov = clamp(2 * Math.atan(Math.max(2.1, gap * .42) / D) * 180 / Math.PI, 17, 50); o.roll = 0; } },
+    { name: 'rail', shot: (t, d, s, o) => { // riding beside the ball
+      V(o.p, s.ball.x - dir * 3, .8 + s.ball.y * .3, s.ball.z + side * 2.5); inside(o); V(o.t, s.ball.x + dir * 1.6, .6 + s.ball.y * .5, lerp(s.ball.z, gz, .3)); o.fov = lerp(50, 45, t / d); o.roll = 0; } },
   ];
+  return list;
 }
 /** Behind the results: winners, one at a time, never still. */
 export const winners = (team: number, n: number): Shot => (t, d, s, o) => {
   const i = team * TEAM_SIZE + (n % TEAM_SIZE), p = s.players[i], a = p.face + (n % 2 ? 1 : -1) * lerp(.5, .15, t / d); V(o.p, p.x + Math.cos(a) * 3.6, 1.35, p.z + Math.sin(a) * 3.6); inside(o); V(o.t, p.x, 1.02 + p.y * .5, p.z); o.fov = 42; o.roll = 0;
 };
-export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = lerp(-.45, .35, t / d); V(o.p, x + Math.cos(a) * 5.4, lerp(1.9, 1.3, t / d), z + Math.sin(a) * 5.4); inside(o); V(o.t, x, .95, z); o.fov = 44; o.roll = 0; };
+export const group = (team: number): Shot => (t, d, s, o) => { let x = 0, z = 0; for (let i = 0; i < OUTFIELD; i++) if (teamOf(i) === team) { x += s.players[i].x / TEAM_SIZE; z += s.players[i].z / TEAM_SIZE; } const a = lerp(-.3, .22, t / d), r = lerp(4.5, 3.8, smooth(t / d)); V(o.p, x + Math.cos(a) * r, lerp(1.25, 1.1, t / d), z + Math.sin(a) * r); inside(o); V(o.t, x, .92, z); o.fov = 40; o.roll = 0; };

@@ -1,7 +1,7 @@
 // Everything painted on the ground (player rings, charge arcs, shockwaves, pickup pads) in one instanced draw, rebuilt each frame.
 import * as THREE from 'three';
 
-export const enum Dec { Ring = 0, Next, Target, Charge, Aura, Shade, Shock, Pad, BallRing, Puddle, Aim, Kit }
+export const enum Dec { Ring = 0, Next, Target, Charge, Aura, Shade, Shock, Pad, BallRing, Puddle, Aim, Kit, Sweet }
 const MAX = 80, S = 12;
 export class Decals {
   readonly mesh: THREE.Mesh; private buf: THREE.InstancedInterleavedBuffer; private geo = new THREE.InstancedBufferGeometry(); private mat: THREE.ShaderMaterial; private n = 0;
@@ -24,7 +24,7 @@ export class Decals {
           float r=length(vP), an=atan(vP.y,vP.x), st=vS.x, k=vS.y, a=0., add=0.; vec3 c=vC.rgb;
           if (st<.5) { // human ring: colour band on a dark keyline, nose pointing where the body faces
             float band=ln(r-.7,.1), key=ln(r-.7,.16); float nose=step(vP.x,.98)*step(.8,vP.x)*step(abs(vP.y),(.98-vP.x)*.95); float nk=step(vP.x,1.)*step(.74,vP.x)*step(abs(vP.y),(1.05-vP.x)*1.05);
-            a=max(max(band,key*.75),max(nose,nk*.75)); c=mix(vec3(.01),c,max(band,nose)); float fill=(1.-smoothstep(.1,.7,r))*.28; if(a<fill){a=fill;c=vC.rgb;add=.6;} }
+            a=max(max(band,key*.75),max(nose,nk*.75)); c=mix(vec3(.01),c,max(band,nose)); }
           else if (st<1.5) { float dash=step(.45,fract(an*1.2732+uTime*.35)); a=max(ln(r-.7,.07)*dash,ln(r-.7,.12)*dash*.45); c=mix(vec3(.01),c,ln(r-.7,.07)); }
           else if (st<2.5) { float q=abs(abs(an)-1.5708); a=ln(r-.78+.06*sin(uTime*9.),.08)*step(.55,abs(sin(an*2.))); }
           else if (st<3.5) { float t=(an+3.14159)/6.28318; float bg=ln(r-.88,.08); a=bg*(step(t,k)*1.+.35*step(k,t)); c=mix(vec3(.02),mix(c,vec3(1.6,.35,.08),smoothstep(.55,1.,k)),step(t,k)); if(k>.985) c+=.8*step(.5,fract(uTime*9.)); }
@@ -35,7 +35,9 @@ export class Decals {
           else if (st<8.5) { a=max(ln(r-.8,.09),ln(r-.8,.16)*.5); c=mix(vec3(.01),c,ln(r-.8,.09)); }
           else if (st<9.5) { float e=.72+.2*n(vec2(an*2.,k*9.))+.06*sin(an*5.+k); float in1=smoothstep(e,e-.06,r); float sw=n(vP*5.+k); float hl=smoothstep(.62,.75,n(vP*3.+vec2(uTime*.2,k))); a=in1*.96; c=mix(c*.82,vec3(1.),sw*.55)+hl*.35; c=mix(c*.6,c,smoothstep(e,e-.2,r)); }
           else if (st<10.5) { float w=.12+.1*(1.-vP.x); float body=step(0.,vP.x)*step(abs(vP.y),w)*step(vP.x,.95); float ch=step(.5,fract(vP.x*5.-abs(vP.y)*3.-uTime*2.5)); a=body*(.3+.7*ch)*smoothstep(0.,.35,vP.x)*k; add=.4; }
-          else { a=ln(r-.7,.055); }
+          else if (st<11.5) { // team disc: solid paint, chalk lip, dark keyline, so it holds on any floor. k = how loud
+            float f=fwidth(r), in1=1.-smoothstep(.8-f,.8+f,r), lip=ln(r-.8,.055+.03*k), key=ln(r-.88,.05); a=max(max(in1*(.72+.1*k),lip),key*.6); c=mix(vec3(.012),mix(c,vec3(.92,.9,.84),lip*.6),max(in1,lip)); }
+          else { float w=.1*(1.-k); a=ln(r-(.25+.7*k),w)*(1.-k); add=.85; c*=2.2; }
           a*=vC.a; if(a<.004) discard; gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

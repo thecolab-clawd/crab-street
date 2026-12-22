@@ -1,38 +1,38 @@
-// Afterimages for skill moves: the same skinned mesh drawn again with its bones frozen, in kit colour.
+// The smear a skill move leaves: the body itself, drawn once more with its trailing side pulled back the way it came.
+// It shares the live skeleton, so it can never come loose from the player, and it is gone about a tenth of a second after the move.
 import * as THREE from 'three';
 import type { CharacterView } from '../../../shared/types.ts';
 import { teamOf } from '../../../shared/constants.ts';
 
-interface Ghost { meshes: THREE.Object3D[]; mat: THREE.ShaderMaterial; age: number; on: boolean; }
-const LIFE = .34;
+interface Smear { body: number; left: number; from: THREE.SkinnedMesh; mesh: THREE.SkinnedMesh; mat: THREE.ShaderMaterial; hist: Float32Array; n: number; }
+const TAIL = .11, KEEP = 8, REACH = .62; // seconds of path shown, samples kept, longest streak in metres
 export class Ghosts {
-  readonly group = new THREE.Group(); private pool: Ghost[] = []; private bursts: { i: number; left: number; next: number }[] = [];
-  constructor(private max: number) { this.group.name = 'fx-ghosts'; }
-  burst(i: number, secs: number) { if (this.max && i >= 0) { this.bursts = this.bursts.filter(b => b.i !== i); this.bursts.push({ i, left: secs, next: 0 }); } }
-  warm(views: CharacterView[]) { if (this.max && views[0]) this.snap(views[0], new THREE.Color()); }
+  readonly group = new THREE.Group(); private pool: Smear[] = []; private o = new THREE.Vector3();
+  constructor(private max: number) { this.group.name = 'fx-smear'; }
+  burst(i: number, secs: number, views: readonly (CharacterView | undefined)[]) {
+    if (!this.max || i < 0) return; const on = this.pool.find(s => s.body === i); if (on) { on.left = Math.max(on.left, secs); return; }
+    let from: THREE.SkinnedMesh | null = null; views[i]?.root.traverse(o => { if (!from && (o as THREE.SkinnedMesh).isSkinnedMesh) from = o as THREE.SkinnedMesh; }); if (!from) return;
+    const old = this.pool.find(s => s.body < 0) ?? (this.pool.length < this.max ? null : this.pool.reduce((a, b) => (a.left < b.left ? a : b))), src = from as THREE.SkinnedMesh; let s = old;
+    if (!s) { const mat = this.material(), mesh = new THREE.SkinnedMesh(src.geometry, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.matrixWorldAutoUpdate = false; mesh.renderOrder = 4; mesh.bindMode = THREE.DetachedBindMode; this.group.add(mesh); /* detached and never moved: the bones are already in world space */ this.pool.push(s = { body: i, left: 0, from: src, mesh, mat, hist: new Float32Array(KEEP * 4), n: 0 }); }
+    s.body = i; s.left = secs; s.from = src; s.n = 0; s.mesh.geometry = src.geometry; s.mesh.skeleton = src.skeleton; s.mat.uniforms.a.value = 0; s.mesh.visible = false;
+  }
+  warm(views: CharacterView[]) { this.burst(0, .05, views); if (this.pool[0]) this.pool[0].mesh.visible = true; }
   private material() {
-    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 } },
-      vertexShader: `varying vec3 vN; varying vec3 vV;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\nvN=normalize(transformedNormal); vV=normalize(-mvPosition.xyz); }`,
-      fragmentShader: `uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(max(0.,1.-abs(dot(normalize(vN),normalize(vV)))),1.6); gl_FragColor=vec4(c*(.25+1.6*f)*a,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 }, d: { value: new THREE.Vector3() } },
+      vertexShader: `uniform vec3 d; varying float k; varying float h;\n#include <common>\n#include <skinning_pars_vertex>\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n#include <project_vertex>
+        vec3 dv=(viewMatrix*vec4(d,0.)).xyz; float L=length(dv); k=L>.01?smoothstep(.05,.9,dot(normalize(transformedNormal),dv/L)):0.; h=position.y;
+        mvPosition.xyz+=dv*k*(.55+.45*sin(position.y*31.+position.x*17.)); mvPosition.z-=.05; gl_Position=projectionMatrix*mvPosition; }`,
+      fragmentShader: `uniform vec3 c; uniform float a; varying float k; varying float h; void main(){ float s=k*(1.-k)*4.; gl_FragColor=vec4(c*s*(.6+.4*sin(h*60.))*a,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   }
-  private snap(view: CharacterView, color: THREE.Color) {
-    let g = this.pool.find(x => !x.on); if (!g) { if (this.pool.length >= this.max) return; this.pool.push(g = { meshes: [], mat: this.material(), age: 0, on: false }); }
-    this.drop(g); g.on = true; g.age = 0; (g.mat.uniforms.c.value as THREE.Color).copy(color); const gg = g; view.root.updateWorldMatrix(true, true);
-    view.root.traverseVisible(o => {
-      const m = o as THREE.SkinnedMesh; if (!m.isMesh || (m.material as THREE.Material).transparent || m.userData.noGhost) return; let c: THREE.Mesh;
-      if (m.isSkinnedMesh) {
-        const k = new THREE.SkinnedMesh(m.geometry, g!.mat), sk = new THREE.Skeleton(m.skeleton.bones, m.skeleton.boneInverses); m.skeleton.update(); sk.boneMatrices!.set(m.skeleton.boneMatrices!.subarray(0, sk.boneMatrices!.length)); sk.update = () => {}; // frozen: the live bones move on without it
-        k.bindMode = THREE.DetachedBindMode; k.skeleton = sk; k.bindMatrix.copy(m.bindMatrix); k.bindMatrixInverse.copy(m.bindMatrixInverse); c = k;
-      } else c = new THREE.Mesh(m.geometry, g!.mat);
-      c.matrixAutoUpdate = false; c.matrix.copy(m.matrixWorld); c.frustumCulled = false; c.renderOrder = 4; c.updateMatrixWorld(true); gg.meshes.push(c); this.group.add(c);
-    });
-  }
-  private drop(g: Ghost) { for (const m of g.meshes) { m.removeFromParent(); (m as THREE.SkinnedMesh).skeleton?.dispose(); } g.meshes.length = 0; g.on = false; }
   update(dt: number, views: (CharacterView | undefined)[], kits: THREE.Color[][]) {
-    for (const b of this.bursts) { b.left -= dt; b.next -= dt; if (b.next <= 0 && views[b.i]) { b.next = .085; this.snap(views[b.i]!, kits[teamOf(b.i)][0]); } }
-    this.bursts = this.bursts.filter(b => b.left > 0);
-    for (const g of this.pool) if (g.on) { g.age += dt; if (g.age >= LIFE) this.drop(g); else g.mat.uniforms.a.value = .42 * (1 - g.age / LIFE); }
+    for (const s of this.pool) {
+      if (s.body < 0) { s.mesh.visible = false; continue; } const v = views[s.body]; if (dt > 0) s.left -= dt; if (!v || s.left < -TAIL) { s.body = -1; s.mesh.visible = false; continue; } if (dt <= 0) continue;
+      const p = v.root.position, H = s.hist; H.copyWithin(4, 0, (KEEP - 1) * 4); H[0] = p.x; H[1] = p.y; H[2] = p.z; H[3] = dt; s.n = Math.min(KEEP, s.n + 1);
+      let t = 0, k = 0; while (k < s.n - 1 && t < TAIL) t += H[k++ * 4 + 3]; this.o.set(H[k * 4] - p.x, H[k * 4 + 1] - p.y, H[k * 4 + 2] - p.z); const L = this.o.length(); if (L > 2.5) { s.n = 1; this.o.set(0, 0, 0); } else if (L > REACH) this.o.multiplyScalar(REACH / L);
+      s.mesh.geometry = s.from.geometry; (s.mat.uniforms.d.value as THREE.Vector3).copy(this.o); (s.mat.uniforms.c.value as THREE.Color).copy(kits[teamOf(s.body)][0]);
+      s.mat.uniforms.a.value = .7 * Math.min(1, 1 + Math.min(0, s.left) / TAIL) * Math.min(1, L / .25); s.mesh.visible = s.mat.uniforms.a.value > .02 && v.root.visible;
+    }
   }
-  clear() { this.bursts.length = 0; this.pool.forEach(g => this.drop(g)); }
-  dispose() { this.clear(); this.pool.forEach(g => g.mat.dispose()); this.group.removeFromParent(); }
+  clear() { for (const s of this.pool) { s.body = -1; s.mesh.visible = false; } }
+  dispose() { this.pool.forEach(s => { s.mesh.removeFromParent(); s.mat.dispose(); }); this.pool.length = 0; this.group.removeFromParent(); }
 }
