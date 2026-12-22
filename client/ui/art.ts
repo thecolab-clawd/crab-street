@@ -1,4 +1,5 @@
 // Print shop. Paper, ink wear, halftone and torn edges are generated once at start-up; nothing here is downloaded.
+import type { Kit } from '../../shared/types.ts';
 type RNG = () => number;
 export const rng = (seed: number): RNG => { let a = seed * 2654435769 >>> 0 || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; };
 
@@ -96,3 +97,14 @@ export const SCRIB = {
   cross: S('0 0 60 60', '<path d="M8 7c14 14 30 32 45 46M52 8C38 22 22 38 7 53" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>', 'scrib'),
   tick: S('0 0 60 60', '<path d="M7 32l16 18C28 32 40 16 54 7" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>', 'scrib'),
 };
+
+/** A crew's shirt laid flat: body, sleeves, collar and the pattern the players wear. */
+let shirts = 0;
+export function shirt(k: Kit, cls = 'shirt'): string {
+  const id = 'sh' + (++shirts), { primary: a, secondary: b, accent: c } = k, body = 'M36 12L20 18 4 40l15 11 7-8v49h48V43l7 8 15-11-16-22-16-6q-14 11-28 0z', bars = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const pat: Record<Kit['pattern'], string> = {
+    plain: '', sash: `<path d="M20 14l12-4 48 62v22z" fill="${b}"/>`, hoops: bars(5, i => `<path d="M0 ${24 + i * 15}h100v7.500H0z" fill="${b}"/>`), stripes: bars(5, i => `<path d="M${27 + i * 10.500} 0h5v100h-5z" fill="${b}"/>`), halves: `<path d="M50 0h50v100H50z" fill="${b}"/>`,
+    checks: bars(42, i => { const x = i % 6, y = i / 6 | 0; return (x + y) % 2 ? '' : `<path d="M${26 + x * 8} ${12 + y * 12}h8v12h-8z" fill="${b}"/>`; }), fade: bars(6, i => `<path d="M0 ${44 + i * 9}h100v${3 + i * 1.3}H0z" fill="${b}"/>`), splat: `<g fill="${b}"><circle cx="38" cy="40" r="9"/><circle cx="60" cy="58" r="13"/><circle cx="36" cy="72" r="6"/><circle cx="66" cy="32" r="5"/><circle cx="50" cy="84" r="8"/><circle cx="14" cy="36" r="5"/></g>`,
+  };
+  return S('0 0 100 98', `<clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="${a}"/><g clip-path="url(#${id})">${pat[k.pattern] ?? ''}<path d="M4 40l15 11 4-5L8 34zM96 40L81 51l-4-5 15-12z" fill="${c}"/><path d="M74 43v49h-9q6-26 3-50zM26 43v49h3q-2-26 0-50z" fill="#14110f" opacity=".16"/></g><path d="M36 12q14 11 28 0l-3-2q-11 8-22 0z" fill="${c}"/><path d="${body}" fill="none" stroke="#14110f" stroke-width="2.600" stroke-linejoin="round"/><g transform="translate(56 30) scale(.24)" color="${c}" stroke="#14110f" stroke-width="3"><path fill-rule="evenodd" fill="currentColor" d="${CRESTS[((k.crest % 8) + 8) % 8]}"/></g>`, cls);
+}

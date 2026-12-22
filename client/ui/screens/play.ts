@@ -2,7 +2,7 @@
 import type { Screen } from '../shell.ts';
 import type { MenuEvent } from '../../input/types.ts';
 import type { Team } from '../../../shared/types.ts';
-import { crest, SCRIB, torn } from '../art.ts';
+import { SCRIB, shirt, torn } from '../art.ts';
 import { big, button, fig, foc, g, h, html, option, scrawl, sheet, statBars, tape, toggle } from '../kit.ts';
 import { choices, head, nickOf, sameActive, step, type Ctx } from '../ctx.ts';
 import { fighterOf, soloDevice, type Human, type MatchPlan } from '../match.ts';
@@ -10,7 +10,8 @@ import { profile, type Active } from '../../profile.ts';
 import { DIFFS, MODES, modeById } from '../content/modes.ts';
 import { COURTS } from '../../../shared/content/courts.ts';
 import { BALLS } from '../../../shared/content/balls.ts';
-import { CREWS, crewById, crewInfo } from '../content/teams.ts';
+import { CREWS, awayKit, crewById, crewInfo, settleKits } from '../content/teams.ts';
+import { head3d } from '../heads.ts';
 import { HUMAN_COLORS, HUMAN_MARKS } from '../content/names.ts';
 
 /** humans empty = solo. */
@@ -21,30 +22,39 @@ export function options(c: Ctx, humans: Human[] = []): Screen {
     const plan: MatchPlan = { mode: m.id, target: m.target, seconds: m.seconds, court: q.court, time: q.time, ball: profile.data.ball, difficulty: q.difficulty, powerups: q.powerups, teams: [crewInfo(crewById(q.home)), crewInfo(crewById(q.away))], humans: solo ? [me] : humans };
     c.start(plan, { kind: solo ? 'solo' : 'same', plan });
   };
-  const crews = (k: 'home' | 'away') => CREWS.map(x => ({ id: x.id, name: x.name, off: x.id === q[k === 'home' ? 'away' : 'home'] }));
+  const keys = (e: MenuEvent) => { if (!solo && e.device !== 'touch' && !humans.some(x => x.deviceId === e.device)) return true; if (e.k === 'start' && !e.repeat) { c.shell.sfx('go'); go(); return true; } return false; };
+  const crew = (k: 'home' | 'away', d: number) => { const other = q[k === 'home' ? 'away' : 'home']; let i = CREWS.findIndex(x => x.id === q[k]); do i = (i + d + CREWS.length) % CREWS.length; while (CREWS[i].id === other); put(k, CREWS[i].id); };
+  /** A picture you flick through: left and right change it, OK takes the next. */
+  const card = (k: string, label: string, name: string, top: (Node | string)[], color: string, turn: (d: number) => void) => foc(h('div.pkc', { style: `--k:${color}`, role: 'spinbutton', 'aria-label': label, 'aria-valuetext': name }, h('span.sten', null, label), h('div.top', null, top), h('div.lab', null, h('i.ar.l', { onclick: (e: Event) => { e.stopPropagation(); turn(-1); } }), h('b', null, name), h('i.ar.r'))), { k, ok: () => turn(1), lr: d => turn(d) });
+  const wash = (kit: { primary: string }) => (kit.primary === '#f3efe4' || kit.primary === '#1d1f24' ? '#15a89f' : '#d9cbb0');
+  const side = () => { const court = COURTS.find(x => x.id === q.court)!, me = fighterOf(profile.data.active), [home, away] = settleKits(crewInfo(crewById(q.home)), crewInfo(crewById(q.away)));
+    return [h('div.kick', null, button('go', 'Kick off', go, { cls: 'go' })), h('div.where', { style: `clip-path:${torn(31, 'trbl', .5)}` }, big(court.name), h('span', null, court.place + (q.time === 'alt' ? `. ${court.alt}.` : ''))),
+      solo ? fig({ key: 'me', look: me.look, kit: home.kit, pose: 'menu', yaw: -.2 }, '', 'position:absolute;right:19rem;bottom:0;width:30rem;height:48rem') : null, h('div.versus', null, [home, away].map((t, i) => h('div.vs', null, html(shirt(t.kit)), i ? null : h('u', null, 'v'))))]; };
+  const modeRow = () => option('mode', 'Game', MODES.map(m => ({ id: m.id, name: m.name, note: m.blurb })), q.mode, v => put('mode', v));
+  const diffRow = () => option('diff', humans.length > 1 && new Set(humans.map(x => x.team)).size > 1 ? 'Bots' : 'Difficulty', DIFFS.map(d => ({ id: d.id, name: d.name, note: `${d.blurb} Cred x${d.pay}` })), q.difficulty, v => put('difficulty', v));
+  /** Everything that needs reading rather than looking at. */
+  const more = (): Screen => ({
+    id: 'more', wall: 'court', focus0: 'mode', seed: 6, court: () => ({ id: q.court, time: q.time }), onMenu: keys, prompts: () => [['navLR', 'Change'], ['start', 'Kick off', go], ['back', 'Back', () => c.shell.goBack()]],
+    view() { const court = COURTS.find(x => x.id === q.court)!; return h('div.setup', null, sheet('panel', 'r', null, head('Options', solo ? 'It remembers.' : 'Agree on something.'), h('div.rows', { 'data-scroll': 'rows' },
+      modeRow(),
+      solo && option('scope', 'Control', [{ id: 'team' as const, name: 'Whole team', note: 'One at a time. Switch when you like.' }, { id: 'player' as const, name: 'One player', note: 'Stay in one body. Shout for the ball.' }], q.scope, v => put('scope', v)),
+      option('time', 'Weather', [{ id: 'default' as const, name: 'The usual' }, { id: 'alt' as const, name: court.alt }], q.time, v => put('time', v)),
+      diffRow(),
+      toggle('pow', 'Power-ups', q.powerups, v => put('powerups', v), q.powerups ? 'Pies, sheep, a gumboot.' : 'Just football, then.'),
+      option('ball', 'Ball', BALLS.filter(b => profile.owns('ball', b.id)).map(b => ({ id: b.id, name: b.name, note: b.blurb })), profile.data.ball, v => { profile.data.ball = v; put('ball2', 0); }))), side()); },
+  });
   return {
-    id: solo ? 'solo' : 'options', wall: 'court', focus0: 'go', seed: 5, court: () => ({ id: q.court, time: q.time }),
-    onMenu(e) { if (!solo && e.device !== 'touch' && !humans.some(x => x.deviceId === e.device)) return true; if (e.k === 'start' && !e.repeat) { c.shell.sfx('go'); go(); return true; } return false; },
-    prompts: () => [['ok', 'Choose'], ['navLR', 'Change'], ['start', 'Kick off', go], ['back', 'Back', () => c.shell.goBack()]],
+    id: solo ? 'solo' : 'options', wall: 'court', focus0: 'go', seed: 5, court: () => ({ id: q.court, time: q.time }), onMenu: keys,
+    prompts: () => [['ok', 'Choose'], ['start', 'Kick off', go], ['back', 'Back', () => c.shell.goBack()]],
     view() {
-      const court = COURTS.find(x => x.id === q.court)!, me = fighterOf(profile.data.active), mine = choices(), home = crewById(q.home), away = crewById(q.away);
+      const me = fighterOf(profile.data.active), mine = choices(), at = mine.findIndex(a => sameActive(a, profile.data.active)), home = crewById(q.home), away = crewById(q.away), md = modeById(q.mode);
+      const crewCard = (k: 'home' | 'away', label: string, t: typeof home) => card(k, label, t.name, [html(shirt(t.kit)), html(shirt(awayKit(t.kit), 'shirt alt'))], wash(t.kit), d => crew(k, d));
       return h('div.setup', null,
         sheet('panel', 'r', null, head(solo ? 'Solo' : 'The match', solo ? 'Quick game. No strings, some bruises.' : 'Agree on something.'),
-          h('div.rows', { 'data-scroll': 'rows' },
-            option('mode', 'Game', MODES.map(m => ({ id: m.id, name: m.name, note: m.blurb })), q.mode, v => put('mode', v)),
-            solo && option('scope', 'Control', [{ id: 'team' as const, name: 'Whole team', note: 'One at a time. Switch when you like.' }, { id: 'player' as const, name: 'One player', note: 'Stay in one body. Shout for the ball.' }], q.scope, v => put('scope', v)),
-            solo && option('who', 'Player', mine.map((a, i) => ({ id: i, name: fighterOf(a).name })), mine.findIndex(a => sameActive(a, profile.data.active)), i => { profile.data.active = mine[i]; put('scope', q.scope); }),
-            solo && option('home', 'Your crew', crews('home'), q.home, v => put('home', v)), solo && option('away', 'Their crew', crews('away'), q.away, v => put('away', v)),
-            option('court', 'Court', COURTS.map(x => ({ id: x.id, name: x.name, note: x.blurb })), q.court, v => put('court', v)),
-            option('time', 'Weather', [{ id: 'default' as const, name: 'The usual' }, { id: 'alt' as const, name: court.alt }], q.time, v => put('time', v)),
-            option('diff', humans.length > 1 && new Set(humans.map(x => x.team)).size > 1 ? 'Bots' : 'Difficulty', DIFFS.map(d => ({ id: d.id, name: d.name, note: `${d.blurb} Cred x${d.pay}` })), q.difficulty, v => put('difficulty', v)),
-            toggle('pow', 'Power-ups', q.powerups, v => put('powerups', v), q.powerups ? 'Pies, sheep, a gumboot.' : 'Just football, then.'),
-            option('ball', 'Ball', BALLS.filter(b => profile.owns('ball', b.id)).map(b => ({ id: b.id, name: b.name, note: b.blurb })), profile.data.ball, v => { profile.data.ball = v; put('ball2', 0); })),
-        ),
-        h('div.kick', null, button('go', 'Kick off', go, { cls: 'go' })),
-        h('div.where', { style: `clip-path:${torn(31, 'trbl', .5)}` }, big(court.name), h('span', null, court.place + (q.time === 'alt' ? `. ${court.alt}.` : ''))),
-        solo ? fig({ key: 'me', look: me.look, kit: home.kit, pose: 'menu', yaw: -.2 }, '', 'position:absolute;right:15rem;bottom:0;width:30rem;height:48rem') : null,
-        h('div.versus', null, [home, away].map((t, i) => h('div.vs', { style: `background:${t.kit.primary};color:${t.kit.secondary}` }, html(crest(t.kit.crest)), h('b', null, t.short), i ? null : h('u', null, 'v')))));
+          h('div.quick', null, h('div.sten', null, 'Where'), h('div.cts', null, COURTS.map(x => foc(h('div.ct' + (x.id === q.court ? '.cur' : ''), { style: `background-image:url(courts/${x.id}-${q.time}.jpg)` }, h('b', null, x.name)), { k: 'ct-' + x.id, ok: () => put('court', x.id) }))),
+            solo ? h('div.sten', null, 'Who') : null, solo ? h('div.trio', null, card('who', 'You', me.name.split(' ')[0], [head3d(me.look, home.kit)], 'var(--cool)', d => { profile.data.active = mine[(at + d + mine.length) % mine.length]; put('scope', q.scope); }), crewCard('home', 'Your crew', home), crewCard('away', 'Their crew', away)) : h('div', null, modeRow(), diffRow()),
+            h('div.optb', null, button('more', 'Options', () => c.shell.push(more())), h('span', null, `${md.name}. ${DIFFS.find(d => d.id === q.difficulty)!.name}. Power-ups ${q.powerups ? 'on' : 'off'}.`)))),
+        side());
     },
   };
 }

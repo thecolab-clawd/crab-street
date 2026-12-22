@@ -4,6 +4,7 @@ import { big, button, fig, foc, h, html, scrawl, sheet, tape } from '../kit.ts';
 import { purse, type Ctx } from '../ctx.ts';
 import { fighterOf, rosterFighter } from '../match.ts';
 import { profile } from '../../profile.ts';
+import { crewById } from '../content/teams.ts';
 import { TOUR } from '../content/tour.ts';
 import { TRACKS } from '../../audio/tracklist.ts';
 import { DRILLS } from '../content/drills.ts';
@@ -16,9 +17,9 @@ export function title(c: Ctx, onward: () => void): Screen {
     onMenu(e) { if (!e.repeat) go(); return true; },
     back: () => h('div.tb', null, h('div.sun', { style: '--c:var(--ink);opacity:.9' }), h('div.dots', { style: '--c:var(--cool)' }), big('Crab', 't-crab worn mis')),
     view: () => h('div.title', { onclick: go },
-      fig({ key: 'a', look: trio[0].look, kit: null, pose: 'taunt', yaw: .35, z: 1 }, '', 'left:26rem;width:24rem;height:47rem'),
-      fig({ key: 'b', look: trio[1].look, kit: null, pose: 'menu', yaw: 0, z: 3 }, '', 'left:46rem;width:27rem;height:44rem'),
-      fig({ key: 'c', look: trio[2].look, kit: null, pose: 'idle', yaw: -.35, z: 2 }, '', 'left:69rem;width:26rem;height:48rem'),
+      fig({ key: 'a', look: trio[0].look, kit: crewById('krd').kit, pose: 'taunt', yaw: .35, z: 1 }, '', 'left:26rem;width:24rem;height:47rem'),
+      fig({ key: 'b', look: trio[1].look, kit: crewById('krd').kit, pose: 'menu', yaw: 0, z: 3 }, '', 'left:46rem;width:27rem;height:44rem'),
+      fig({ key: 'c', look: trio[2].look, kit: crewById('krd').kit, pose: 'idle', yaw: -.35, z: 2 }, '', 'left:69rem;width:26rem;height:48rem'),
       h('div.tb', null, big('Street', 't-street worn mis')), html(CRAB()), h('div.bill.sten', null, 'Three a side', h('br'), 'No refs, no shin pads'), h('div.scrawl.fault', null, 'every goal is', h('br'), "Dave's fault"),
       sheet('press.s-ink', 't', null, h('b', null, c.app.input.last().kind === 'touch' ? 'Tap anywhere' : 'Press any button'))),
   };
@@ -34,7 +35,7 @@ const MODES: { k: string; name: string; d: string; go: (c: Ctx) => void; cast: s
 export function main(c: Ctx): Screen {
   let at = MODES.find(m => m.k === c.shell.focusKey) ?? MODES[0];
   const cast = () => { const w = 44 / at.cast.length; return at.cast.map((id, i) => { const f = id === 'me' ? fighterOf(profile.data.active) : rosterFighter(id); const wide = Math.max(22, w + 8), x = at.cast.length === 1 ? 10 : i * (44 - wide) / (at.cast.length - 1) + 2;
-    return fig({ key: 'm' + i, look: f.look, kit: null, pose: 'menu', yaw: at.cast.length === 1 ? -.25 : (at.cast.length - 1) / 2 * .3 - i * .3, z: id === 'me' ? 5 : i }, '', `position:absolute;right:${x}rem;bottom:3.6rem;width:${wide}rem;height:${at.cast.length > 2 ? 44 : 48}rem`); }); };
+    return fig({ key: 'm' + i, look: f.look, kit: crewById(profile.data.quick.home).kit, pose: 'menu', yaw: at.cast.length === 1 ? -.25 : (at.cast.length - 1) / 2 * .3 - i * .3, z: id === 'me' ? 5 : i }, '', `position:absolute;right:${x}rem;bottom:3.6rem;width:${wide}rem;height:${at.cast.length > 2 ? 44 : 48}rem`); }); };
   const pick = (m: typeof at) => { if (at === m) return; at = m; c.shell.refresh(m.k); };
   return {
     id: 'main', wall: 'paper', focus0: 'solo', seed: 21,

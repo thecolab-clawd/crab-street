@@ -6,8 +6,8 @@ import { DARK, GALV, RUB } from './props.ts';
 const half = (t: number, B: number) => B / 2 * Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, (t - .42) / .58), 2.3)), .8) * (.82 + .18 * Math.min(1, t * 5)), sheer = (t: number, H: number) => H * (1 + .55 * Math.pow(Math.max(0, t - .35) / .65, 2) + .08 * (1 - t));
 /** Lofted hull, bow to +x, waterline at y = 0. */
 function hull(b: Batch, S: Surf, boot: Surf, L: number, B: number, H: number) {
-  const n = 18, m = 7, prof = [[0, -.62], [.5, -.56], [.84, -.3], [.94, 0], [.97, .22], [1.02, .62], [1.08, 1]];
-  for (const [S0, a, z] of [[boot, 0, 4], [S, 4, m - 1]] as [Surf, number, number][]) for (const side of [-1, 1]) {
+  const n = 18, m = 8, prof = [[0, -.62], [.5, -.56], [.84, -.3], [.94, 0], [.955, .11], [.97, .24], [1.02, .62], [1.08, 1]], wet = sf('steel', '#17150f', .16);
+  for (const [S0, a, z] of [[wet, 0, 4], [boot, 4, 5], [S, 5, m - 1]] as [Surf, number, number][]) for (const side of [-1, 1]) {
     const P: number[] = [], T: number[] = [], I: number[] = [], k = z - a + 1;
     for (let i = 0; i <= n; i++) { const t = i / n, w = half(t, B), rake = Math.pow(t, 6) * .9; for (let j = a; j <= z; j++) { const [q, y] = prof[j]; P.push((t - .5) * L + rake * Math.max(0, y + .3) * 1.1, y < 0 ? y * H * (1 - .55 * Math.pow(t, 5)) : y * sheer(t, H), side * w * q); T.push(t * L * .5, y * H * .5); } }
     for (let i = 0; i < n; i++) for (let j = 0; j < k - 1; j++) { const o = i * k + j; side > 0 ? I.push(o, o + k, o + k + 1, o, o + k + 1, o + 1) : I.push(o, o + k + 1, o + k, o, o + 1, o + k + 1); }

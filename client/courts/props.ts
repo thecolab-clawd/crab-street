@@ -18,7 +18,7 @@ type P3 = [number, number, number];
 export function softPath(b: Batch, S: Surf, r: number, p: P3[], bend: number, rad = 6) {
   const o: P3[] = [], closed = p.length > 2 && p[0].every((v, i) => Math.abs(v - p[p.length - 1][i]) < 1e-6), mix = (a: P3, c: P3, t: number): P3 => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t], len = (a: P3, c: P3) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
   const n = closed ? p.length - 1 : p.length; for (let i = 0; i < n; i++) { if (!closed && (i === 0 || i === n - 1)) { o.push(p[i]); continue; } const a = p[(i - 1 + n) % n], m = p[i], c = p[(i + 1) % n], q = mix(m, a, Math.min(.45, bend / len(m, a))), e = mix(m, c, Math.min(.45, bend / len(m, c))); for (const t of [0, .5, 1]) o.push(mix(mix(q, m, t), mix(m, e, t), t)); }
-  if (closed) o.push(o[0]); for (let i = 0; i < o.length - 1; i++) b.bar(S, r, o[i], o[i + 1], rad); b.ball(S, r, ...o[0], 6); b.ball(S, r, ...o[o.length - 1], 6);
+  if (closed) o.push(o[0]); for (let i = 0; i < o.length - 1; i++) b.bar(S, r, o[i], o[i + 1], rad); if (!Batch.lean) { b.ball(S, r, ...o[0], 6); b.ball(S, r, ...o[o.length - 1], 6); }
 }
 const DARK = sf('steel', '#23262c', .55, .6), GALV = sf('steel', '#9aa3a8', .42, .75), RUB = sf('plain', '#15161a', .9);
 export function crate(b: Batch, c: string, w = .42, h = .32, d = .42) { const S = sf('plain', c, .55); b.box(S, w, .03, d, 0, .01, 0); for (const y of [.04, h * .5, h - .06]) for (const s of [-1, 1]) { b.box(S, w, .055, .025, 0, y, s * (d / 2 - .012)); b.box(S, .025, .055, d, s * (w / 2 - .012), y, 0); } for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(S, .045, h, .045, x * (w / 2 - .02), 0, z * (d / 2 - .02)); }

@@ -22,7 +22,7 @@ export class Lessons {
   private add(v: number) { if (this.wait > 0 || this.over) return; this.n += v; if (this.n >= this.drill.need) { this.wait = 1.7; this.app.audio.ui('unlock'); if (!profile.data.drills.includes(this.drill.id)) { profile.data.drills.push(this.drill.id); profile.earn(PAY); } this.draw(); } else if (Math.floor(this.n) !== this.shown) this.draw(); }
   onEvent(e: SimEvent, s: MatchState, slots: readonly number[]) {
     const d = this.drill; if (!d || this.over || d.count === 'run' || e.k !== d.count) return; const c = s.controls.find(q => slots.includes(q.slot)); if (!c) return; const tm = teamOf(c.body);
-    if (e.k === 'goal') { if (e.id === tm) this.add(1); return; } if (e.k === 'swap') { if (e.id === c.slot) this.add(1); return; } if (e.k === 'skill' && e.v >= 1) return;
+    if (e.k === 'goal') { if (e.id === tm) this.add(1); return; } if (e.k === 'swap') { if (e.id === c.slot) this.add(1); return; } if (e.k === 'skill' && e.v >= 1) return; if (d.alone && e.q !== e.p) return;
     // control may already have moved to the receiver, so accept any body held in the last second
     if (e.p >= 0 && teamOf(e.p) === tm && s.tick - (this.held.get(e.p) ?? -999) < 60) this.add(1);
   }
