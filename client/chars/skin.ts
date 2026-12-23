@@ -90,12 +90,12 @@ export const EYEBALL = /* glsl */`
   vec3 e = vBind; float r = length(e.xy), an = atan(e.y, e.x), front = step(0., e.z), ir = uEyeK.x, pu = uEyeK.y, toon = uEyeK.w, w = fwidth(r) * .8 + .012;
   float fib = vn2(vec2(an * 9., r * 9.)) * .55 + vn2(vec2(an * 26., r * 4.)) * .45; vec3 ic = uIris * mix(1.45, 1.25, toon) + .004; ic *= .62 + .8 * fib * smoothstep(pu, ir * .75, r); ic *= mix(1.55, .6, smoothstep(-.45, .4, (e.y + uLid.y * .5) / (ir * 1.7)));
   ic = mix(ic, ic * 1.35 + uIris.grb * .12, smoothstep(ir * .62, pu, r)); ic *= 1. - .93 * smoothstep(ir * .72, ir * .97, r);
-  float hy = e.y - uLid.y, hx = abs(e.x + uLid.x), vein = smoothstep(.62, .8, vn2(vec2(an * 14., r * 5.))) * smoothstep(.45, .8, r); vec3 white = mix(vec3(.56, .53, .505), vec3(.46, .31, .28), clamp(smoothstep(.5, .95, r) * .55 + vein * .12, 0., 1.));
+  float hy = e.y - uLid.y, hx = abs(e.x + uLid.x), vein = smoothstep(.62, .8, vn2(vec2(an * 14., r * 5.))) * smoothstep(.45, .8, r); vec3 white = mix(vec3(.47, .445, .42), vec3(.46, .31, .28), clamp(smoothstep(.5, .95, r) * .55 + vein * .12, 0., 1.));
   alb = mix(white, mix(ic, vec3(.002), 1. - smoothstep(pu - w, pu + w, r)), front * (1. - smoothstep(ir - w, ir + w, r)));
   // The lids throw a soft shadow on the ball and the corners fall away.
   float shade = mix(smoothstep(uLid.z + .1, uLid.z - .42, hy) * smoothstep(-uLid.w - .1, -uLid.w + .16, hy) * smoothstep(1.02, .5, hx), 1., toon); alb *= mix(.16, 1., shade); ao = mix(.35 + .65 * shade, 1., toon * .75); rgh = .12; gSpec = mix(.2, .4, shade);
   // One catchlight, high on the iris and always on it, as a photographer would place it; a soft answer from the ground opposite. Grows a little when the eye is only a few pixels, so it never winks out.
-  float cr = .1 + min(.05, fwidth(r) * .3); vec2 look = vec2(e.x, e.y); gEmit = mix(vec3(.95) * (1. - .6 * smoothstep(.12, .4, fwidth(r))) * smoothstep(cr, cr * .55, length((look - vec2(-.13, .115)) * vec2(1., 1.1))) * front + uIris * .5 * smoothstep(.17, .05, length(look - vec2(.13, -.17))) * front, vec3(1.) * smoothstep(.988, .9905, dot(normal, normalize(vec3(-.3, .3, .9)))), toon) * mix(.75, 1., shade);
+  float cr = .1 + min(.05, fwidth(r) * .3); vec2 look = vec2(e.x, e.y); gEmit = mix(vec3(.8) * (1. - .85 * smoothstep(.06, .26, fwidth(r))) * smoothstep(cr, cr * .55, length((look - vec2(-.13, .115)) * vec2(1., 1.1))) * front + uIris * .5 * smoothstep(.17, .05, length(look - vec2(.13, -.17))) * front, vec3(1.) * smoothstep(.988, .9905, dot(normal, normalize(vec3(-.3, .3, .9)))), toon) * mix(.75, 1., shade);
 `;
 /** Lash strips: paint = (along the lid, root to tip, upper). Curved hairs cut out of the strip, thinning towards the inner corner. */
 export const LASH = /* glsl */`

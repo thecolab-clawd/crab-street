@@ -71,6 +71,10 @@ const VERT = /* glsl */`
 int mid = int(aMat.x + .5); vPalA = uPalA[mid]; vPalB = uPalB[mid]; vMat = aMat.x; vBind = aBind; vRest = position; vPaint = vec4(aMat.yzw / 248., clamp(aAO.w * 1.03, 0., 1.)); vBN = normal; vStrand = vec3(0., 1., 0.); vGrow = vec3(0., -1., 0.); if (aFx.y > .5) vGrow = strandDir(aFx.y); vRound = vec3(0., 1., 0.); vHead = vec4(0.);
 `;
 /** Whatever is worn beneath a shirt or a trouser hem is drawn a little further away, so a swinging hem never lets it through. */
+/** Twists and braids are lit as one head of hair with ropes on it: a hundred little tubes that each catch the light are glitter. */
+const VERT_COIL = /* glsl */`
+  if (abs(aMat.x - ${MAT.coil}.) < .5) { vec3 hc = position - vec3(0., 1.69 * uHeadY, .02); float hl = max(length(hc), 1e-4); objectNormal = mix(objectNormal, hc / hl, .78 * smoothstep(.24, .16, hl)); }
+`;
 const VERT_UNDER = /* glsl */`
 #ifndef CRAB_FLAT
   float back = aMat.x > ${MAT.bottom - 0.5} && aMat.x < ${MAT.sock2 + 0.5} && aMat.w > .5 ? .055 * aMat.w / 248. : 0.;
@@ -211,7 +215,7 @@ export function characterMaterial(look: Look, quality: Quality): THREE.MeshStand
   m.customProgramCacheKey = () => 'crab-char-' + (low ? 'l' : 'h');
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, look.u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + VERT).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + VERT_FX_NOR(NX)).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_FX_POS(NX, MAT.lash)).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_UNDER).replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + VERT_STRAND);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + VERT).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + VERT_FX_NOR(NX) + VERT_COIL).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_FX_POS(NX, MAT.lash)).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_UNDER).replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + VERT_STRAND);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );', /* glsl */`
         // Light bleeding past the terminator, red furthest: cheap subsurface.
