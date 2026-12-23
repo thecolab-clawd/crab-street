@@ -19,7 +19,7 @@ export const oct = (d: P3) => { const l = Math.abs(d[0]) + Math.abs(d[1]) + Math
 
 /** Height of the hair's edge round the head. The same curve is in client/chars/skin.ts. */
 export function hairline([x, y, z]: P3) {
-  void y; const X = Math.abs(x), front = 1.7665 - 2.6 * X * X, side = mix(front, 1.718, ss(0.054, 0.066, X)); let l = mix(side, 1.69, ss(0.1, 0.078, z) * ss(0.05, 0.066, X)); l = mix(l, 1.665, ss(0.07, 0.058, z) * ss(0.06, 0.07, X)); return mix(l, 1.6, ss(0.028, -0.012, z));
+  void y; const X = Math.abs(x), front = 1.7665 - 2.6 * X * X, side = mix(front, 1.718, ss(0.047, 0.07, X)); let l = mix(side, 1.69, ss(0.1, 0.078, z) * ss(0.05, 0.066, X)); l = mix(l, 1.665, ss(0.07, 0.058, z) * ss(0.06, 0.07, X)); return mix(l, 1.6, ss(0.028, -0.012, z));
 }
 export const isEar = ([x, y, z]: P3) => Math.abs(x) > 0.0805 && y > 1.65 && y < 1.724 && z > -0.008;
 const P = (v: number): P3 => [REF[v * 3], REF[v * 3 + 1], REF[v * 3 + 2]], NN = (v: number): P3 => [REF_NOR[v * 3], REF_NOR[v * 3 + 1], REF_NOR[v * 3 + 2]];
@@ -55,7 +55,7 @@ export async function shells(o: Out, c: ShellCut) {
   // Which of the full stack each level keeps: always the outermost.
   const keep = S.map(k => new Set(Array.from({ length: k }, (_, i) => Math.round(((i + 1) / k) * N)))), roots = used.map(v => { const p = g.p[v], n = g.n[v], s = c.at(p, n), to = lay(s.to, n); return { p, n, s, to }; });
   for (let k = 1; k <= N; k++) { const t = k / N; for (const { p, n, s, to } of roots) {
-    const pt = (t: number): P3 => { const up = s.len * (t * (1 - s.lean) + s.lean * (1 - (1 - t) ** 2.2) * (s.lift ?? 0.32)), along = s.len * s.lean * t ** 1.35; const q = add(add(p, n, up), to, along); return along > 0.004 ? float(q, up) : q; };
+    const pt = (t: number): P3 => { const up = s.len * (t * (1 - s.lean) + s.lean * (1 - (1 - t) ** 2.2) * (s.lift ?? 0.32)), along = s.len * s.lean * t ** 1.35; const lift = up + 0.0012 /* clear of the skin where the coarser cap cuts a corner */, q = add(add(p, n, lift), to, along); return along > 0.004 ? float(q, lift) : q; };
     const q = pt(t), a = pt(Math.max(0, t - 0.12)), d = unit(add(q, a, -1)); o.v(q, unit(add(n, d, 0.25)), d, p, c.mat ?? MAT.strand, [s.dens, t, s.curl ?? 0], mix(0.45, 1, t), c.bones?.(p, t)); } }
   L.forEach((l, i) => { for (let k = 1; k <= N; k++) if (keep[i].has(k)) for (const v of l) o.lods[i].push(base + (k - 1) * used.length + at.get(v)!); });
 }

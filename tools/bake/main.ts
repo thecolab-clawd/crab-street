@@ -46,7 +46,7 @@ async function pack() {
       d.set(b.paint.subarray(i * 3, i * 3 + 3).map(q => (cut ? q & 254 : (q >> 3) << 3)), i * 4);
       // Zero unused influences so they compress away.
       for (let k = 0; k < 4; k++) if (b.bw[i * 4 + k] < 5) { b.bw[i * 4 + k] = 0; b.bi[i * 4 + k] = 0; }
-      { let sum = 0; for (let k = 1; k < 4; k++) sum += b.bw[i * 4 + k] = Math.round(b.bw[i * 4 + k] / 8.5) * 8.5 | 0; b.bw[i * 4] = 255 - sum; }
+      { let sum = 0; for (let k = 1; k < 4; k++) sum += b.bw[i * 4 + k] = Math.round(b.bw[i * 4 + k] / 4.25) * 4.25 | 0; b.bw[i * 4] = 255 - sum; }
     }
     const enc = (s: Uint8Array | Uint16Array, size: number) => put(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(s.buffer, s.byteOffset, s.byteLength), n, size));
     let cover: number[] | undefined; if (PARTS[name].hides) cover = put(hidden(H, b, PARTS[name].hides!));

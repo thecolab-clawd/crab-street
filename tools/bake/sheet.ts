@@ -92,16 +92,25 @@ export function reach(s: Sheet, from: Iterable<number>, cap: number): Float64Arr
 }
 /** Move the cloth along its own normals. */
 export const puff = (s: Sheet, h: Fn): Sheet => { const n = normals(s.p, s.idx), p = s.p.slice(); for (let i = 0; i < p.length; i += 3) { const v = h(s.r[i], s.r[i + 1], s.r[i + 2]); p[i] += n[i] * v; p[i + 1] += n[i + 1] * v; p[i + 2] += n[i + 2] * v; } return { ...s, p }; };
-/** Light smoothing that does not shrink (Taubin); leaves the edges alone. */
-export function smooth(s: Sheet, rounds: number, amt = 0.5): Sheet {
-  const nb = neighbours(s), hold = new Uint8Array(s.p.length / 3), p = s.p.slice(), q = p.slice(); for (const [a, b] of rims(s)) hold[a] = hold[b] = 1;
-  for (let it = 0; it < rounds * 2; it++) { const w = it & 1 ? -amt * 1.04 : amt; for (let i = 0; i < nb.length; i++) { if (hold[i]) continue; const N = nb[i]; for (let k = 0; k < 3; k++) { let v = 0; for (const j of N) v += p[j * 3 + k]; q[i * 3 + k] = p[i * 3 + k] + w * (v / N.length - p[i * 3 + k]); } } p.set(q); }
-  return { ...s, p };
+/** Light smoothing that does not shrink (Taubin). The place on the pattern is smoothed with it, or prints would wobble. Edges only move along with their own neighbours on the edge, `rim` rounds of it. */
+export function smooth(s: Sheet, rounds: number, amt = 0.5, rim = 0): Sheet {
+  const nb = neighbours(s), n = s.p.length / 3, hold: number[][] = Array.from({ length: n }, () => []), p = s.p.slice(), r = s.r.slice(), q = p.slice(); for (const [a, b] of rims(s)) { hold[a].push(b); hold[b].push(a); }
+  const go = (d: Float64Array, w: number, pick: (i: number) => number[] | null) => { q.set(d); for (let i = 0; i < n; i++) { const N = pick(i); if (!N?.length) continue; for (let k = 0; k < 3; k++) { let v = 0; for (const j of N) v += d[j * 3 + k]; q[i * 3 + k] = d[i * 3 + k] + w * (v / N.length - d[i * 3 + k]); } } d.set(q); };
+  for (let it = 0; it < rim * 2; it++) go(p, it & 1 ? -0.51 : 0.5, i => (hold[i].length === 2 ? hold[i] : null));
+  for (let it = 0; it < rounds * 2; it++) { const w = it & 1 ? -amt * 1.04 : amt, inside = (i: number) => (hold[i].length ? null : nb[i]); go(p, w, inside); go(r, w, inside); }
+  return { ...s, p, r };
 }
 
+/** Press the cloth flat where near(x, y, z) says so (0..1): a stitched hem or collar runs in one clean curve, whatever the folds above it do. */
+export function press(s: Sheet, near: Fn, rounds: number): Sheet {
+  const nb = neighbours(s), n = nb.length, rim: number[][] = Array.from({ length: n }, () => []), p = s.p.slice(), q = p.slice(), w = new Float64Array(n); for (const [a, b] of rims(s)) { rim[a].push(b); rim[b].push(a); } for (let i = 0; i < n; i++) w[i] = 0.6 * clamp(near(s.r[i * 3], s.r[i * 3 + 1], s.r[i * 3 + 2]));
+  for (let it = 0; it < rounds; it++) { for (let i = 0; i < n; i++) { if (!w[i]) continue; const N = rim[i].length ? rim[i] : nb[i]; for (let k = 0; k < 3; k++) { let v = 0; for (const j of N) v += p[j * 3 + k]; q[i * 3 + k] = p[i * 3 + k] + w[i] * (v / N.length - p[i * 3 + k]); } } p.set(q); }
+  return { ...s, p };
+}
 /** Finished surface ready for simplification. */
-export interface Solid { pos: number[]; nor: number[]; rest: number[]; edge: number[]; mat: number[]; idx: number[] }
-export interface Thick { th: number; lift?: number | Fn; inside?: number | Fn; inner?: number; hem?: number; edgeOf?: Fn }
+/** rim: 1 on a free edge of the cloth, 2 on the rounded lip between its two faces. Neither may be simplified away: the lip is thinner than the error allowed elsewhere. */
+export interface Solid { pos: number[]; nor: number[]; rest: number[]; edge: number[]; mat: number[]; idx: number[]; rim?: number[] }
+export interface Thick { th: number; lift?: number | Fn; inside?: number | Fn; inner?: number; hem?: number; edgeOf?: Fn; rough?: Fn /* above 0: an edge nobody sees, free to be simplified */ }
 /**
  * Give a sheet thickness: outer face raised by `lift`, a rounded lip at every free edge, and as much lining as can be seen (`inside`, metres in from the edge).
  * hem > 0 turns the edge over: the last few millimetres are a doubled, slightly prouder band.
@@ -111,15 +120,16 @@ export function thicken(s: Sheet, o: Thick): Solid {
   // Direction off the edge, in the cloth's own plane.
   for (const [a, b] of E) { const ex = s.p[b * 3] - s.p[a * 3], ey = s.p[b * 3 + 1] - s.p[a * 3 + 1], ez = s.p[b * 3 + 2] - s.p[a * 3 + 2]; for (const i of [a, b]) { const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], v = B.get(i) ?? [0, 0, 0]; v[0] += ey * nz - ez * ny; v[1] += ez * nx - ex * nz; v[2] += ex * ny - ey * nx; B.set(i, v); } }
   for (const v of B.values()) { const l = Math.hypot(...v) || 1; v[0] /= l; v[1] /= l; v[2] /= l; }
-  const D = reach(s, B.keys(), 0.12), out: Solid = { pos: [], nor: [], rest: [], edge: [], mat: [], idx: [] }, th = o.th, th0 = th;
-  const put = (i: number, h: number, b: number, nn: number, nb: number, mat: number, edge = D[i]) => { const v = B.get(i) ?? [0, 0, 0], k = out.pos.length / 3; for (let q = 0; q < 3; q++) { out.pos.push(s.p[i * 3 + q] + N[i * 3 + q] * h + v[q] * b); out.nor.push(N[i * 3 + q] * nn + v[q] * nb); out.rest.push(s.r[i * 3 + q]); } out.edge.push(edge); out.mat.push(mat); return k; };
+  const D = reach(s, B.keys(), 0.12), rim: number[] = [], out: Solid = { pos: [], nor: [], rest: [], edge: [], mat: [], idx: [], rim }, th = o.th, th0 = th;
+  const put = (i: number, h: number, b: number, nn: number, nb: number, mat: number, edge = D[i]) => { const v = B.get(i) ?? [0, 0, 0], k = out.pos.length / 3; for (let q = 0; q < 3; q++) { out.pos.push(s.p[i * 3 + q] + N[i * 3 + q] * h + v[q] * b); out.nor.push(N[i * 3 + q] * nn + v[q] * nb); out.rest.push(s.r[i * 3 + q]); } out.edge.push(edge); out.mat.push(mat); rim.push(o.rough && o.rough(s.r[i * 3], s.r[i * 3 + 1], s.r[i * 3 + 2]) > 0 ? 0 : b ? 2 : B.has(i) ? 1 : 0); return k; };
   const top = (i: number) => { let h = lift(i); if (o.hem) { const u = D[i] / o.hem; if (u < 1.25) h += 0.0011 * (1 - clamp((u - 0.9) / 0.35) ** 2); } return h; };
   const vm = new Map<number, number>(), outer = (i: number, m: number) => { const k = i * 64 + m, h = vm.get(k); if (h !== undefined) return h; const v = put(i, top(i), 0, 1, 0, m); vm.set(k, v); return v; };
   const rimTag = new Map<number, number>();
   for (let t = 0; t < s.tag.length; t++) { const m = s.tag[t], [a, b, c] = s.idx.subarray(t * 3, t * 3 + 3); out.idx.push(outer(a, m), outer(b, m), outer(c, m)); for (const [u, v] of [[a, b], [b, c], [c, a]]) rimTag.set(u * 1e7 + v, m); }
-  const ring = new Map<number, number[]>(), arc = th0 > 0.003 ? [[0.5, 0.87], [1, 0], [0.5, -0.87]] : [[0.8, 0.6], [0.8, -0.6]], lipOf = (i: number, m: number) => { const k = i * 64 + m, h = ring.get(k); if (h) return h; const H = top(i), r = th / 2 + (o.hem ? 0.0006 : 0), v = [outer(i, m), ...arc.map(([b, c]) => put(i, H - r + r * c * 1.05, r * b, c, b, m, 0))]; ring.set(k, v); return v; };
-  const im = new Map<number, number>(), inner = o.inner ?? 0, under = (i: number, m: number) => { const h = im.get(i); if (h !== undefined) return h; const v = put(i, top(i) - th, 0, -1, 0, inner || m); im.set(i, v); return v; };
-  for (const [a, b] of E) { const m = rimTag.get(a * 1e7 + b)!, u = lipOf(a, m), v = lipOf(b, m); for (let k = 0; k < arc.length; k++) out.idx.push(u[k], u[k + 1], v[k], v[k], u[k + 1], v[k + 1]); const x = under(a, m), y = under(b, m), l = arc.length; out.idx.push(u[l], x, v[l], v[l], x, y); }
+  const ring = new Map<number, number[]>(), arc = th0 > 0.003 ? [[0.5, 0.87], [1, 0], [0.5, -0.87]] : [[0.9, 0]], lipOf = (i: number, m: number) => { const k = i * 64 + m, h = ring.get(k); if (h) return h; const H = top(i), r = th / 2 + (o.hem ? 0.0006 : 0), v = [outer(i, m), ...arc.map(([b, c]) => put(i, H - r + r * c * 1.05, r * b, c, b, m, 0))]; ring.set(k, v); return v; };
+  const im = new Map<number, number>(), inner = o.inner ?? 0, under = (i: number, m: number) => { const h = im.get(i); if (h !== undefined) return h; const v = put(i, top(i) - th - 0.0035 * clamp(D[i] / 0.02), 0, -1, 0, inner || m); im.set(i, v); return v; }; // the lining draws away from the face, or the two would cross once both are simplified
+  const cm = new Map<number, number>(), close = (i: number, m: number) => { const k = i * 64 + m, h = cm.get(k); if (h !== undefined) return h; const v = put(i, top(i) - th, 0, -1, 0, m); if (rim[v]) rim[v] = 2; cm.set(k, v); return v; }; // the lip closes in its own colour: a triangle shared with the lining would show as a tooth
+  for (const [a, b] of E) { const m = rimTag.get(a * 1e7 + b)!, u = lipOf(a, m), v = lipOf(b, m); for (let k = 0; k < arc.length; k++) out.idx.push(u[k], u[k + 1], v[k], v[k], u[k + 1], v[k + 1]); const x = close(a, m), y = close(b, m), l = arc.length; out.idx.push(u[l], x, v[l], v[l], x, y); }
   const depth = (i: number) => (typeof o.inside === 'function' ? o.inside(s.r[i * 3], s.r[i * 3 + 1], s.r[i * 3 + 2]) : o.inside ?? 0);
   for (let t = 0; t < s.tag.length; t++) { const [a, b, c] = s.idx.subarray(t * 3, t * 3 + 3); if (Math.min(D[a] - depth(a), D[b] - depth(b), D[c] - depth(c)) < 0) out.idx.push(under(a, s.tag[t]), under(c, s.tag[t]), under(b, s.tag[t])); }
   return out;

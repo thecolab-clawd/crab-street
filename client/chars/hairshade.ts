@@ -7,28 +7,32 @@ export const HAIR_GLOBALS = 'float gStrandS = .5, gCoil = 0.; ';
 export const HAIR_PARS = /* glsl */`
 float h31(vec3 p) { p = fract(p * vec3(.1031, .1130, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 h33(vec3 p) { return vec3(h31(p), h31(p + 17.1), h31(p + 41.7)); }
-/** Thinning that settles into a steady grain when hairs get smaller than a pixel. */
-float grain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); }
 `;
-/** Shells. Each is a slice through the hair at height t: keep the pixels that fall inside a strand. */
+/**
+ * Shells. Each is a slice through the hair at height t: keep the pixels that fall inside a strand.
+ * The lowest slices are a solid cap, so skin never glints through. The edge of the hair is drawn here from the same curve as the paint on the scalp (skin.ts), which carries on a few
+ * millimetres past it: the hair thins out over its own colour. From further off everything inside the edge is simply solid; nothing is dithered, because at portrait size a dither is all you see.
+ */
 export const FUR = /* glsl */`
-  gHair = 1.; float t = vPaint.y * .973, den = vPaint.x * 1.02, cu = vPaint.z; vec3 N0 = normalize(vBN), q = vBind; float px = length(fwidth(vBind));
-  float cell = cu < .2 ? .00095 : cu < .5 ? .0014 : cu < .8 ? .0034 : .0026, tone = 1.; cell *= exp2(clamp(ceil(log2(px * 1.05 / cell)), 0., 5.)); // never finer than the pixels: coarser strands from further off, not noise
+  if (vMat > 45.5 && uScalp.z > .5 && vBind.x > .05 && vBind.z > .02 && vBind.z < .115 && abs(vBind.y - 1.738 - .2 * (vBind.z - .07)) < .0014) discard; // the shaved line
+  gHair = 1.; float t = vPaint.y * .973, in0 = vBind.y - hairline(vBind) + (vn2(vBind.xz * 160.) - .5) * .004, den = vMat < 45.5 ? smoothstep(.12, .7, beardDen(vBind)) : vPaint.x * 1.02 * smoothstep(-.004, .008, in0) * (1. - inEar(vBind)), cu = vPaint.z; vec3 N0 = normalize(vBN), q = vBind; float px = length(fwidth(vBind)), away = smoothstep(.0015, .0026, length(fwidth(vViewPosition.xy))) /* by distance alone: measured on the surface it would change across one head */;
+  float cell = cu < .2 ? .00095 : cu < .5 ? .0014 : cu < .8 ? .0034 : .0026, tone = 1., tuft = 1.; cell *= exp2(clamp(ceil(log2(px * 1.05 / cell)), 0., 5.)); // never finer than the pixels: coarser strands from further off, not noise
   if (cu > .2) { // strands gather into clumps, and curls wind round their own centre on the way up
-    float cs = cu < .5 ? .0075 : cu < .8 ? .0105 : .006; vec3 c = floor(q / cs), o = (c + .5 + (h33(c) - .5) * .7) * cs - q; o -= N0 * dot(o, N0); tone = .8 + .4 * h31(c + 3.); float gather = cu < .5 ? .5 * t : .34 * t; q += o * gather;
+    float cs = cu < .5 ? .0075 : cu < .8 ? .0105 : .006; vec3 c = floor(q / cs), o = (c + .5 + (h33(c) - .5) * .7) * cs - q; o -= N0 * dot(o, N0); float dome = clamp(1. - 2.2 * dot(o, o) / (cs * cs), 0., 1.), lump = away * step(45.5, vMat); tuft = h31(c + 3.);
+    tone = mix(.8 + .4 * tuft, (.88 + .2 * tuft) * mix(cu < .5 ? .86 : .68, 1.08, dome), lump); tuft = 1. - lump * (1. - dome) * (cu < .5 ? .3 : .5); /* from further off a clump stands for its strands: a soft lumpy outline, not a helmet and not noise */ float gather = cu < .5 ? .5 * t : .34 * t; q += o * gather;
     if (cu > .5) { vec3 a1 = normalize(cross(N0, vec3(.3, .2, 1.))), a2 = cross(N0, a1); float ph = h31(c) * 6.28 + t * (cu < .8 ? 7.5 : 12.); q += (a1 * cos(ph) + a2 * sin(ph)) * cell * (cu < .8 ? .85 : .6) * smoothstep(0., .25, t); }
   }
-  vec3 ce = floor(q / cell), o = fract(q / cell) - .5 - (h33(ce) - .5) * .55; o -= N0 * dot(o, N0); float id = h31(ce + 7.), reach = mix(.62, 1., id), rad = mix(cu > .5 ? .56 : .5, .2, t / reach), far = smoothstep(.95, 1.5, px / cell);
-  float solid = smoothstep(rad + .1, rad - .1, length(o)) * step(t, reach) * step(h31(ce + 23.), den), avg = den * (1. - .72 * t * t) * mix(1., .9, t);
-  if (mix(solid, avg, far) < mix(.5, .02 + .96 * grain(), far)) discard;
-  float s = mix(id, .5, far * .8); alb = mix(alb, uTip, smoothstep(.45, .85, t + (s - .5) * .2) * step(.2, cu) * step(vMat, ${46.5}) * step(45.5, vMat)); alb *= (.6 + .8 * s) * mix(.68, 1.3, smoothstep(0., .9, t)) * mix(1., tone, .7); gStrandS = s; rgh = .7; gSpec = mix(.15, .6, t); ao = mix(ao, 1., .3);
+  vec3 ce = floor(q / cell), o = fract(q / cell) - .5 - (h33(ce) - .5) * .55; o -= N0 * dot(o, N0); float id = h31(ce + 7.), reach = mix(.62, 1., id), rad = mix(cu > .5 ? .56 : .5, .2, t / reach), far = away * step(45.5, vMat); /* a beard is short enough to keep its strands */
+  float solid = smoothstep(rad + .1, rad - .1, length(o)) * step(t, reach);
+  if (den < .5 + (h31(ce + 23.) - .5) * .3 * (1. - far) || t > .1 + smoothstep(.45, 1., den) * (vMat < 45.5 ? 1. : .25 + .75 * smoothstep(.002, .02, in0)) /* shorter towards the edge */ || (t > .37 && (far > .1 + .8 * id /* strand by strand, or the change shows as a line across the head */ ? t > tuft : solid < .5))) discard;
+  float s = mix(id, .5, max(far * .8, t < .37 ? .7 : 0.)); alb = mix(alb, uTip, smoothstep(.45, .85, t + (s - .5) * .2) * step(.2, cu) * step(vMat, ${46.5}) * step(45.5, vMat)); alb *= mix(.62, 1., smoothstep(.45, .95, den)) * (.6 + .8 * s) * mix(.68, 1.3, smoothstep(0., .9, t)) * mix(1., tone, .7); gStrandS = s; rgh = .7; gSpec = mix(.15, .6, t) * (cu < .2 ? .4 : 1.); ao = mix(ao, 1., .3);
 `;
 /** Ribbons: strands drawn along the strip, thinning at its edges and tip. */
 export const HAIR = /* glsl */`
-  gHair = 1.; float t = vPaint.y, id = vBind.z * 37., x = vBind.x, al = vBind.y, w = fwidth(x) * 14. + 1e-4, busy = 1. - smoothstep(.35, 1.3, w);
+  gHair = 1.; float flatten = .8 * smoothstep(.0006, .0016, length(fwidth(vViewPosition.xy))) /* from further off locks close up into one head of hair, not scales */, t = vPaint.y, id = vBind.z * 37., x = vBind.x, al = vBind.y, w = fwidth(x) * 14. + 1e-4, busy = 1. - smoothstep(.35, 1.3, w);
   float s0 = vn2(vec2(x * 15. + id * 9., al * 14. + id)), s1 = vn2(vec2(x * 42. + id * 5., al * 22. + id * 3.)), s = mix(.5, s0 * .5 + s1 * .5, max(busy, .25)), ed = smoothstep(0., .22, x) * smoothstep(1., .78, x);
-  float cov = ed * smoothstep(1.05, .5, t + (s0 - .5) * .45) * 1.35 + (s - .5) * .9 * (1. - ed * .5); if (cov < mix(.38, .15 + .5 * grain(), 1. - busy * .6)) discard;
-  s = clamp((s - .5) * 1.5 + .5, 0., 1.); alb = mix(alb, uTip, smoothstep(.4, .85, t + (s - .5) * .25)); alb *= (.62 + .7 * s) * mix(.62, 1.12, vPaint.z) * mix(.8, 1.05, smoothstep(0., .4, t)); gStrandS = s; rgh = .72; gSpec = .32;
+  float cov = ed * smoothstep(1.05, .5, t + (s0 - .5) * .45) * 1.35 + (s - .5) * .9 * (1. - ed * .5); if (cov < .38) discard;
+  s = clamp((s - .5) * 1.5 + .5, 0., 1.); alb = mix(alb, uTip, smoothstep(.4, .85, t + (s - .5) * .25)); alb *= (.62 + .7 * s) * mix(.62, 1.12, mix(vPaint.z, .55, flatten)) * mix(mix(.8, 1.05, smoothstep(0., .4, t)), 1., flatten); gStrandS = s; rgh = .72; gSpec = .32; ao = mix(ao, 1., flatten);
 `;
 /** Braids (0), two-strand twists (.5) and locs (1): the weave is a height field round the tube. */
 export const COIL = /* glsl */`

@@ -22,13 +22,14 @@ export interface Drape {
   pull?: (x: number, y: number, z: number) => [number, number, number];  // gravity where this bit of cloth will really hang
   ease?: (x: number, y: number, z: number) => { t: [number, number, number]; along: number; round: number }; // extra cloth: along the limb, and round it
   pin?: (x: number, y: number, z: number) => number;              // 0 free .. 1 fixed where it was cut
+  firm?: (x: number, y: number, z: number) => number;             // 1 where the cloth is doubled and stitched: a hem hangs level, it does not curl
   bend?: number; steps?: number; grip?: number; keep?: number; split?: number; // split: below this height each leg stays on its own side
 }
 export function drape(s: Sheet, o: Drape): Sheet {
   const n = s.p.length / 3, r = s.r, p = s.p.slice(), v = new Float64Array(n * 3), prev = new Float64Array(n * 3), G = new Float64Array(n * 3), pin = new Float64Array(n), gap = new Float64Array(n), side = new Int8Array(n);
   const em = new Map<number, number>(), A: number[] = [], K: number[] = [], bendK = o.bend ?? 0.12;
   const link = (a: number, b: number, k: number) => { A.push(a, b); K.push(k); };
-  for (let t = 0; t < s.idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = s.idx[t + k], b = s.idx[t + (k + 1) % 3], c = s.idx[t + (k + 2) % 3], q = a < b ? a * 1e7 + b : b * 1e7 + a, h = em.get(q); if (h === undefined) { em.set(q, c); link(a, b, 1); } else if (h !== c) link(h, c, bendK); }
+  for (let t = 0; t < s.idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = s.idx[t + k], b = s.idx[t + (k + 1) % 3], c = s.idx[t + (k + 2) % 3], q = a < b ? a * 1e7 + b : b * 1e7 + a, h = em.get(q); if (h === undefined) { em.set(q, c); link(a, b, 1); } else if (h !== c) link(h, c, o.firm ? Math.max(bendK, 0.9 * Math.min(o.firm(r[h * 3], r[h * 3 + 1], r[h * 3 + 2]), o.firm(r[c * 3], r[c * 3 + 1], r[c * 3 + 2]))) : bendK); }
   const m = K.length, L = new Float64Array(m), ia = new Uint32Array(A), kk = new Float64Array(K);
   for (let e = 0; e < m; e++) {
     const a = ia[e * 2] * 3, b = ia[e * 2 + 1] * 3, dx = r[b] - r[a], dy = r[b + 1] - r[a + 1], dz = r[b + 2] - r[a + 2]; let l = Math.hypot(dx, dy, dz);
