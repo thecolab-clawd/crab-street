@@ -9,6 +9,7 @@ import { finiteAO } from './finite.ts';
 import { FloorMirror } from './mirror.ts';
 import { LAYER_NOENV, LAYER_NOMIRROR, OUT_GLSL, U, clamp, noiseTex } from './util.ts';
 import { Governor } from './governor.ts';
+import { OPEN, ROOM, type Room } from './room.ts';
 import { PRESETS, gpuName, guess, isSoftware, type Preset } from './quality.ts';
 
 type Look = CourtView['look'];
@@ -32,6 +33,7 @@ export interface Stage {
 }
 /** Extra hints a court may hang on its root for the stage. Optional, so any CourtView works. */
 export interface CourtHints { mirror?: number; envAt?: [number, number, number]; envPower?: number; hideInMirror?: THREE.Object3D[]; ao?: number; vignette?: number; fogColor?: string;
+  /** Where the match cameras may stand. */ room?: Room;
   /** Things to paint once per context (skies), and once per frame before the scene (water). */ prep?(r: THREE.WebGLRenderer): void; pre?(r: THREE.WebGLRenderer, s: THREE.Scene, c: THREE.PerspectiveCamera): void; }
 
 export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
@@ -122,7 +124,7 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     get quality() { return q; }, get preset() { return preset; }, get composer() { return composer; },
     setCourt(v, l) {
       if (view && view !== v) scene.remove(view.root);
-      view = v; look = l ?? v?.look ?? null; hints = (v?.root.userData.hints as CourtHints) ?? {}; if (v) scene.add(v.root);
+      view = v; look = l ?? v?.look ?? null; hints = (v?.root.userData.hints as CourtHints) ?? {}; Object.assign(ROOM, hints.room ?? OPEN); if (v) scene.add(v.root);
       gov.reset(q); buildPost(); setupSun(); resize(); makeEnv(); applyLook();
     },
     applySettings(s) {

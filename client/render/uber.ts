@@ -117,7 +117,7 @@ export class Batch {
   }
 }
 
-/** ghost: near-side copy, drawn see-through where the camera stands outside that stretch of wall. */
+/** shell: the wall and cage. Its posts and rails are skipped when the lens is about to pass through them. ghost: near-side copy, drawn see-through where the camera stands outside that stretch of wall. */
 function uber(size: number, aniso: number, atlas: THREE.Texture, kind: 'solid' | 'shell' | 'ghost') {
   const A = layerArrays(size, aniso), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: kind === 'ghost', depthWrite: kind !== 'ghost' });
   m.onBeforeCompile = s => {
@@ -141,7 +141,7 @@ vCol*=instanceColor;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray; uniform sampler2DArray uLay,uLayN; uniform sampler2D uAtlas,uNoise; uniform float uWet; varying vec3 vCol, vGlow, vWP, vWN; varying vec4 vMat; varying vec2 vUv0; varying float vFx; ${shell ? 'varying float vGhost;' : ''}
 vec4 csT; vec3 csN;`)
-      .replace('#include <map_fragment>', `${kind === 'shell' ? 'if(vGhost>.004) discard;' : kind === 'ghost' ? 'if(vGhost<=.004) discard; diffuseColor.a=mix(1.,.035,vGhost)*smoothstep(2.,6.,length(vViewPosition));' : ''}
+      .replace('#include <map_fragment>', `${kind === 'shell' ? 'if(vGhost>.004||(vWP.y>1.3&&dot(vViewPosition,vViewPosition)<1.7)) discard;' : kind === 'ghost' ? 'if(vGhost<=.004) discard; diffuseColor.a=mix(1.,.035,vGhost)*smoothstep(2.,6.,length(vViewPosition));' : ''}
 vec2 gx=dFdx(vUv0),gy=dFdy(vUv0); float lay=floor(vMat.w+.5); csN=vec3(0.,0.,1.);
 if(lay>14.5){ csT=textureGrad(uAtlas,vUv0,gx,gy); if(csT.a<.4) discard; csT.a=1.; }
 else { vec2 f=vec2(1.,-1.); csT=textureGrad(uLay,vec3(vUv0*f,lay),gx*f,gy*f); csN=textureGrad(uLayN,vec3(vUv0*f,lay),gx*f,gy*f).xyz*2.-1.; }

@@ -3,11 +3,17 @@ import * as THREE from 'three';
 import type { ControllerDef, MatchState, Settings } from '../../shared/types.ts';
 import { Act, Phase } from '../../shared/types.ts';
 import { PITCH, TEAM_SIZE, attackDir } from '../../shared/constants.ts';
+import { ROOM } from '../render/room.ts';
 import { Spring, clamp, damp, lerp, smooth, wrap } from './util.ts';
 
 /** The two shared views: pitch (rad), lens (vertical degrees), working distance (m), and how much further back the floor of the frame sits. Mutable for tools that compare. */
 export const RIG = { tele: { pitch: .37, fov: 39.5, dist: 14.7 }, street: { pitch: .28, fov: 47, dist: 9.6 } };
 const LIMIT = 17; // m/s, for each of tracking and dolly
+const RAD = Math.PI / 180, WIDEST = 78;
+/** The smaller of two distances, rounded off where they meet: a lens running into a wall slows down, it does not stop dead. */
+const softMin = (a: number, b: number, k: number) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * k * .25; };
+/** Same picture from closer in: the lens that shows, from `to` metres, what `fov` showed from `from`. `n` is how far in front of the target the outermost person stands. */
+const widen = (fov: number, from: number, to: number, n: number) => from <= to + 1e-3 ? fov : Math.min(Math.max(fov, WIDEST), 2 * Math.atan(Math.tan(fov * RAD / 2) * Math.max(1, (from - n) / Math.max(4, to - n))) / RAD);
 export interface Pose { p: THREE.Vector3; t: THREE.Vector3; fov: number; roll: number; }
 export const pose = (): Pose => ({ p: new THREE.Vector3(0, 9, 19), t: new THREE.Vector3(0, .6, 0), fov: 37, roll: 0 });
 export const copyPose = (a: Pose, b: Pose) => { a.p.copy(b.p); a.t.copy(b.t); a.fov = b.fov; a.roll = b.roll; return a; };
@@ -17,7 +23,7 @@ export interface CamCtx { state: MatchState; dt: number; local: readonly number[
 class Anchor { x = new Spring(); z = new Spring(); body = -1; ease = 1; constructor(public slot: number) {} }
 export class Cameras {
   readonly out = pose(); private anchors: Anchor[] = []; private fx = new Spring(); private fz = new Spring(); private dist = new Spring(18); private lx = new Spring(); private lz = new Spring(); private yaw = new Spring(-Math.PI / 2); private cx = new Spring(); private cz = new Spring(); private cy = new Spring(3);
-  private trauma = 0; private time = 0; private kind = ''; private first = true; private punch = 0; private gap = new Spring(8); private far = new Spring(0);
+  private trauma = 0; private time = 0; private kind = ''; private first = true; private punch = 0; private gap = new Spring(8); private far = new Spring(0); private lead = new Spring(0);
   /** Direction the lens looks on the ground, same convention as PlayerState.face. Input uses this to turn sticks into world axes. */
   lookYaw = -Math.PI / 2;
   /** The camera actually in use: chase needs exactly one local human. */
@@ -46,8 +52,8 @@ export class Cameras {
     const fly = b.superT > 0 && c.push > 0 ? 1 : 0, pull = fly ? .85 : this.anchors.length > 1 ? .3 : .55, wantX = clamp(lerp((x0 + x1) / 2, b.x + fly * Math.sign(b.vx) * 2, pull) + lx, -11.5, 11.5), wantZ = clamp(lerp((z0 + z1) / 2, b.z, pull) * (street ? .6 : .34) + lz, -4.5, street ? 4.5 : 3);
     const fx = this.first ? this.fx.set(wantX) : this.fx.to(wantX, fly ? (this.anchors.length > 1 ? .42 : .34) : street ? .5 : .6, dt), fz = this.first ? this.fz.set(wantZ) : this.fz.to(wantZ, .7, dt);
     const { pitch, fov, dist: near } = street ? RIG.street : RIG.tele, sp = Math.sin(pitch), cp = Math.cos(pitch), zoom = c.settings.camZoom || 1;
-    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * (street && this.anchors.length > 1 ? .72 : .8), mv = tv * (street && this.anchors.length > 1 ? .7 : .76); /* the low lens magnifies every step towards it, so two people need more margin */ let need = 0;
-    const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp; need = Math.max(need, Math.abs(rx) / mh - f, Math.abs(u) / mv - f); };
+    const tv = Math.tan(fov * Math.PI / 360), th = tv * c.aspect, mh = th * (street && this.anchors.length > 1 ? .72 : .8), mv = tv * (street && this.anchors.length > 1 ? .7 : .76); /* the low lens magnifies every step towards it, so two people need more margin */ let need = 0, lead = 0;
+    const see = (x: number, y: number, z: number) => { const rx = x - fx, ry = y - .6, rz = z - fz, f = -ry * sp - rz * cp, u = ry * cp - rz * sp, k = Math.max(Math.abs(rx) / mh, Math.abs(u) / mv) - f; if (k > need) { need = k; lead = -f; } };
     see(b.x, Math.min(b.y, 4), b.z); // and where a struck ball will be by the time the lens has moved
     if (!own) see(clamp(b.x + b.vx * .15, -PITCH.halfL, PITCH.halfL), .3, clamp(b.z + b.vz * .15, -PITCH.halfW, PITCH.halfW)); if (!fly) for (const a of this.anchors) { const p = c.state.players[a.body]; see(a.x.x, 0, a.z.x); see(a.x.x, 2.5, a.z.x); if (p && a.ease >= .3) see(p.x + p.vx * .5, 0, p.z + p.vz * .5); }
     const portrait = clamp(1.65 / c.aspect, 1, 1.7), apartness = this.anchors.length > 1 ? this.gap.to(Math.hypot(x1 - x0, (z1 - z0) * 1.3), 1.4, dt) : 0,
@@ -57,7 +63,9 @@ export class Cameras {
     this.fx.v = clamp(this.fx.v, -LIMIT, LIMIT); this.dist.v = clamp(this.dist.v, -LIMIT, LIMIT);
     // Out quickly (someone is about to leave the frame), in slowly (nobody notices a slow zoom).
     const d = this.first ? this.dist.set(D) : this.dist.to(D, D > this.dist.x ? .55 : c.push > .05 ? .5 : 1.7, dt);
-    o.fov = fov - c.push * 3; o.t.set(fx, .6, fz); o.p.set(fx * (street ? .9 : .93), .6 + sp * d, fz + cp * d); o.roll = street ? clamp(-this.fx.v * .0035, -.02, .02) : 0; this.lookYaw = -Math.PI / 2;
+    // The room ends somewhere behind the lens. Past that point a wider lens takes over from backing away.
+    const n = this.first ? this.lead.set(clamp(lead, 0, 7)) : this.lead.to(clamp(lead, 0, 7), .6, dt), r = softMin(d, Math.min((ROOM.near - fz) / cp, (ROOM.top - .6) / sp), 2.5);
+    o.fov = widen(fov - c.push * 3, d, r, n); o.t.set(fx, .6, fz); o.p.set(fx * (street ? .9 : .93), .6 + sp * r, fz + cp * r); o.roll = street ? clamp(-this.fx.v * .0035, -.02, .02) : 0; this.lookYaw = -Math.PI / 2;
   }
   private chase(c: CamCtx) {
     const a = this.anchors[0], s = c.state, o = this.out, dt = c.dt; if (!a) { this.broadcast(c, false); return; }
@@ -74,7 +82,9 @@ export class Cameras {
     for (let i = team * TEAM_SIZE; i < (team + 1) * TEAM_SIZE; i++) see(s.players[i].x, 0, s.players[i].z, .8); // mates as well, nearly: you cannot pass to somebody you cannot see
     const want2 = clamp(Math.max(back + 2.6, need), 8, 19), D = this.first ? this.far.set(want2) : this.far.to(want2, want2 > this.far.x ? .55 : 1.5, dt), px = ax - cy * cp * D, pz = az - sy * cp * D, h = 1 + sp * D + (p.act === Act.WallRun ? .4 : 0);
     if (this.first) { this.cx.set(px); this.cz.set(pz); this.cy.set(h); } else { this.cx.to(px, .14, dt); this.cz.to(pz, .14, dt); this.cy.to(h, .3, dt); }
-    o.p.set(this.cx.x, this.cy.x, this.cz.x); o.t.set(ax, 1, az); o.fov = fov; o.roll = clamp(-this.yaw.v * .015, -.02, .02); this.lookYaw = y;
+    // Behind a goal the stands begin: stop short of them, rise a little instead and open the lens.
+    const X = this.cx.x, Z = this.cz.x, qx = Math.sign(X) * softMin(Math.abs(X), ROOM.x, 2), qz = Z > 0 ? softMin(Z, ROOM.near, 2) : -softMin(-Z, ROOM.far, 1.5), lost = Math.hypot(X - qx, Z - qz), y1 = softMin(this.cy.x + lost * .35, ROOM.top, 1.5);
+    o.p.set(qx, y1, qz); o.t.set(ax, 1, az); o.fov = widen(fov, Math.hypot(X - ax, this.cy.x - 1, Z - az), Math.hypot(qx - ax, y1 - 1, qz - az), 2.6); o.roll = clamp(-this.yaw.v * .015, -.02, .02); this.lookYaw = y;
   }
   /** Shake, punch and roll are added last, to whichever pose is on screen. Offsets are in lens space so far and near shots feel alike. */
   apply(cam: THREE.PerspectiveCamera, q: Pose, dt: number, settings: Settings) {
