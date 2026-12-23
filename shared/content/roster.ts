@@ -34,7 +34,7 @@ export const ROSTER: RosterEntry[] = [
   {
     id: 'tama', name: 'Tama Rewiti-Cole', nick: 'Loose Metal', from: 'Ruatoria', price: 0, superId: 'taniwha', celebration: 'kneeslide',
     bio: 'Grew up forty minutes from the nearest pitch. Ran it. Still running it.', stats: st(76, 72, 58, 64, 68, 52),
-    look: look({ sex: 'm', body: 'slim', height: 1.0, skin: '#a0643c', head: 14, eyes: 'almond', mood: 'easy', eyeColor: '#6b4423', brows: 'thick', nose: 'broad', mouth: 'full', hair: 'curls', hairColor: '#17130f', hairTip: '#17130f', beard: 'moustache', topColor: '#1d1f24', topColor2: '#e2472e', topPattern: 'sash', bottomColor: '#1d1f24', sockColor: '#1d1f24', number: 11, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#e2472e', shoeColor2: '#f3efe4' }),
+    look: look({ sex: 'm', body: 'slim', height: 1.0, skin: '#a0643c', head: 14, eyes: 'almond', mood: 'easy', eyeColor: '#6b4423', brows: 'thick', nose: 'broad', mouth: 'full', hair: 'curls', hairColor: '#17130f', hairTip: '#17130f', topColor: '#1d1f24', topColor2: '#e2472e', topPattern: 'sash', bottomColor: '#1d1f24', sockColor: '#1d1f24', number: 11, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#e2472e', shoeColor2: '#f3efe4' }),
   },
   {
     id: 'sol', name: 'Soledad Quintrell', nick: 'Overtime', from: 'Newtown', price: 300, superId: 'fantail', celebration: 'aeroplane',
@@ -69,12 +69,12 @@ export const ROSTER: RosterEntry[] = [
   {
     id: 'niko', name: 'Niko Tavendale', nick: 'Speed Camera', from: 'Naenae', price: 700, superId: 'neon', celebration: 'floss',
     bio: 'Fined twice on foot. Appealed once, on the grounds of being past already.', stats: st(90, 66, 56, 74, 48, 56),
-    look: look({ sex: 'm', body: 'athletic', height: 0.97, skin: '#6b3e26', head: 13, eyes: 'almond', mood: 'focused', eyeColor: '#4a2c17', brows: 'slit', nose: 'broad', mouth: 'full', hair: 'cornrows', hairColor: '#17130f', hairTip: '#17130f', beard: 'goatee', topColor: '#e2472e', topColor2: '#f3efe4', topPattern: 'halves', bottomColor: '#f3efe4', sockColor: '#e2472e', number: 2, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#f3efe4', shoeColor2: '#e2472e' }),
+    look: look({ sex: 'm', body: 'athletic', height: 0.97, skin: '#6b3e26', head: 13, eyes: 'almond', mood: 'focused', eyeColor: '#4a2c17', brows: 'slit', nose: 'broad', mouth: 'full', hair: 'cornrows', hairColor: '#17130f', hairTip: '#17130f', beard: 'stubble', topColor: '#e2472e', topColor2: '#f3efe4', topPattern: 'halves', bottomColor: '#f3efe4', sockColor: '#e2472e', number: 2, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#f3efe4', shoeColor2: '#e2472e' }),
   },
   {
     id: 'shane', name: 'Shane Twizelton', nick: 'Ute', from: 'Huntly', price: 800, superId: 'comet', celebration: 'kneeslide',
     bio: 'Mullet older than two of his team-mates. Will give you a lift. Will not turn the music down.', stats: st(60, 86, 46, 50, 74, 74),
-    look: look({ sex: 'm', body: 'stocky', height: 1.02, skin: '#efc1a2', head: 1, eyes: 'hooded', mood: 'cocky', age: 0.15, freckles: 0.2, eyeColor: '#3f7f86', brows: 'thick', nose: 'broken', mouth: 'neutral', hair: 'mullet', hairColor: '#94602f', hairTip: '#b98a48', beard: 'moustache', topColor: '#1f2f5c', topColor2: '#f4c22b', topPattern: 'stripes', bottomColor: '#f3efe4', sockColor: '#1f2f5c', wrist: 'band', number: 44, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#1d1f24', shoeColor2: '#f4c22b' }),
+    look: look({ sex: 'm', body: 'stocky', height: 1.02, skin: '#efc1a2', head: 1, eyes: 'hooded', mood: 'cocky', age: 0.15, freckles: 0.2, eyeColor: '#3f7f86', brows: 'thick', nose: 'broken', mouth: 'neutral', hair: 'mullet', hairColor: '#94602f', hairTip: '#a5743a', beard: 'stubble', topColor: '#1f2f5c', topColor2: '#f4c22b', topPattern: 'stripes', bottomColor: '#f3efe4', sockColor: '#1f2f5c', wrist: 'band', number: 44, top: 'jersey', bottom: 'shorts', socks: 'knee', shoes: 'boot', shoeColor: '#1d1f24', shoeColor2: '#f4c22b' }),
   },
   /* Novelties: not footballers, or not lately. */
   {
