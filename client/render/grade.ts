@@ -16,9 +16,10 @@ float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor){
   vec3 c=inputColor.rgb;
   if(blur>0.){ vec4 q=reproj*vec4(vec3(uv,depth)*2.-1.,1.); vec2 v=(uv-(q.xy/q.w*.5+.5))*blur; v*=min(1.,.03/max(1e-5,length(v))); float j=h1(uv*resolution)-.5; for(int i=1;i<7;i++) c+=texture2D(inputBuffer,uv-v*((float(i)+j)/6.)).rgb; c/=7.; }
+  // Darkened as light, before the curve, like a lens does it: a sun in the corner stays white, not putty.
+  vec2 d=(uv-.5)*vec2(1.,.82); c*=pow(1.-vig*smoothstep(.12,.62,dot(d,d)*2.),1.9);
   c=csTone(c*exposure+flashC.rgb*flashC.a);
   c=pow(c,vec3(1./2.2)); c=pow(max(vec3(0.),c*gain+lift*(1.-c)),1./gam); float l=dot(c,vec3(.25,.65,.1)); c=mix(vec3(l),c,sat);
-  vec2 d=(uv-.5)*vec2(1.,.82); c*=1.-vig*smoothstep(.12,.62,dot(d,d)*2.);
   c+=(h1(uv*resolution+fract(time)*61.)-.5)*grain*(1.15-l);
   outputColor=vec4(pow(clamp(c,0.,1.),vec3(2.2)),inputColor.a);
 }`;
