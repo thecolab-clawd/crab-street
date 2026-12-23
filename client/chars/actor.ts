@@ -4,7 +4,7 @@ import { Act, BTN, type BallState, type Kit, type PlayerState } from '../../shar
 import { DT, GRAVITY } from '../../shared/constants.ts';
 import { DRIB } from '../../shared/sim/tune.ts';
 import type { Built } from './assemble.ts';
-import { Follow, Inertia, NP, PK, clamp, hump, lerp, restPose, ss, wrapPi, type Pose } from './pose.ts';
+import { Follow, Inertia, NP, PK, add, clamp, hump, lerp, restPose, ss, wrapPi, type Pose } from './pose.ts';
 import { Feet, type Touch } from './feet.ts';
 import { measure, type Surface } from './contact.ts';
 import { stretch, touchAt, type Motion } from './motion.ts';
@@ -35,7 +35,7 @@ export class Actor {
     this.m = { p: this.pose, feet: this.feet, dt: 0, time: 0, seed: 0, vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 0.13, bz: 3, bd: 3, has: false, airborne: 0, ahead: () => [0, 0.13, 3], hold: 0, ready: 0, guard: 0, coil: 0, face: 0, gait: { vx: 0, vz: 0, width: 0.135, stagger: 0.02, lx: 0, lz: 0, toes: 0, lift: 1, cadence: 1, wide: 0 }, look: null, stamina: 1, dave: false, crab: false, live: false, S: null!, shoe: null!, R: 0.13, h: 1, trunk: TRUNK.athletic, hipH: 0.905, hipW: 0.092, leg: 0.8, mate: null, prop: null, tea: -1, crisp: 1 };
   }
   fit(look: Appearance, kit: Kit | null, built: Built, seed: number) {
-    const m = this.m, j = built.joints, y = (n: string) => j[B[n] * 3 + 1]; this.seed = m.seed = seed; m.dave = look.species === 'dave'; m.crab = look.species === 'crab'; m.S = styleOf(look, seed); m.h = look.height; m.R = 0.13 / look.height; m.shoe = measure(built.lods[0], built.inverses); this.rig.sole = m.shoe.sole; m.trunk = built.person?.girth ?? TRUNK[look.body] ?? TRUNK.athletic; this.rig.trunk = m.crab ? null : m.trunk;
+    const m = this.m, j = built.joints, y = (n: string) => j[B[n] * 3 + 1]; this.seed = m.seed = seed; m.dave = look.species === 'dave'; m.crab = look.species === 'crab'; m.S = styleOf(look, seed); m.h = look.height; m.R = 0.13 / look.height; m.shoe = measure(built.lods[0], built.inverses); this.rig.sole = m.shoe.sole; this.rig.heel = m.shoe.heel; m.trunk = built.person?.girth ?? TRUNK[look.body] ?? TRUNK.athletic; this.rig.trunk = m.crab ? null : m.trunk;
     m.hipH = y('thighL'); m.hipW = j[B.thighL * 3]; m.leg = this.rig.legLength; this.feet.leg = m.leg; this.headY = y('eyeL'); this.team = kit ? kit.primary + kit.secondary : ''; this.idle();
   }
   private idle() { restPose(this.pose); this.feet.begin(0, 0, 0, this.m.h, 0); this.feet.gait(this.m.gait); this.feet.write(this.pose); }
@@ -85,7 +85,7 @@ export class Actor {
     if (fired) { const [gx, gz] = loc(b.vx, b.vz); T.every = Math.max(5, p.touch); T.last = early > 2 && T.tau > 0.05 ? this.nearer(m.bx, m.bz) : T.foot; T.since = 0; T.done = this.plan(T.last, [m.bx - (gx - m.vx) * dt, m.by, m.bz - (gz - m.vz) * dt], gx, gz, (p.input.buttons & BTN.CLOSE) !== 0); T.gx = (gx - m.vx) * 0.6; T.gz = (gz - m.vz) * 0.6; } this.lastTouch = p.touch;
     if (has && act === Act.Run) {
       const im = Math.hypot(p.input.mx, p.input.mz), v = im > 0.2 ? Math.max(1.5, Math.hypot(p.vx, p.vz)) : 0, [gx, gz] = im > 0.2 ? loc((p.input.mx / im) * v, (p.input.mz / im) * v) : [m.vx * 0.3, m.vz * 0.3]; // Asked to turn, the sim reaches out a foot as soon as the last touch is five ticks old: be on the way already.
-      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = T.last ? 0 : 1; T.tau = n / 60;
+      const bs = Math.hypot(b.vx, b.vz), turned = im > 0.2 ? bs > 1.2 && (b.vx * p.input.mx + b.vz * p.input.mz) / (bs * im) < 0.8 : bs > 2.5 && m.speed * h < 5.5, n = Math.max(0, (turned ? Math.min(p.touch, Math.max(1, p.touch - T.every + 5)) : p.touch) - 1); if (T.since < dt * 1.5 || fired) T.foot = this.feet.partner(T.last, n / 60, m.S.cadence); T.tau = n / 60; // on the spot the same foot minds the ball
       T.pose = this.plan(T.foot, m.ahead(n), gx, gz, (p.input.buttons & BTN.CLOSE) !== 0);
       m.gait.touch = T;
     } else m.gait.touch = undefined;
@@ -112,7 +112,7 @@ export class Actor {
     if (m.airborne > 0.05) this.fell = Math.max(this.fell, m.airborne); else if (this.fell > 0) { this.thud = 0; this.drop = Math.min(1, this.fell * 1.6); this.fell = 0; } this.thud += dt; if (this.thud < 0.4 && (act === Act.Run || act === Act.Header || act === Act.Volley || act === Act.Shoot || act === Act.KeeperCatch || act === Act.KeeperReady || (act === Act.GetUp && M.pick === 3))) { const q = this.drop * hump(0, 0.075, 0.4, this.thud), o = this.pose; o[PK.hipY] -= 0.2 * q; o[PK.hipRX] += 0.3 * q; o[PK.spRX] += 0.22 * q; o[PK.hdRX] -= 0.3 * q; o[PK.hipZ] -= 0.06 * q; o[PK.armAL] += 0.35 * q; o[PK.armAR] += 0.35 * q; }
     // A plan that came out of nowhere, or was dropped, still starts from where the body is.
     if (M.plan !== this.plan0) { if (act === Act.Run) this.ease.kick(M.plan ? 0.15 : 0.24); else if (this.plan0 && M.plan && (act === Act.Dejected || act === Act.Celebrate)) this.ease.kick(0.6); this.plan0 = M.plan; } if (fired && early > 2) this.ease.kick(0.14);
-    if (m.gait.touch) stretch(m, T.foot, T.pose, T.last === T.foot ? 0 : ss(0.15, 0.0, T.tau), 0.05); if (has && T.done && T.since < 0.17) stretch(m, T.last, T.done, ss(0.17, 0.0, T.since), 0.05);
+    if (m.gait.touch) stretch(m, T.foot, T.pose, ss(0.15, 0.0, T.tau), 0.1); if (has && T.done && T.since < 0.17) stretch(m, T.last, T.done, ss(0.17, 0.0, T.since), 0.1);
     this.finish(dt, time); return true;
   }
   /** Menus and set pieces: a named performance on the spot. */
@@ -126,7 +126,9 @@ export class Actor {
   private rest(time: number) { this.blinkAt = time + 1.6 + this.seed * 1.8; this.blinkT = 1; }
   private finish(dt: number, time: number) {
     this.rig.settle = dt > 0 ? 1 - Math.exp(-dt * 20) : 1;
-    const p = this.pose, m = this.m; this.feet.gait(m.gait); this.ease.apply(p, dt); this.follow.apply(p, dt, m.S.loose * m.crisp * (STRIKE.has(this.M.act) && this.mode.startsWith('sim') ? 1.5 : 1), m.crisp > 1.5 ? 1 : m.S.damp); this.feet.write(p);
+    const p = this.pose, m = this.m; this.feet.gait(m.gait); const [fl, fr] = this.feet.f; if (m.gait.touch) add(p, { hipX: (fr.near - fl.near) * 0.055 * ss(2.6, 1.2, m.speed), hipRZ: (fr.near - fl.near) * -0.05 * ss(2.6, 1.2, m.speed) }); this.ease.apply(p, dt); // weight goes on to the foot that stays
+    // Loose arms are character; arms that ring in time with the stride are a fault, so on the run the springs stiffen.
+    const pace = ss(2, 5, m.speed); this.follow.apply(p, dt, lerp(m.S.loose, Math.max(m.S.loose, 5.6), pace) * m.crisp * (STRIKE.has(this.M.act) && this.mode.startsWith('sim') ? 1.5 : 1), m.crisp > 1.5 ? 1 : lerp(m.S.damp, Math.max(m.S.damp, 0.8), pace)); this.feet.write(p);
     // Blinks come in ones and twos; the eyes dart a little so they never look painted on.
     if (time > this.blinkAt || this.blinkAt > time + 9) { if (this.blinkAt > time + 9) this.rest(time); else { this.blinkT = 0; const r = Math.sin(time * 91.7 + this.seed * 50) * 0.5 + 0.5; this.blinkAt = time + (r < 0.18 ? 0.24 : 1.6 + r * 3.6); } } this.blinkT += dt; this.blink = this.blinkT < 0.16 ? Math.sin((this.blinkT / 0.16) * Math.PI) : 0;
     if (time > this.dart.at || this.dart.at > time + 5) { const r = Math.sin(time * 57 + this.seed * 31); this.dart = { x: r * 0.05, y: Math.sin(time * 33) * 0.025, at: time + 0.5 + Math.abs(r) * 1.6 }; } p[PK.gazeX] += this.dart.x; p[PK.gazeY] += this.dart.y; cast.add(this);

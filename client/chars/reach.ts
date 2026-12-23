@@ -31,7 +31,7 @@ export function reach(p: Pose, s: 'L' | 'R', { bones: b, qHip, hipP, kneeD, thig
   }
   if (!push && w < 0.001) return;
   // Two bones, one triangle.
-  const a = f.position.length(), c = h.position.length(); v1.copy(T).sub(S); const d = clamp(v1.length(), Math.abs(a - c) + 0.03, (a + c) * 0.995); v1.normalize(); v2.copy(E).sub(S); v2.addScaledVector(v1, -v2.dot(v1)); if (v2.lengthSq() < 1e-5) v2.set(m * 0.3, -0.2, -1); v2.addScaledVector(v1, -v2.dot(v1)).normalize();
+  const a = f.position.length(), c = h.position.length(); v1.copy(T).sub(S); const d = clamp(v1.length(), Math.sqrt(a * a + c * c - 1.62 * a * c) /* a forearm folds to about 145 degrees and no further */, (a + c) * 0.995); v1.normalize(); v2.copy(E).sub(S); v2.addScaledVector(v1, -v2.dot(v1)); if (v2.lengthSq() < 1e-5) v2.set(m * 0.3, -0.2, -1); v2.addScaledVector(v1, -v2.dot(v1)).normalize();
   const ca = clamp((a * a + d * d - c * c) / (2 * a * d), -1, 1); v3.copy(v1).multiplyScalar(ca * a).addScaledVector(v2, Math.sqrt(1 - ca * ca) * a).add(S); T.copy(S).addScaledVector(v1, d);
   qB.premultiply(q1.setFromUnitVectors(v4.copy(E).sub(S).normalize(), v5.copy(v3).sub(S).normalize())); u.quaternion.copy(qA).invert().multiply(qB);
   qC.copy(qB).multiply(f.quaternion); v4.copy(h.position).applyQuaternion(qC).normalize(); qC.premultiply(q1.setFromUnitVectors(v4, v5.copy(T).sub(v3).normalize())); f.quaternion.copy(qB).invert().multiply(qC);
