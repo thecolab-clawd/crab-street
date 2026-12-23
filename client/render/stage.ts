@@ -65,6 +65,8 @@ export function createStage(cv: HTMLCanvasElement, settings: Settings): Stage {
     if (preset.ao) {
       const ao = new N8AOPostPass(scene, camera, 4, 4), c = ao.configuration;
       c.gammaCorrection = false; c.halfRes = preset.ao === 1; c.aoRadius = 1.1; c.distanceFalloff = .8; c.intensity = 2.6 * (hints.ao ?? 1); c.aoSamples = preset.ao === 1 ? 12 : 16; c.denoiseSamples = 6; c.denoiseRadius = 8; composer.addPass(ao); finiteAO(ao);
+      // The pass switches itself off behind anything transparent. A glow adds light and hides nothing, but it was counted as a solid sheet: corners behind a lamp's halo lost their shade and lit up as bright slabs.
+      const pass = ao as unknown as { renderTransparency(r: THREE.WebGLRenderer): void }, clear = pass.renderTransparency; pass.renderTransparency = r => { scene.traverse(o => { if (((o as THREE.Mesh).material as THREE.Material | undefined)?.blending === THREE.AdditiveBlending) o.userData.treatAsOpaque = true; }); clear.call(ao, r); };
     }
     if (preset.dof) { dof = new DepthOfFieldEffect(camera, { focusDistance: 8, focusRange: 5, bokehScale: 3.2, resolutionScale: .5 }); dofPass = new EffectPass(camera, dof); dofPass.enabled = focus > 0; composer.addPass(dofPass); }
     grade = new GradeEffect(); bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: .95, luminanceSmoothing: .35, intensity: 1, radius: .72, levels: 7 });

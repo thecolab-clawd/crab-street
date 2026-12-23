@@ -43,14 +43,14 @@ export function harbour(night: boolean, stage: Stage, mats: UberSet, L: BakeLigh
 
   // ---- land. Behind it all the far shore of the strait, thirty kilometres off and nearly gone.
   const land = createLand(sky, {
-    sea: SEA_Y, low, haze: night ? 15000 : 11500, grass: night ? '#5d6048' : '#8a7d4a', bushC: '#1f2f1a', rock: '#6f675c', sunCol: night ? '#a8c0ff' : '#ffb070', sunI: night ? .1 : 3.4, amb: night ? '#22385c' : '#9db4cc', ambI: night ? .5 : .85,
+    sea: SEA_Y, low, haze: night ? 15000 : 9000, grass: night ? '#5d6048' : '#8a7d4a', bushC: '#1f2f1a', rock: '#6f675c', sunCol: night ? '#a8c0ff' : '#ffb070', sunI: night ? .1 : 3.4, amb: night ? '#22385c' : '#9db4cc', ambI: night ? .5 : .85,
     ranges: [
       { az: [-80, 84], r: [27000, 40000], h: [[0, 420], [.14, 700], [.27, 480], [.4, 900], [.52, 620], [.63, 980], [.76, 560], [.9, 760], [1, 300]], rough: .5, seed: 4, bush: .6, cols: 420, rows: 12 },
       { az: [-78, -21], r: [1250, 3300], h: [[0, 90], [.2, 210], [.42, 262], [.6, 168], [.78, 74], [1, 14]], rough: .42, seed: 1, bush: .62, cols: 520, rows: 60 },
       { az: [7, 86], r: [980, 2600], h: [[0, 5], [.12, 16], [.35, 34], [.55, 62], [.75, 48], [1, 80]], rough: .4, seed: 2, bush: .42, cols: 560, rows: 44 },
       { az: [-9, 3], r: [5200, 6000], h: [[0, 6], [.5, 20], [1, 5]], rough: .3, seed: 6, bush: .3, cols: 60, rows: 8 },
       { az: [104, 262], r: [900, 2600], h: [[0, 60], [.3, 44], [.6, 84], [1, 120]], rough: .4, seed: 3, bush: .5, cols: 360, rows: 26 },
-    ], trees: [{ range: 1, az: [-74, -24], n: 520, up: .3 }, { range: 2, az: [9, 82], n: 760, up: .4 }, { range: 4, az: [108, 258], n: 260, up: .3 }, { range: 2, az: [12, 82], n: 260, up: 0, ridge: true }], town: { range: 2, az: [15, 60], n: 110, lit: night ? .75 : 0 },
+    ], trees: [{ range: 1, az: [-74, -24], n: 620, up: .26 }, { range: 2, az: [9.5, 82], n: 900, up: .36 }, { range: 4, az: [108, 258], n: 300, up: .3 }, { range: 2, az: [14, 82], n: 230, up: 0, ridge: true }], town: { range: 2, az: [15, 60], n: 110, lit: night ? .75 : 0 },
   }); root.add(land.root); land.root.children.forEach(q => q.layers.set(LAYER_NOMIRROR));
   if (night) { for (const q of land.lights) halos.push({ p: q, c: R.chance(.75) ? '#ffbe70' : '#dfe8ff', s: R.r(5, 9), i: R.r(.3, .7) }); }
 

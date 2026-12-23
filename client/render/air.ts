@@ -9,7 +9,7 @@ export function createHalos(list: Halo[]) {
   const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.attributes.position); const n = list.length, P = new Float32Array(n * 4), C = new Float32Array(n * 4), c = new THREE.Color();
   list.forEach((h, k) => { c.set(h.c); P.set([...h.p, h.s], k * 4); C.set([c.r * h.i, c.g * h.i, c.b * h.i, h.ch ?? 0], k * 4); }); g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 4)); g.instanceCount = n;
   const m = new THREE.ShaderMaterial({ ...ADD, uniforms: { uFx: U.uFx, uFog: U.uFog }, vertexShader: 'attribute vec4 iP,iC; uniform float uFx[8]; varying vec2 q; varying vec3 c; varying float d; void main(){ q=position.xy; c=iC.rgb*uFx[int(iC.a+.5)]; vec3 r=iP.xyz-cameraPosition; float D=length(r),k=D>300.?(580.-84000./D)/D:1.; vec4 v=vec4(mat3(viewMatrix)*r*k,1.); d=D; v.xy+=position.xy*iP.w*k; v.z+=iP.w*.35*k; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 q; varying vec3 c; varying float d; uniform vec4 uFog; void main(){ float r=length(q); float a=max(0.,1.-r); a=a*a*a+.5*pow(a,14.); gl_FragColor=vec4(c*a*exp(-uFog.a*uFog.a*d*d*.6),1.); ${OUT_GLSL} }` });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 6; M.layers.set(LAYER_NOENV); return M;
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.name = 'halos'; M.renderOrder = 6; M.layers.set(LAYER_NOENV); return M;
 }
 export interface Shaft { a: [number, number, number]; b: [number, number, number]; w0: [number, number]; w1: [number, number]; c: string; i: number; ch?: number }
 /** Volumetric-looking beams: a few crossed sheets per beam, noise-modulated and faded at grazing angles so no edge ever shows. */
@@ -25,7 +25,7 @@ export function createShafts(list: Shaft[], sheets = 5) {
   }
   const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['uv', V, 2], ['aC', C, 3], ['normal', N, 3], ['aX', X, 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
   const m = new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: { uTime: U.uTime, uNoise: U.uNoise, uFx: U.uFx }, vertexShader: 'attribute vec3 aC; attribute float aX; uniform float uFx[8]; varying vec2 q; varying vec3 c,w,n; void main(){ q=uv; c=aC*uFx[int(aX+.5)]; w=(modelMatrix*vec4(position,1.)).xyz; n=normal; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: `uniform float uTime; uniform sampler2D uNoise; varying vec2 q; varying vec3 c,w,n; void main(){ float e=1.-q.x*q.x; e*=e; float f=abs(dot(normalize(cameraPosition-w),normalize(n))); float s=texture2D(uNoise,vec2(w.x*.05+w.z*.03,w.y*.035)+uTime*vec2(.006,.011)).r; float a=e*smoothstep(0.,.5,f)*smoothstep(0.,.04,q.y)*pow(1.-q.y,1.15)*mix(.45,1.3,s)*smoothstep(2.5,13.,distance(cameraPosition,w)); gl_FragColor=vec4(c*a,1.); ${OUT_GLSL} }` });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 7; M.layers.set(LAYER_NOENV); return M;
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.name = 'shafts'; M.renderOrder = 7; M.layers.set(LAYER_NOENV); return M;
 }
 /** Drifting specks in a box. fall > 0 for snow-like drift, 0 for dust. */
 export function createMotes(n: number, box: [number, number, number, number, number, number], color: string, size: number, i = 1) {
