@@ -148,6 +148,11 @@ function wallRun(m: Motion, s: PlayerState) {
 /** Which way he means to go decides who is really being tackled; the rest is legs. */
 export function perform(m: Motion, s: PlayerState, M: Memo, name: string, headY: number, dir: number) {
   M.plan = '';
+  if (s.act === Act.KeeperDiveL || s.act === Act.KeeperDiveR) { M.dived = s.actT + 1; M.dive = s.act; }
+  else if (M.dived && (s.act === Act.Dejected || s.act === Act.Celebrate)) { // the goal is given while he is still in the air: he lands and gets up before he has feelings about it
+    const t = M.dived + s.actT; if (t < 44) return dive(m, { ...s, act: M.dive, actT: t, noBall: 1 }, M);
+    if (t < 70) { M.pick = 2; M.side = M.dive === Act.KeeperDiveR ? -1 : 1; return getUp(m, { ...s, act: Act.GetUp, actT: t - 44, actDur: 26 }, M); } M.start = Math.max(M.start, 70 - M.dived);
+  } else M.dived = 0;
   switch (s.act) {
     case Act.Pass: case Act.Lob: case Act.Shoot: return kick(m, s, M);
     case Act.Volley: case Act.Bicycle: return firstTime(m, s, M, headY);
