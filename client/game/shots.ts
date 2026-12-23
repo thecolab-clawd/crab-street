@@ -35,13 +35,14 @@ export function replayAngles(c: Clip, read: (t: number) => MatchState): { shot: 
   // Whichever side of the striker is clearer of other bodies and of the cage.
   const cost = (sd: number) => [2.7, 2.45, 2.2].reduce((n, a) => n + blocked(at, bx + Math.cos(aim + sd * a) * 3.6, bz + Math.sin(aim + sd * a) * 3.6, bx, bz, who), 0) + Math.max(0, Math.abs(bz + Math.sin(aim + sd * 2.45) * 3.6) - PITCH.halfW + .4) * .6, side = cost(1) <= cost(-1) ? 1 : -1;
   // The finish is watched from in front of the near post, on the side the ball did not go, so it crosses the frame into the net, unless that side is full of people.
-  const gx = dir * PITCH.halfL, view = (p: number) => [.35, .15, 0].reduce((n, b) => { const q = read(Math.max(0, c.goal - b)); return n + blocked(q, gx - dir * 4, p * 3.4, q.ball.x, q.ball.z, -1); }, p === (gz > 0 ? 1 : -1) ? .35 : 0), post = view(1) < view(-1) ? 1 : -1;
+  const gx = dir * PITCH.halfL, view = (p: number, l: number) => [.6, .45, .3, .2, .1, 0].reduce((n, b) => { const q = read(Math.max(0, c.goal - b)); return n + blocked(q, gx - dir * 4, p * l, q.ball.x, q.ball.z, -1); }, (p === (gz > 0 ? 1 : -1) ? .35 : 0) + (3.4 - l) * .12),
+    seat = [[1, 3.4], [-1, 3.4], [1, 2.2], [-1, 2.2], [1, 4.8], [-1, 4.8]].map(([p, l]) => ({ p, l, n: view(p, l) })).reduce((a, b) => (b.n < a.n ? b : a)), post = seat.p, wide = seat.l / 3.4;
   const list: { shot: Shot; name: string; bare?: boolean }[] = [
     { name: 'strike', shot: (t, d, s, o) => { // over the shooter's shoulder: foot, ball and the goal it is going to, in one frame
       const k = smoother(t / d), p = s.players[who] ?? s.players[0], a = aim + side * lerp(2.5, 2.75, k), r = lerp(3.5, 3.9, k), hx = lerp(p.x, bx, .4), hz = lerp(p.z, bz, .4), m = clamp(.22 + .4 * k, 0, .6);
       V(o.p, hx + Math.cos(a) * r, lerp(1.05, 1.55, k), hz + Math.sin(a) * r); inside(o); V(o.t, lerp(hx, lerp(s.ball.x, gx, .25), m), lerp(.85, 1, k), lerp(hz, lerp(s.ball.z, gz, .25), m)); o.fov = lerp(44, 40, k); o.roll = side * .02; } },
     { name: 'goal', shot: (t, d, s, o) => { // beside the post: past the keeper and into the net
-      const k = smooth(t / d); V(o.p, gx - dir * lerp(4.4, 3.7, k), lerp(1.15, 1.35, k), post * lerp(3.6, 3.1, k)); inside(o); const f = clamp((s.ball.x * dir - (PITCH.halfL - 9)) / 9);
+      const k = smooth(t / d); V(o.p, gx - dir * lerp(4.4, 3.7, k), lerp(1.15, 1.35, k), post * wide * lerp(3.6, 3.1, k)); inside(o); const f = clamp((s.ball.x * dir - (PITCH.halfL - 9)) / 9);
       V(o.t, lerp(gx - dir * 1.2, clamp(s.ball.x, -15.6, 15.6), .35 + .25 * f), .75 + s.ball.y * .2, lerp(gz * .5, s.ball.z, .5)); o.fov = 47; o.roll = 0; } },
     { name: 'face', bare: true, shot: (t, d, s, o) => { // from just above the crossbar, looking out: the shooter's face and the ball growing. Bar and net are behind the lens.
       const k = smooth(t / d), p = s.players[who] ?? s.players[0], mx = lerp(p.x, s.ball.x, .45), mz = lerp(p.z, s.ball.z, .45), cx = gx - dir * .25, cz = gz * .3 - post * .5, D = Math.max(3, Math.hypot(cx - mx, cz - mz)), gap = Math.hypot(p.x - s.ball.x, p.z - s.ball.z);

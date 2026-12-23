@@ -48,8 +48,8 @@ export const HEAT = {
 /** Finishing a trick inside its last part flows straight into the next move or kick. */
 export const CHAIN = { from: .66, keep: 16, burst: 24, beaten: 42, wrong: 27 };
 export const WALL = { near: 1.7, kick: 1.2, dur: 28, hop: 3.3, speed: 7.2, burst: 28 };
-/** Bodies: no closer than core, slip while one is being beaten or is down, and friends keep `own` apart if they can. */
-export const SPACE = { core: .7, slip: .56, step: .07, own: 1.25, push: 11 };
+/** Bodies: no closer than core, slip while one is being beaten or is down. Friends keep `own` apart if they can, and so do opponents with no ball between them (`foe`; closer to it than `duel` they may fight). */
+export const SPACE = { core: .8, slip: .6, step: .07, own: 1.8, push: 16, foe: 1.4, ease: 12, duel: 1.3 };
 export const MEG = { gap: .14, open: .5, jockey: .12, tackling: 1, shuffle: 2.1, push: 7.8, slow: .7, stun: 32 };
 export const KEEPER = {
   speed: 5.2, rush: 6.6, out: 1.5, outFar: 2.6, outAlone: 3.5, reach: 2.05, hands: .3, body: .36, arm: .22, arms: .75, stand: .55, early: .2, cue: .5, ahead: 24, diveSpeed: 6.2, diveDur: 44, hold: 34, holdMax: 120,

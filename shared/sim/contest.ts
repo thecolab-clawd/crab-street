@@ -145,17 +145,19 @@ export function shoveTick(x: Ctx, i: number): void {
   }
 }
 
+/** How far each body is from the ball. Scratch, written and read in one call. */
+const duel: number[] = [];
 /** Bodies are solid. The heavier one gives less ground. Settled over a few rounds, so a heap comes apart instead of being squeezed. */
 export function bumpBodies(x: Ctx): void {
-  const P = x.s.players, n = P.length, B = x.c.lineup, owner = x.s.ball.owner;
+  const P = x.s.players, n = P.length, B = x.c.lineup, owner = x.s.ball.owner; for (let i = 0; i < n; i++) duel[i] = hyp(P[i].x - x.s.ball.x, P[i].z - x.s.ball.z);
   for (let round = 0; round < 3; round++) {
     let any = false;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const p = P[i], q = P[j]; let dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; const same = teamOf(i) === teamOf(j); if (d2 >= SPACE.own * SPACE.own) continue;
+      const p = P[i], q = P[j]; let dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; const same = teamOf(i) === teamOf(j); const room = same ? SPACE.own : SPACE.foe; if (d2 >= room * room) continue;
       if (d2 < 1e-6) { dx = .001; dz = i & 1 ? .001 : -.001; d2 = 2e-6; }
       const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
-      if (same && !round) {                                                  // friends drift apart, whoever has the ball least
-        const f = SPACE.push * (1 - d / SPACE.own) / 60, a = owner === i ? 0 : p.slot >= 0 ? .4 : 1, b = owner === j ? 0 : q.slot >= 0 ? .4 : 1; p.vx -= nx * f * a; p.vz -= nz * f * a; q.vx += nx * f * b; q.vz += nz * f * b;
+      if (!round && (same || (duel[i] > SPACE.duel && duel[j] > SPACE.duel))) {   // friends drift apart, whoever has the ball least; so do a marker and his man, but nobody is eased out of a tackle
+        const f = (same ? SPACE.push : SPACE.ease) * (1 - d / room) / 60, a = owner === i ? 0 : p.slot >= 0 ? .4 : 1, b = owner === j ? 0 : q.slot >= 0 ? .4 : 1; p.vx -= nx * f * a; p.vz -= nz * f * a; q.vx += nx * f * b; q.vz += nz * f * b;
       }
       const loose = p.act === Act.Fall || q.act === Act.Fall || (!same && (slips(p) || slips(q))), r = loose ? SPACE.slip : SPACE.core; if (d >= r - 1e-4) continue;
       any = true; const w = clamp(.5 + .25 * (st(B[j].stats.body) - st(B[i].stats.body)), .2, .8), gap = d < SPACE.slip ? Math.max(SPACE.slip - d, SPACE.step) : Math.min(r - d, SPACE.step);   // coming out of a slip they ease apart

@@ -25,14 +25,15 @@ const P_ = { boot: powerIndex('gumboot'), magnet: powerIndex('magnet'), coffee: 
 export class Fx {
   readonly parts: Particles; readonly rib: Ribbons; readonly dec = new Decals(); readonly markers = new Markers(); readonly sup: SuperFx; readonly picks: Pickups; private ghosts: Ghosts; private light: THREE.PointLight | null = null; private root = new THREE.Group();
   private kits: THREE.Color[][]; private wet: boolean; private dustC: THREE.Color; private chipC: THREE.Color; private wood: boolean; private rand = rng(17); private t = 0; private step = new Float32Array(16); private slow = 0; private v = new THREE.Vector3(); private trail = 0; private cele = 0; private celeTeam = 0; private shocks: { x: number; z: number; r: number; t: number; d: number; c: THREE.Color; y: number; st?: Dec }[] = [];
-  private reduced = false; private white = new THREE.Color('#ffffff'); private peel: THREE.Mesh;
+  private reduced = false; private white = new THREE.Color('#ffffff'); private peel: THREE.Mesh; private lost = 0; private flood = { t: 9, x: 0, z: 0, c: new THREE.Color() };
   constructor(private o: FxOptions, private config: MatchConfig) {
     this.parts = new Particles(Math.round(clamp(3600 * o.density, 1000, 5000))); this.rib = new Ribbons(14); this.sup = new SuperFx(this.rib, this.parts, clamp(o.density, .7, 1.3)); this.sup.flash = (c, a) => o.flash(c, a); this.picks = new Pickups(o.shadows); this.ghosts = new Ghosts(o.ghosts ? 3 : 0);
     this.root.name = 'fx'; this.root.add(this.dec.mesh, this.parts.mesh, this.rib.mesh, this.sup.group, this.picks.group, this.markers.back, this.markers.mesh, this.ghosts.group);
     // One permanent light: adding or removing lights would recompile every material mid-match.
     if (o.light) { this.light = new THREE.PointLight('#ffffff', 0, 9, 1.6); this.root.add(this.light); }
-    // The ball drawn through whoever stands in front of it, as a flat silhouette. Losing the ball is the one unforgivable thing.
-    this.peel = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.12, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false })); this.peel.renderOrder = 12; this.root.add(this.peel);
+    // When somebody stands in front of the ball, a thin hoop round where it is. Losing the ball is the one unforgivable thing; painting over people to show it is the second.
+    this.peel = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform float k; varying vec2 p; void main(){ float r=length(p), f=max(fwidth(r),1e-4), w=max(.05,f*.9), in1=1.-smoothstep(w,w+f,abs(r-.8)), key=1.-smoothstep(w+f,w+f*2.2,abs(r-.8)); float a=max(in1,key*.6)*k; if(a<.01) discard; gl_FragColor=vec4(mix(vec3(.03,.02,.03),vec3(1.),in1),a); }' })); this.peel.scale.setScalar(BALL_R * 2.1); this.peel.renderOrder = 29; this.peel.visible = false; this.root.add(this.peel);
     o.scene.add(this.root);
     this.kits = config.teams.map(t => [beacon(t.kit), t.kit.secondary, t.kit.accent].map(c => new THREE.Color(c))); this.markers.setKits(this.kits[0][0], this.kits[1][0]);
     const s = COURTS.find(c => c.id === config.court)?.surface ?? 'concrete'; this.wood = s !== 'concrete'; this.dustC = new THREE.Color(SURF[s].dust); this.chipC = new THREE.Color(SURF[s].chip); this.wet = config.court === 'krd';
@@ -87,10 +88,10 @@ export class Fx {
   private goal(e: SimEvent, s: MatchState) {
     const team = (e.id === 1 ? 1 : 0), kit = this.kits[team], gx = attackDir(team) * PITCH.halfL, y = Math.max(.4, s.ball.y), z = clamp(s.ball.z, -PITCH.goalHalfW, PITCH.goalHalfW), dir = -attackDir(team);
     if (this.sup.active) this.sup.impact(gx, y, z);
-    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .04 : .1); this.cele = 3.2; this.celeTeam = team;
-    this.pop(gx, y, z, 2, kit[0]); this.shock(gx, z, 4, .6, kit[0]);
-    for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 20 + 26 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 5, vy: 7.5, vz: side * -1.2, spread: 3.6, life: 3.8, size: .12, size2: .12, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
-    this.e({ n: 12, x: gx, y, z, vx: dir * 3, spread: 5, up: 3, life: .4, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
+    this.o.flash(this.config.teams[team].kit.primary, this.reduced ? .04 : .24); this.cele = 3.2; this.celeTeam = team;
+    this.pop(gx, y, z, 2, kit[0]); this.shock(gx, z, 4, .5, kit[0].clone().lerp(W, .35)); Object.assign(this.flood, { t: 0, x: gx, z }); this.flood.c.copy(kit[0]);
+    for (const side of [-1, 1]) for (const [i, c] of kit.entries()) this.parts.emit({ n: this.reduced ? 8 : 30 + 34 * this.o.density | 0, x: gx, y: PITCH.goalH, z: side * PITCH.goalHalfW, vx: dir * 8, vy: 8.5, vz: side * -1.6, spread: 4.8, life: 3.8, size: .15, size2: .15, color: c, spr: i === 2 ? Spr.Square : Spr.Paper, spin: 9, grav: 5, drag: 1.3, vary: .5 });
+    this.e({ n: 30, x: gx, y, z, vx: dir * 7, spread: 7, up: 4, life: .45, size: .16, size2: .02, color: kit[0], gain: 2.4, add: 1, spr: Spr.Streak, stretch: .14, grav: 7, drag: 1 });
   }
   private views: FxFrame['views'] = []; private smear(i: number, secs: number) { this.ghosts.burst(i, secs, this.views); }
   /** Paper keeps falling through a camera cut. */
@@ -105,22 +106,31 @@ export class Fx {
     this.players(s, dt, f);
     this.picks.update(dt, s, d, this.parts);
     this.markers.update(dt, s, this.config.controllers, f.local, f.settings, f.camera, d, this.parts, f.cinematic || s.phase === Phase.Over || s.phase === Phase.Intro);
-    if (f.blobs) for (const p of s.players) d.add(Dec.Shade, p.x, p.z, .62 + p.y * .12, 0, DARK, .8 / (1 + p.y * .5), 0, .014);
+    if (f.blobs) for (const [i, p] of s.players.entries()) if (f.views[i]?.root.visible !== false) d.add(Dec.Shade, p.x, p.z, .62 + p.y * .12, 0, DARK, .8 / (1 + p.y * .5), 0, .014);
     if (this.cele > 0) { this.cele -= dt; if (this.rand() < dt * 9) this.e({ n: 6, x: attackDir(this.celeTeam) * (4 + this.rand() * 11), y: 6.2, z: (this.rand() - .5) * 14, spread: .8, life: 4, size: .12, color: this.kits[this.celeTeam][(this.rand() * 3) | 0], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
     for (let i = this.shocks.length - 1; i >= 0; i--) { const k = this.shocks[i]; k.t += dt; if (k.t >= k.d) this.shocks.splice(i, 1); else d.add(k.st ?? Dec.Shock, k.x, k.z, k.r, 0, k.c, 1, k.t / k.d, k.y); }
+    if (this.flood.t < .7) { const q = this.flood; q.t += dt; if (!this.reduced) d.add(Dec.Flood, q.x, q.z, 26, 0, q.c, 1, clamp(q.t / .7), .018); } // light off the net, right across the court
     this.ghosts.update(dt, f.views, this.kits); d.end(dt); this.rib.update(dt, f.camera); this.parts.update(dt, b);
   }
   private balls(b: BallState, dt: number, f: FxFrame, s: MatchState) {
-    const d = this.dec, sp = Math.hypot(b.vx, b.vy, b.vz), curl = clamp(Math.abs(b.sy) / 14), up = Math.max(0, b.y - BALL_R); this.peel.position.set(b.x, b.y, b.z); this.peel.visible = !f.cinematic;
+    const d = this.dec, sp = Math.hypot(b.vx, b.vy, b.vz), curl = clamp(Math.abs(b.sy) / 14), up = Math.max(0, b.y - BALL_R); this.find(b, dt, f, s);
     d.add(Dec.Shade, b.x, b.z, .24 + up * .07, 0, DARK, .75 / (1 + up * .35), 0, .013);
     if (!f.cinematic) d.add(Dec.BallRing, b.x, b.z, .27, 0, W, .5 * (1 - clamp(up * 2))); // a pale hoop on the deck: the eye finds a circle faster than a small ball
     if (up > .55 && !f.cinematic) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
     const live = this.sup.update(dt, b, b.superT > 0 && s.phase !== Phase.Kickoff);
-    if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); const want = live ? 46 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
+    if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); if (this.flood.t < .5) { const q = this.flood; L.position.set(q.x, 1.6, q.z); L.color.copy(q.c); L.intensity = 160 * (1 - q.t / .5); return void this.tail(b, dt, f, live, sp, curl); } const want = live ? 60 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
+    this.tail(b, dt, f, live, sp, curl);
+  }
+  private tail(b: BallState, dt: number, f: FxFrame, live: boolean, sp: number, curl: number) {
     if (b.owner >= 0) this.hot = 0; const hot = this.hot, want = f.settings.ballTrail && !live && b.owner < 0 ? clamp((sp - (hot ? 5 : 10)) / 13) : 0; // an ordinary pass needs no comet's tail
     if (want > 0 && this.trail <= 0) { this.rib.begin(0, Rib.Soft, W, W, .3, .5); this.rib.begin(1, Rib.Neon, this.kits[0][0], W, .34, .8); }
     if (want > 0) { const t = b.last >= 0 ? teamOf(b.last) : 0, c = this.kits[t][0]; this.rib.tint(0, W, c, .18 + want * (.3 + .45 * hot)); this.rib.push(0, b.x, b.y, b.z, .2 + want * (.1 + .16 * hot)); this.rib.tint(1, c, c, curl * want); if (curl > .15) this.rib.push(1, b.x, b.y + .06 * Math.sin(this.t * 40), b.z, .1 + curl * .08); }
     else if (this.trail > 0) { this.rib.end(0); this.rib.end(1); } this.trail = want;
+  }
+  /** Is the ball behind somebody? Two thin legs hide less than a chest. */
+  private find(b: BallState, dt: number, f: FxFrame, s: MatchState) {
+    const c = f.camera.position; let hid = false; if (!f.cinematic) for (let i = 0; i < s.players.length && !hid; i++) { const p = s.players[i], dx = b.x - c.x, dz = b.z - c.z, L = dx * dx + dz * dz || 1, k = ((p.x - c.x) * dx + (p.z - c.z) * dz) / L; if (k < .05 || k > 1 - .1 / Math.sqrt(L)) continue; const h = c.y + (b.y - c.y) * k - p.y; hid = h < 1.85 && Math.hypot(c.x + dx * k - p.x, c.z + dz * k - p.z) < (h > .8 ? .25 : .15); }
+    this.lost = clamp(this.lost + (hid ? dt / .1 : -dt / .16)); const m = this.peel; m.visible = this.lost > .01 && !f.cinematic; if (m.visible) { m.position.set(b.x, b.y, b.z); m.quaternion.copy(f.camera.quaternion); (m.material as THREE.ShaderMaterial).uniforms.k.value = this.lost; }
   }
   private players(s: MatchState, dt: number, f: FxFrame) {
     this.slow += dt; const tick = this.slow > .05; if (tick) this.slow = 0;
@@ -143,6 +153,6 @@ export class Fx {
   /** Put one of everything rare on stage so its shader is compiled on the loading card. */
   warm(views: CharacterView[]) { this.ghosts.warm(views); this.sup.shells.warm(true); this.parts.emit({ n: 1, x: 0, y: -9, z: 0, life: .1, size: .01, color: W, spr: Spr.Glow }); }
   /** Before a camera cut to another moment in time: nothing from the old moment may linger. */
-  clear() { this.sup.shells.warm(false); this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; this.hot = 0; }
+  clear() { this.sup.shells.warm(false); this.parts.clear(); this.rib.clear(); this.sup.stop(); this.picks.clear(); this.shocks.length = 0; this.ghosts.clear(); this.trail = 0; this.cele = 0; this.hot = 0; this.flood.t = 9; this.lost = 0; }
   dispose() { for (const x of [this.parts, this.rib, this.dec, this.markers, this.sup, this.picks, this.ghosts]) x.dispose(); this.peel.geometry.dispose(); (this.peel.material as THREE.Material).dispose(); this.light?.dispose(); this.root.removeFromParent(); }
 }

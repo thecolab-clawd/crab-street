@@ -19,3 +19,6 @@ export class Spring {
   }
   set(x: number) { this.x = x; this.v = 0; return x; }
 }
+/** For the podium and the results: a signature that ends on the floor, or hides the face, gives way to one you can photograph. */
+const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane', 'crabwalk', 'bow', 'teatime']);
+export const STANDING = ['fistpump', 'taunt', 'shrug'], standing = (c: string, i: number) => (PRONE.has(c) ? STANDING[i % 3] : c);

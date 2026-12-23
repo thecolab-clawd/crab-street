@@ -4,25 +4,26 @@ import { Phase } from '../../shared/types.ts';
 import { TEAM_SIZE, TICK, attackDir, teamOf } from '../../shared/constants.ts';
 import { SUPERS } from '../../shared/content/powerups.ts';
 import { type Pose, copyPose, pose } from './cameras.ts';
+import { PITCH } from '../../shared/constants.ts';
 import { Recorder, readClip, type Clip } from './recorder.ts';
 import { celebrate, flyby, group, lineup, replayAngles, winners, type Shot } from './shots.ts';
 import type { Overlay, Plate } from './overlay.ts';
-import { clamp, lerp, smoother } from './util.ts';
+import { STANDING, clamp, lerp, smoother, standing } from './util.ts';
 
 type Mode = 'play' | 'intro' | 'goal' | 'replay' | 'over';
 interface Seg { shot: Shot; from: number; to: number; dur: number; slowAt: number; slowK: number; name: string; bare?: boolean; }
 /** How a goal is told, in real seconds: the pitch as it was, then the scorer, then again. */
-const GOAL = { hold: .72, run: .8, act: 2.05, runNet: .55, actNet: 1.05 };
+const GOAL = { hold: .95, run: .8, act: 2.05, runNet: .55, actNet: 1.05 };
 /** The scorer's run and where everybody ends up, worked out once at the cut. */
 interface Party { who: number; x: number; z: number; dir: number; side: number; run: number; mates: { i: number; at: number; lat: number; back: number }[]; }
 const RUN = 4.3, JOIN = 5.4; // m/s
-/** For the podium: a signature that ends on the floor, or hides the face, gives way to one you can photograph. */
-const PRONE = new Set(['kneeslide', 'worm', 'backflip', 'sheepshear', 'aeroplane', 'crabwalk', 'bow', 'teatime']), STAND = ['fistpump', 'taunt', 'shrug'];
+/** Is this body on the line from the lens to that point, tall enough to hide it? */
+const inWay = (p: { x: number; y: number; z: number }, l: { x: number; y: number; z: number }, x: number, y: number, z: number) => { const dx = x - l.x, dz = z - l.z, L = dx * dx + dz * dz || 1, k = ((p.x - l.x) * dx + (p.z - l.z) * dz) / L; return k > 0 && k < 1 - .3 / Math.sqrt(L) && lerp(l.y, y, k) < p.y + 1.95 && Math.hypot(l.x + dx * k - p.x, l.z + dz * k - p.z) < .42; };
 const LINES = ['Dave saw it late.', 'Dave blames the sun.', 'Dave is fine.', 'Not a word from Dave.', 'Dave got a hand to nothing.'];
 const first = (n: string) => n.split(' ')[0];
 export interface ShowHooks {
   overlay: Overlay; court(): CourtView; clear(): void;   // clear(): the picture jumps in time, drop trails and particles
-  hint(): string; mode(m: 'play' | 'replay'): void; done(): void; // done(): show the results now
+  hint(): string; /** Reduced motion: no camera throws. */ calm(): boolean; mode(m: 'play' | 'replay'): void; done(): void; // done(): show the results now
   cheer(team: number): void; // confetti over a posed scene
 }
 const INTRO = { fly: 2.5, line: 1.7 }, INTRO_NET = { fly: 1.2, line: 1.05 };
@@ -39,14 +40,17 @@ export class Show {
     if (this.mode === 'intro') return s.phaseT >= 30;
     return this.mode === 'replay' || (this.mode === 'goal' && s.phase === Phase.Goal && s.phaseT > 252);
   }
-  /** Bodies that would only be a shape in the way of this shot. */
-  /** On film nobody may stand between the lens and the story: 1 = solid, near 0 = seen through. Ball and scorer are the story. */
-  seen(i: number, s: MatchState, lens: { x: number; y: number; z: number }): number {
-    if (this.mode !== 'replay' && !this.replayState) return 1; const who = this.clip?.scorer ?? -1; if (i === who) return 1; const p = s.players[i], q = s.players[who]; let d = 9;
-    const line = (tx: number, ty: number, tz: number) => { const dx = tx - lens.x, dz = tz - lens.z, L = dx * dx + dz * dz || 1, k = ((p.x - lens.x) * dx + (p.z - lens.z) * dz) / L; if (k < 0 || k > 1 - .35 / Math.sqrt(L) || lerp(lens.y, ty, k) > p.y + 2.1) return; d = Math.min(d, Math.hypot(lens.x + dx * k - p.x, lens.z + dz * k - p.z)); };
-    line(s.ball.x, s.ball.y, s.ball.z); if (q) line(q.x, q.y + 1.1, q.z); return lerp(.16, 1, clamp((d - .45) / .35));
-  }
-  hidden(i: number) { return !!this.replayState && !!this.segs[this.seg]?.bare && i === TEAM_SIZE * 2 + 1 - (this.clip?.team ?? 0);
+  /** Bodies that would only be a shape in the way of this shot. Settled at the cut, for the whole of it: on film somebody is there or he is not, never half. */
+  hidden(i: number) { return !!this.replayState && !!this.away[i]; }
+  private away: boolean[] = []; private look = pose(); private probe: MatchState | null = null;
+  /** Run the coming shot through once and send off everyone who would stand between the lens and the ball, or the lens and the scorer, or in the lens. */
+  private cast() {
+    const c = this.clip!, g = this.segs[this.seg], who = c.scorer, n = this.replayState!.players.length, gone = this.away = new Array<boolean>(n).fill(false), s = this.probe = this.clone(this.replayState!, this.probe ?? undefined), N = 18, hits = new Array<number>(n).fill(0); if (g.bare) gone[TEAM_SIZE * 2 + 1 - c.team] = true;
+    for (let k = 0; k <= N; k++) {
+      readClip(c, this.playhead(g, k / N), s); g.shot(g.dur * k / N, g.dur, s, this.look); const lens = this.look.p, b = s.ball, q = s.players[who];
+      for (let i = 0; i < n; i++) { if (i === who || gone[i]) continue; const p = s.players[i], keeper = i >= TEAM_SIZE * 2;
+        if (Math.hypot(p.x - lens.x, p.z - lens.z) < 1.9 && lens.y < 3.4) { gone[i] = true; continue; } if (inWay(p, lens, b.x, b.y, b.z)) hits[i] += keeper ? .4 : 1; else if (!keeper && q && g.name !== 'goal' && inWay(p, lens, q.x, q.y + 1.1, q.z)) hits[i] += .5; if (hits[i] >= 1.5) gone[i] = true; }
+    }
   }
   /** Ask the runner to run the sim quickly through dead time once the film is over. */
   hurry(s: MatchState) { return !this.online && this.mode === 'play' && (s.phase === Phase.Intro || (s.phase === Phase.Goal && this.played)); }
@@ -106,7 +110,7 @@ export class Show {
     mates.sort((a, b) => sd(a.i) - sd(b.i)).forEach((m, k) => { m.lat = k ? 1.3 : -1.3; }); // each joins on the side he was already on
     this.party = { who, x: x0, z: z0, dir, side: (live.tick >> 3) % 2 ? 1 : -1, run, mates };
     s.players.forEach((p, i) => { p.vx = p.vz = 0; if (teamOf(i) === team && i < TEAM_SIZE * 2) return; const c = Math.cos(dir), n = Math.sin(dir), u = (p.x - x0) * c + (p.z - z0) * n, v = -(p.x - x0) * n + (p.z - z0) * c; if (u > -2.2 && u < far + 1.5 && Math.abs(v) < 3) { const q = v < 0 ? -1 : 1, b = -3.4 - (i % 3) * .9; p.x = clamp(x0 + c * b - n * q * (2.2 + (i % 3) * .8), -14, 14); p.z = clamp(z0 + n * b + c * q * (2.2 + (i % 3) * .8), -7.8, 7.8); } p.face = dir + (i % 2 ? .7 : -.7); p.y = 0; });
-    this.acts = s.players.map((_, i) => (i === who ? this.cfg.lineup[i].celebration : teamOf(i) === team && i < TEAM_SIZE * 2 ? STAND[(i + live.score[0] + live.score[1]) % 2] : i >= TEAM_SIZE * 2 && teamOf(i) === team ? 'wave' : 'dejected'));
+    this.acts = s.players.map((_, i) => (i === who ? this.cfg.lineup[i].celebration : teamOf(i) === team && i < TEAM_SIZE * 2 ? STANDING[(i + live.score[0] + live.score[1]) % 2] : i >= TEAM_SIZE * 2 && teamOf(i) === team ? 'wave' : 'dejected'));
   }
   private perform(t: number) {
     const g = this.party!, s = this.lineState!, c = Math.cos(g.dir), n = Math.sin(g.dir); this.moving.length = 0;
@@ -119,7 +123,7 @@ export class Show {
   /** Full time: winners shoulder to shoulder on the centre spot, on their feet, faces up. Everyone else has a think in the background. */
   private podium(live: MatchState, win: number) {
     const s = this.lineState = this.clone(live); s.hazards.length = 0; this.moving.length = 0; s.players.forEach((p, i) => { p.vx = p.vz = p.y = 0; const t = teamOf(i), k = i % TEAM_SIZE; if (i >= TEAM_SIZE * 2) return; if (t === win) { p.x = [.25, -.3, -.3][k]; p.z = [0, 1.32, -1.32][k]; p.face = [0, -.16, .16][k]; } else { p.x = -7 - k * 1.3; p.z = (k - 1) * 3.4; p.face = Math.PI + (k - 1) * .5; } });
-    Object.assign(s.ball, { x: -.95, y: .13, z: .7, vx: 0, vy: 0, vz: 0, owner: -1, superT: 0 }); this.acts = s.players.map((_, i) => { const c = this.cfg.lineup[i]?.celebration; return teamOf(i) !== win ? 'dejected' : i >= TEAM_SIZE * 2 ? 'wave' : PRONE.has(c) ? STAND[i % 3] : c; });
+    Object.assign(s.ball, { x: -.95, y: .13, z: .7, vx: 0, vy: 0, vz: 0, owner: -1, superT: 0 }); this.acts = s.players.map((_, i) => { const c = this.cfg.lineup[i]?.celebration; return teamOf(i) !== win ? 'dejected' : i >= TEAM_SIZE * 2 ? 'wave' : standing(c, i); });
   }
   /** Name plates during the walk-on. Projected by the runner, which knows the lens. */
   plates(project: (x: number, y: number, z: number, out: { x: number; y: number }) => boolean): Plate[] {
@@ -128,12 +132,19 @@ export class Show {
       out.push({ name: human?.name ?? e.name, sub: k === 1 ? this.cfg.teams[team].name : '', x: q.x, y: q.y, show: clamp((u - .08 - k * .11) / .2), ink: human?.color ?? this.cfg.teams[team].kit.primary }); }
     return out;
   }
-  private doGoal(_dt: number, live: MatchState, _game: Pose): Pose | null {
-    const g = this.goalInfo!, t = this.t, o = this.h.overlay; if (t < GOAL.hold || this.cfg.mode === 'training') return null; // stay on the pitch: ball, net and crowd have the picture to themselves
+  /** The first beat of a goal, still on the live pitch: the match camera is thrown at the goal mouth and arrives before anyone has breathed in. */
+  private rushIn(team: number, live: MatchState, game: Pose, t: number): Pose {
+    const k = this.h.calm() ? 0 : 1 - Math.pow(1 - clamp(t / .3), 3), creep = this.h.calm() ? 0 : t * .05, gx = attackDir(team) * PITCH.halfL, gz = clamp(live.ball.z, -1.6, 1.6) * .6, p = this.p, near = .42 * k + creep, aim = .8 * k;
+    p.p.set(lerp(game.p.x, gx - attackDir(team) * 2.2, near), Math.max(2.4, lerp(game.p.y, 1.6, near)), lerp(game.p.z, gz, near)); p.t.set(lerp(game.t.x, gx, aim), lerp(game.t.y, -1.1, aim), lerp(game.t.z, gz, aim)); p.fov = game.fov * (1 - .1 * k); p.roll = game.roll; return p;
+  }
+  /** That beat is the match itself, not film: no close-up light, no focus puller, nobody taken out of the picture. */
+  get onPitch() { return this.mode === 'goal' && !this.lineState; }
+  private doGoal(_dt: number, live: MatchState, game: Pose): Pose | null {
+    const g = this.goalInfo!, t = this.t, o = this.h.overlay; if (this.cfg.mode === 'training') return null; if (t < GOAL.hold) return this.rushIn(g.team, live, game, t); // stay on the pitch: ball, net and crowd have the picture to themselves
     const own = teamOf(g.scorer) !== g.team, star = own ? g.team * TEAM_SIZE : g.scorer, run = this.online ? GOAL.runNet : GOAL.run, dur = run + (this.online ? GOAL.actNet : GOAL.act); // nobody celebrates an own goal except the other lot
     if (!this.party) {
       this.stage(live, star); this.h.clear(); this.h.cheer(g.team); const name = (i: number) => first(this.cfg.lineup[i]?.name ?? ''), sum = live.score[0] + live.score[1], T = this.cfg.teams;
-      o.tag(own ? 'Own goal' : name(star), own ? `${name(g.scorer)} would like that back` : `${g.assist >= 0 ? `From ${name(g.assist)}. ` : ''}${LINES[sum % LINES.length]}`, T[g.team].kit.primary, dur - .1);
+      o.tag(own ? name(g.scorer) : name(star), own ? 'would like that back' : `${g.assist >= 0 ? `From ${name(g.assist)}. ` : ''}${LINES[sum % LINES.length]}`, T[g.team].kit.primary, dur - .1);
     }
     this.perform(t - GOAL.hold); celebrate(star, this.party!.dir, this.party!.side, run)(t - GOAL.hold, dur, this.lineState!, this.p);
     if (t > GOAL.hold + dur - .2 && !o.wiping && !this.played) { this.played = true; if (!this.prepare(g, live)) { this.toPlay(true); return null; } o.wipe('', this.cfg.teams[g.team].kit, () => this.beginReplay(this.clip!, this.online ? this.budget(live) : 0), .42); }
@@ -156,7 +167,7 @@ export class Show {
     if (flight > .3) segs.push({ ...(c.superId && flight > .55 ? A.rail : A.face), from: Math.max(0, c.strike - .22), to: Math.max(c.strike + .1, c.goal - .05), dur: 1.5, slowAt: c.strike + .04, slowK: .4 });
     segs.push({ ...A.goal, from: Math.max(0, c.goal - clamp(flight * .8, .42, .85)), to: end, dur: 2, slowAt: c.goal, slowK: .3 });
     if (budget) { const use = budget > 2.2 ? [segs[0], segs[segs.length - 1]] : [segs[segs.length - 1]], sum = use.reduce((n, s) => n + s.dur, 0); use.forEach(s => { s.dur *= budget / sum; }); if (use.length > 1) use[0].from = Math.max(0, c.strike - .55); this.segs = use; } else this.segs = segs;
-    this.seg = 0; this.head = 0; this.evAt = this.segs[0].from; readClip(c, this.evAt, this.replayState);
+    this.seg = 0; this.head = 0; this.cast(); this.evAt = this.segs[0].from; readClip(c, this.evAt, this.replayState);
   }
   /** Playhead speed: quick through the build-up, treacle at the moment that matters. Normalised so every angle takes exactly `dur`. */
   private playhead(s: Seg, u: number): number {
@@ -166,7 +177,7 @@ export class Show {
   private film(dt: number): { dt: number; end: boolean } {
     const c = this.clip!, s = this.segs[this.seg]; this.head += dt; const was = this.evAt, at = this.playhead(s, this.head / s.dur); readClip(c, at, this.replayState!); for (const e of c.events) { const t = e.tick / 1000; if (t > was && t <= at) this.pending.push(e); } this.evAt = at;
     s.shot(Math.min(this.head, s.dur), s.dur, this.replayState!, this.p); const world = Math.max(0, at - was);
-    if (this.head >= s.dur) { if (this.seg + 1 >= this.segs.length) return { dt: world, end: true }; this.seg++; this.head = 0; this.h.clear(); this.evAt = this.segs[this.seg].from; }
+    if (this.head >= s.dur) { if (this.seg + 1 >= this.segs.length) return { dt: world, end: true }; this.seg++; this.head = 0; this.cast(); this.h.clear(); this.evAt = this.segs[this.seg].from; }
     return { dt: world, end: false };
   }
   private doReplay(dt: number): { pose: Pose; dt: number } {

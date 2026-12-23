@@ -77,7 +77,7 @@ function runOnto(m: Mind): boolean {
 /** Off the ball nobody walks into a crowd: lean away from whoever is near, and well away from the man on the ball. */
 function giveRoom(m: Mind, lead: number): void {
   const { s, i, out } = m, p = s.players[i]; let x = 0, z = 0;
-  for (let j = 0; j < s.players.length; j++) { if (j === i) continue; const q = s.players[j], r = j === lead ? 3 : 1.9, dx = p.x + p.vx * .25 - q.x - q.vx * .25, dz = p.z + p.vz * .25 - q.z - q.vz * .25, e = hyp(dx, dz); if (e < r && e > .01) { const k = (r - e) / r * (j === lead ? 1.5 : 1.1); x += dx / e * k; z += dz / e * k; } }
+  for (let j = 0; j < s.players.length; j++) { if (j === i) continue; const q = s.players[j], r = j === lead ? 3.4 : 2.3, dx = p.x + p.vx * .25 - q.x - q.vx * .25, dz = p.z + p.vz * .25 - q.z - q.vz * .25, e = hyp(dx, dz); if (e < r && e > .01) { const k = (r - e) / r * (j === lead ? 1.5 : 1.1); x += dx / e * k; z += dz / e * k; } }
   if (!x && !z) return; out.mx += x; out.mz += z; const l = hyp(out.mx, out.mz); if (l > 1) { out.mx /= l; out.mz /= l; } if (l < .12) out.mx = out.mz = 0;
 }
 const meet = { t: 0, x: 0, z: 0, y: 0 };
@@ -195,6 +195,8 @@ function chase(m: Mind, j: number, bx: number, bz: number): number {
   const q = m.s.players[j], wrong = (q.x - bx) * m.d; let t = hyp(q.x + q.vx * .2 - bx, q.z + q.vz * .2 - bz) * 9 + (wrong > .3 ? 10 + wrong * 4 : 0); if (down(q.act)) t += 45;
   if (q.slot >= 0) t -= wrong < .5 && hyp(q.x - bx, q.z - bz) < 3.2 ? 11 : 0; return t;             // if a person is in front of him, leave them to it
 }
+/** One man presses. The nearest anyone else comes to the ball, m. */
+const SHADOW = 3.4;
 function defend(m: Mind, lead: number, goer = -1): void {
   const { s, br, i, team, d, L } = m, b = s.ball, p = s.players[i], gx = -d * PITCH.halfL, lp = lead >= 0 && !isKeeper(lead) ? s.players[lead] : null;
   const bx = clamp(b.x + (lp ? lp.vx : b.vx * .4) * .22, -14.4, 14.4), bz = clamp(b.z + (lp ? lp.vz : b.vz * .4) * .22, -8, 8), base = team * TEAM_SIZE;
@@ -212,7 +214,7 @@ function defend(m: Mind, lead: number, goer = -1): void {
   const wx = cover ? cx : kx, wz = cover ? cz : kz;
   // drift towards a fresh target rather than twitching after every change
   if (--br.spotT <= 0 || hyp(wx - br.tx, wz - br.tz) > 1.6) { room(m, wx, wz, 1.9);
-    { const ox = spot.x - bx, oz = spot.z - bz, e = hyp(ox, oz); if (e < 2.8) { const gx1 = (gx - bx) / gl, gz1 = -bz / gl, side = ox * -gz1 + oz * gx1 < 0 ? -1 : 1; spot.x = bx + (gx1 * .8 - gz1 * side * .6) * 2.8; spot.z = bz + (gz1 * .8 + gx1 * side * .6) * 2.8; } }   // one man on the ball is enough: off his shoulder, not on his back
+    { const ox = spot.x - bx, oz = spot.z - bz, e = hyp(ox, oz); if (e < SHADOW) { const gx1 = (gx - bx) / gl, gz1 = -bz / gl, side = ox * -gz1 + oz * gx1 < 0 ? -1 : 1; spot.x = bx + (gx1 * .8 - gz1 * side * .6) * SHADOW; spot.z = bz + (gz1 * .8 + gx1 * side * .6) * SHADOW; } }   // one man on the ball is enough: off his shoulder, not on his back
     br.tx = clamp(spot.x, -14, 14); br.tz = clamp(spot.z, -7.9, 7.9); br.spotT = 10; }
   const e = goTo(m, br.tx, br.tz, dist2(m, br.tx, br.tz) > 2.6 && L.sprint > .3 && (br.tx - p.x) * d < 1, .4); giveRoom(m, lead); if (e < 1.2) m.out.buttons |= BTN.CLOSE;
 }
