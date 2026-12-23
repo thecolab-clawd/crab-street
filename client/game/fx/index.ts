@@ -1,4 +1,5 @@
 // The effects director: listens to state and events, spends particles. Everything visual that is not a body, a ball or a building.
+import { FINITE } from '../../render/finite.ts';
 import * as THREE from 'three';
 import type { BallState, CharacterView, ControllerDef, MatchConfig, MatchState, Settings, SimEvent } from '../../../shared/types.ts';
 import { Phase } from '../../../shared/types.ts';
@@ -33,7 +34,7 @@ export class Fx {
     if (o.light) { this.light = new THREE.PointLight('#ffffff', 0, 9, 1.6); this.root.add(this.light); }
     // When somebody stands in front of the ball, a thin hoop round where it is. Losing the ball is the one unforgivable thing; painting over people to show it is the second.
     this.peel = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'uniform float k; varying vec2 p; void main(){ float r=length(p), f=max(fwidth(r),1e-4), w=max(.05,f*.9), in1=1.-smoothstep(w,w+f,abs(r-.8)), key=1.-smoothstep(w+f,w+f*2.2,abs(r-.8)); float a=max(in1,key*.6)*k; if(a<.01) discard; gl_FragColor=vec4(mix(vec3(.03,.02,.03),vec3(1.),in1),a); }' })); this.peel.scale.setScalar(BALL_R * 2.1); this.peel.renderOrder = 29; this.peel.visible = false; this.root.add(this.peel);
+      fragmentShader: `uniform float k; varying vec2 p; void main(){ float r=length(p), f=max(fwidth(r),1e-4), w=max(.05,f*.9), in1=1.-smoothstep(w,w+f,abs(r-.8)), key=1.-smoothstep(w+f,w+f*2.2,abs(r-.8)); float a=max(in1,key*.6)*k; if(a<.01) discard; gl_FragColor=vec4(mix(vec3(.03,.02,.03),vec3(1.),in1),a); ${FINITE} }` })); this.peel.scale.setScalar(BALL_R * 2.1); this.peel.renderOrder = 29; this.peel.visible = false; this.root.add(this.peel);
     o.scene.add(this.root);
     this.kits = config.teams.map(t => [beacon(t.kit), t.kit.secondary, t.kit.accent].map(c => new THREE.Color(c))); this.markers.setKits(this.kits[0][0], this.kits[1][0]);
     const s = COURTS.find(c => c.id === config.court)?.surface ?? 'concrete'; this.wood = s !== 'concrete'; this.dustC = new THREE.Color(SURF[s].dust); this.chipC = new THREE.Color(SURF[s].chip); this.wet = config.court === 'krd';
