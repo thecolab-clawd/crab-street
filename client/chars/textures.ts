@@ -58,7 +58,7 @@ export function atlasTexture() {
   DIGITS.forEach((strokes, i) => { const [ox, oy] = cell(i); for (const [w, col] of [[37, '#0f0'], [26, '#f00']] as const) { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'miter'; g.miterLimit = 6; g.beginPath(); for (const { s, loop } of strokes) { const at = (k: number) => { const d = s[k % s.length]; return [ox + d[0] * 19, oy + d[1] * 23, (d[2] ?? 0) * 19] as const; }, [x0, y0] = at(0); g.moveTo(x0, y0); for (let k = 1; k < s.length + (loop ? 1 : 0); k++) { const [x, y, r] = at(k); if (r && (loop || k < s.length - 1)) { const [u, v] = at(k + 1); g.arcTo(x, y, u, v, r); } else g.lineTo(x, y); } if (loop) g.closePath(); } g.stroke(); } });
   // The maker's mark: a claw in three strokes.
   { const [ox, oy] = cell(10); g.save(); g.translate(ox + 38, oy + 69); g.scale(1.5, 1.5); g.fillStyle = '#f00'; for (const k of [0, 1, 2]) { g.beginPath(); g.moveTo(-26 + k * 17, 14); g.lineTo(-12 + k * 17, -14 - k * 5); g.lineTo(-1 + k * 17, -14 - k * 5); g.lineTo(-15 + k * 17, 14); g.fill(); } g.restore(); }
-  // Crests: blue is the border, green the field, red the badge and a line across the head of the shield.
+  // Crests: blue is the border, green the field, red the badge.
   BADGES.forEach((f, i) => { const p = new Path2D(SHIELDS[i % 4]); g.save(); g.translate(i * 128 + 64, 448); g.fillStyle = '#00f'; g.fill(p); g.save(); g.scale(0.88, 0.88); g.fillStyle = '#0f0'; g.fill(p); g.restore(); g.fillStyle = '#f00'; g.save(); g.scale(0.9, 0.9); g.beginPath(); f(g); g.fill('evenodd'); g.restore(); g.restore(); });
   atlas = new THREE.CanvasTexture(c); atlas.generateMipmaps = true; atlas.anisotropy = 8; atlas.flipY = false; atlas.colorSpace = THREE.NoColorSpace; return atlas;
 }

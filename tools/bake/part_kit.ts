@@ -21,7 +21,7 @@ const top = (name: string, c: ShirtCut, s: Ease, o: Style) => {
     mat: (x, y, z) => (neck && N(x, y, z) < 0 ? o.neckMat ?? MAT.topRib : cuff && C(x, y, z) < 0 ? o.cuffMat ?? MAT.topRib : hem && H(x, y, z) < 0 ? o.hemMat ?? MAT.top : c.sleeve && e.seam(x, y, z) > 0 && abs(x) > 0.1 ? o.arm?.(x, y, z) ?? MAT.sleeve : o.body?.(x, y, z) ?? MAT.top),
     // A trim is folded double, so it stands a hair prouder than the cloth it finishes.
     raise: (x, y, z) => (o.raise?.(x, y, z) ?? 0) + proud * max(neck ? sstep(0.001, -0.001, N(x, y, z)) : 0, cuff ? sstep(0.001, -0.001, C(x, y, z)) : 0),
-    th: o.th ?? 0.0022, inner: MAT.inner, inside: (x, y) => (abs(x) > 0.3 ? 0.045 : y > 1.38 ? 0.03 : 0.05), tint: (x, y, z) => [o.seam === false ? 1 : min(1, sm(x, y, z) / 0.031), 0], tris: o.tris ?? (long ? 6200 : 5400), lod: [0.34, 0.12], err: 0.007, lock: (x, y, z, ed) => ed < 0.0005 && e.neck(x, y, z) < 0.012,
+    th: o.th ?? 0.0022, inner: MAT.inner, inside: (x, y) => (abs(x) > 0.3 ? 0.045 : y > 1.38 ? 0.03 : 0.05), tint: (x, y, z) => [o.seam === false ? 1 : min(1, sm(x, y, z) / 0.031), 0], tris: o.tris ?? (long ? 6200 : 5400), lod: [0.34, 0.12], err: 0.0055, lock: (x, y, z, ed) => ed < 0.0005 && e.neck(x, y, z) < 0.012,
   }), ...(o.more?.(g) ?? [])], { ray: long ? field : bustField, hides: { ...(!c.sleeve ? BARE : c.hem > 1 ? CROP : HIDE), also: (x, y, z) => y > 1.34 && y < 1.53 && abs(x) < 0.2 && min(e.neck(x, y, z), c.sleeve ? 1 : e.sleeve(x, y, z)) > (abs(x) > 0.05 ? 0 : 0.005) /* the shoulders lie right under the cloth and would show at the collar when an arm lifts */ }, meta: { hem: c.hem } });
 };
 

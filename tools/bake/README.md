@@ -11,7 +11,7 @@ node tools/charview/shoot.mjs <sheet> [args]             look at the result; she
 node tools/charview/lint.mjs --clips=jog,shoot,header    measure feet, contacts and joints in motion
 ```
 
-`PACK_OUT` and `BAKE_DIR` (the cache, normally `.tmp/chars/parts/`) let two people work side by side. Budgets for a dressed person: 45k / 14k / 5k triangles for the three levels, pack under 6 MB compressed.
+`PACK_OUT` and `BAKE_DIR` (the cache, normally `.tmp/chars/parts/`) let two people work side by side. Budgets for a dressed person: 45k / 14k / 5k triangles for the three levels, pack under 6 MB compressed. `assemble.ts` holds a look that piles everything on to the same numbers by taking plainer versions of its least looked-at parts.
 
 ## The body
 
@@ -59,22 +59,22 @@ Metres. x is to the person's left, y up, z forward. The body is symmetrical, so 
 
 1. **Pattern.** A shape is described as a distance field round the body (`shirt`, `legwear`, or `skintight` for things with no slack). `skin()` turns it into a sheet and `cut()` trims it at the edges, each of which is a function that is zero on the line: `hem`, `sleeve`, `neck`, `waist`, `end`.
 2. **Drape.** `drape()` in `sim.ts` lets the sheet fall on the body. `Ease` says how much longer (`along`) and wider (`round`) the cloth is than the pattern, and how stiff (`bend`). More ease means more folds.
-3. **Finish.** `panel()` gives thickness and materials, `edging()` binds an edge, `patch`, `cord` and `button` sew things on.
-4. **Weights.** `borrow()` averages the skin weights nearby. A shirt hangs from ribs and pelvis below the armpit, goes with the skin over the shoulder, and rests on the lap in front so a lifted thigh takes the hem with it.
-5. **Hiding skin.** `hides: { reach, edge }` drops skin the garment covers. `edge` keeps a rim near openings.
+3. **Finish.** `press()` flattens the last few centimetres at every edge, then `bit()` gives the sheet thickness and materials. A garment is one sheet from edge to edge: collars, cuffs, hems, stripes and zips are `lines` cut into it, never strips laid on top, because two layers that nearly touch cross when they are simplified or an arm moves. `patch`, `cord` and `button` still sew small things on.
+4. **Weights.** `borrow()` averages the skin weights nearby and `steady()` evens them out over the whole cloth. A shirt hangs from ribs and pelvis below the armpit, goes with the skin over the shoulder, and rests on the lap in front so a lifted thigh takes the hem with it.
+5. **Hiding skin.** `hides: { reach, edge, also }` drops skin the garment covers. `edge` keeps a rim near openings; `also` names skin that is certainly covered. Skin under the seat is never shipped at all (`hiddenTrunk` in `part_human.ts`).
 
 What still crosses in motion is settled by depth, not shape: `VERT_UNDER` in `client/chars/material.ts` pushes covered skin back a little. To put a layer under another, return 1 as the second value of its `tint` (see `under` in `part_kit.ts`).
 
 ## Adding one
 
 ```ts
-jersey('polo', { ...BOX, off: 0.01, hem: 0.93, neck: { w: 0.08, f: 1.46, b: 1.514 }, sleeve: { end: 0.18, r: [0, 0.08, 0.2, 0.074] } },
-  { along: 1.02, round: 1.03 }, { neck: 0.02, cuff: 0.02, hem: 0.016 });
+top('polo', { ...BOX, off: 0.01, hem: 0.93, neck: { w: 0.08, f: 1.46, b: 1.514 }, sleeve: { end: 0.18, r: [0, 0.08, 0.2, 0.074] } },
+  { along: 1.02, round: 1.03 }, { neck: 0.02, cuff: 0.02 });
 ```
 
 1. Add the part as `top-`, `bottom-`, `sock-`, `shoe-`, `hat-`, `neck-`, `wrist-`, `glasses-` or `mask-` plus its catalogue id, in a file that `part_all.ts` imports.
 2. Add the id to `shared/content/cosmetics.ts` if it is new. Never remove an id: old saves use them.
-3. Take its line out of `FALL` in `client/chars/wear.ts`. That table says what stands in for ids that have no model yet. At present the tee, singlet, hoodies, jackets, vest and wool shirt all fall back to the jersey or long sleeve, and jeans, cargos and joggers to the track pants. Their old patterns, cut for the previous body, are in the history of `part_tops.ts`, `part_jackets.ts` and `part_legs.ts`.
+3. If it has no model of its own yet, name a stand-in in `FALL` in `client/chars/wear.ts`. Every top, bottom and sock in the catalogue has one now.
 4. Give it a cloth in the `fab` table in `client/chars/material.ts`.
 5. Bake it and look at it on `mele`, `zeke`, `sol` and `shane`, standing, in `film sprint:30-39+3` and in `jockey:20-44+8`.
 
