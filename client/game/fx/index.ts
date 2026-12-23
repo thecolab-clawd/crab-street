@@ -120,7 +120,7 @@ export class Fx {
     if (!f.cinematic) d.add(Dec.BallRing, b.x, b.z, .27, 0, W, .5 * (1 - clamp(up * 2))); // a pale hoop on the deck: the eye finds a circle faster than a small ball
     if (up > .55 && !f.cinematic) d.add(Dec.BallRing, b.x, b.z, .3 + Math.min(.55, up * .1), 0, W, clamp((up - .5) * 1.2) * .9); // where a high ball really is
     const live = this.sup.update(dt, b, b.superT > 0 && s.phase !== Phase.Kickoff);
-    if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); if (this.flood.t < .5) { const q = this.flood; L.position.set(q.x, 1.6, q.z); L.color.copy(q.c); L.intensity = 160 * (1 - q.t / .5); return void this.tail(b, dt, f, live, sp, curl); } const want = live ? 60 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
+    if (this.light) { const L = this.light; L.position.set(b.x, b.y + .5, b.z); L.color.copy(this.sup.color); if (this.flood.t < .5 && !this.reduced) { const q = this.flood; L.position.set(q.x, 1.6, q.z); L.color.copy(q.c); L.intensity = 160 * (1 - q.t / .5); return void this.tail(b, dt, f, live, sp, curl); } const want = live ? 60 : 0; L.intensity += (want - L.intensity) * Math.min(1, dt * 14); }
     this.tail(b, dt, f, live, sp, curl);
   }
   private tail(b: BallState, dt: number, f: FxFrame, live: boolean, sp: number, curl: number) {

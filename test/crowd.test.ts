@@ -15,3 +15,8 @@ test('a stand is one mesh, moves, and never holds a broken number', () => {
   for (const e of [0, 0.4, 1, 0]) for (let k = 0; k < 40; k++) { t += 1 / 30; c.update(1 / 30, t, e); (m as unknown as { onBeforeRender(...a: unknown[]): void }).onBeforeRender({}, null, new THREE.PerspectiveCamera(), m.geometry, m.material); assert.ok(d.every(Number.isFinite)); }
   assert.ok(d.some((v, i) => Math.abs(v - was[i]) > 0.05)); c.dispose();
 });
+test('spectators are lit from where they face: their surfaces point every way', () => {
+  const c = createCrowd([{ x: 0, y: 0, z: 0, yaw: 0, seated: true }], { seed: 1 }), N = (c.mesh as THREE.BatchedMesh).geometry.attributes.normal; let up = 0, back = 0, side = 0, used = 0;
+  for (let i = 0; i < N.count; i++) { const x = N.getX(i), y = N.getY(i), z = N.getZ(i); if (Math.hypot(x, y, z) < .5) continue; used++; if (y > .5) up++; if (z < -.5) back++; if (Math.abs(x) > .5) side++; }
+  assert.ok(used > 1000 && up > used * .03 && back > used * .1 && side > used * .2, `${used} used, ${up} up, ${back} back, ${side} side`); c.dispose();
+});

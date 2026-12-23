@@ -37,7 +37,7 @@ export class Actor {
   private wx = 0; private wz = 0; private wyaw = 0; private team = ''; private party = 0; private stamp = -9; private hug = 0;
   private join: { x: number; z: number; yaw: number; vx: number; vz: number; side: number; near: number } | null = null;
   /** How far the drawing stands from where the game put him: x and z in his own frame, and turn. */
-  readonly shift = new THREE.Vector3();
+  readonly shift = new THREE.Vector3(); private ax = 0; private az = 0; private solo = false;
   constructor(private rig: Skeleton) {
     this.m = { p: this.pose, feet: this.feet, dt: 0, time: 0, seed: 0, vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 0.13, bz: 3, bd: 3, has: false, airborne: 0, ahead: () => [0, 0.13, 3], hold: 0, ready: 0, guard: 0, coil: 0, face: 0, gait: { vx: 0, vz: 0, width: 0.135, stagger: 0.02, lx: 0, lz: 0, toes: 0, lift: 1, cadence: 1, wide: 0 }, look: null, stamina: 1, dave: false, crab: false, live: false, S: null!, shoe: null!, R: 0.13, h: 1, trunk: TRUNK.athletic, hipH: 0.905, hipW: 0.092, leg: 0.8, mate: null, prop: null, tea: -1, crisp: 1 };
   }
@@ -148,7 +148,9 @@ export class Actor {
   }
   /** Menus and set pieces: a named performance on the spot. */
   show(name: string, dt: number, time: number, at: { x: number; z: number; yaw: number }) {
-    this.stamp = time; const friend = JOIN.has(name) && !this.m.crab && !this.m.dave ? this.scorer(at.x, at.z) : null;
+    // Moved while performing: that is a new scene, the podium after the party, and nobody runs in from the last one.
+    const jump = this.mode.startsWith('play') && Math.hypot(at.x - this.ax, at.z - this.az) > 0.5; this.ax = at.x; this.az = at.z; if (!this.mode.startsWith('play')) this.solo = false; if (jump) { this.solo = true; this.join = null; this.hug = 0; this.mode = 'play'; }
+    this.stamp = time; const friend = !this.solo && JOIN.has(name) && !this.m.crab && !this.m.dave ? this.scorer(at.x, at.z) : null;
     if (friend) { this.still(dt, time); return this.huddle(friend, dt, time, at); } this.join = null; this.shift.set(0, 0, 0);
     const m = this.m, mode = 'play' + name; if (mode !== this.mode) { const first = !this.mode.startsWith('play'); if (first) { this.feet.reset(); this.ease.reset(); this.follow.reset(); m.live = this.mode.startsWith('sim'); } else this.ease.kick(0.5); this.mode = mode; this.clock = 0; this.rest(time); } this.clock += dt;
     this.still(dt, time);

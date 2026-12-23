@@ -6,7 +6,7 @@ import { decodeEvents, decodeState, encodeEvents, encodeState, type Flat } from 
 import type { SimEvent } from '../types.ts';
 
 export const LOAD_MS = 15_000;         // longest a match waits at the walk-on for somebody's slow device
-export const PROTOCOL = 4;             // bump on any wire change, including the order of append-only content tables
+export const PROTOCOL = 5;             // bump on any wire change or change to the sim (an old tab would predict with old legs), including the order of append-only content tables
 /** What a seat means. 'crew': six people, one locked body each. 'duel': two people, a whole team each with switching. */
 export type Format = 'crew' | 'duel';
 export interface FormatDef { seats: number; scope: ControllerDef['scope']; body(seat: number): number; team(seat: number): Team; }
