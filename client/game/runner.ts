@@ -87,7 +87,9 @@ export class Runner {
   }
   private event(e: SimEvent, s: MatchState) {
     const ss = this.session!, c = ss.config, { feel, cams, d } = this, mine = (i: number) => i >= 0 && s.controls.some(k => k.body === i && ss.localSlots.includes(k.slot)), near = mine(e.p) || mine(e.q);
-    if (!this.show!.replaying) this.fx!.onEvent(e, s); this.court()?.onEvent(e); this.exc.onEvent(e); this.show!.onEvent(e, s); d.audio.onEvent(e, s, c); if (c.mode === 'training' || (e.k !== 'goal' && e.k !== 'super' && e.k !== 'over')) d.hud()?.onEvent(e, s, c, ss.localSlots); // those three are told by the film unit, off the centre of the screen if (this.d.settings().rumble) rumble(e, s, d.input, this.devices);
+    if (!this.show!.replaying) this.fx!.onEvent(e, s); this.court()?.onEvent(e); this.exc.onEvent(e); this.show!.onEvent(e, s); d.audio.onEvent(e, s, c); if (c.mode === 'training' || (e.k !== 'goal' && e.k !== 'super' && e.k !== 'over')) d.hud()?.onEvent(e, s, c, ss.localSlots); else if (e.k === 'super') d.hud()?.learned?.(e, s, c, ss.localSlots);
+    // Those three are told by the film unit, off the centre of the screen.
+    if (d.settings().rumble) rumble(e, s, d.input, this.devices);
     // Hit-stop is short and rare enough to be felt rather than noticed.
     switch (e.k) {
       case 'wall': this.wallAt = s.tick; if (this.near(e, s)) { this.exc.gasp(.4); cams.kick(.3); } break;

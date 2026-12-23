@@ -14,7 +14,7 @@ import { leaveSignal } from './signal.ts';
 
 /** What the room needs from a connection. */
 export interface Peer extends Link { close(code: number, reason: string): void; readonly ping: number; }
-export interface Member { id: number; token: string; me: WirePlayer; next: WirePlayer | null; seat: number; ready: boolean; /** Said so itself; a client that never mentions loading is never waited for. */ loading: boolean; peer: Peer | null; goneAt: number; actAt: number; chat: number; }
+export interface Member { id: number; token: string; me: WirePlayer; next: WirePlayer | null; seat: number; ready: boolean; /** Said so itself; a client that never mentions loading is never waited for. */ loading: boolean; /** Has finished once this match: saying it again must not replay the walk-on. */ loaded: boolean; peer: Peer | null; goneAt: number; actAt: number; chat: number; }
 export type RoomPhase = WireRoom['phase'];
 const COUNTDOWN = 3000, PUBLIC_WAIT = 12_000;       // quick match starts by itself; bots fill the gaps
 const OVER_FOR = 5 * TICK;                          // full-time scenes before the results screen
@@ -50,7 +50,7 @@ export class Room {
     const count = (t: number) => this.members.filter(m => this.fmt.team(m.seat) === t).length, side = count(1) < count(0) ? 1 : 0;
     const seat = this.seats.map((_, i) => i).filter(i => !this.seats[i]).sort((a, b) => +(this.fmt.team(a) !== side) - +(this.fmt.team(b) !== side) || a - b)[0];
     if (seat === undefined) return null;
-    const m: Member = { id: this.nextId++, token: randomBytes(16).toString('base64url'), me, next: null, seat, ready: false, loading: false, peer, goneAt: 0, actAt: this.now(), chat: 0 };
+    const m: Member = { id: this.nextId++, token: randomBytes(16).toString('base64url'), me, next: null, seat, ready: false, loading: false, loaded: false, peer, goneAt: 0, actAt: this.now(), chat: 0 };
     this.seats[seat] = m; if (!this.host) this.hostId = m.id;
     this.wake();
     this.enter(m); this.say({ t: 'came', name: me.name, team: this.fmt.team(seat) }, m); return m;
@@ -116,7 +116,7 @@ export class Room {
       case 'start': if (!host || this.phase !== 'lobby') return; this.countdown(COUNTDOWN); break;
       case 'rematch': if (this.phase !== 'results' || m.ready) return; m.ready = true; this.checkVotes(); break;
       case 'lobby': if (!host || this.phase !== 'results') return; this.toLobby(); break;
-      case 'loading': m.loading = x.on; return; // nobody else's screen changes
+      case 'loading': if (x.on && m.loaded) return; if (!x.on) m.loaded = true; m.loading = x.on; return; // nobody else's screen changes
       case 'claim': if (this.claimIn() !== 0) return; this.forfeit = this.fmt.team(m.seat); this.match!.concede(this.forfeit); break;
       case 'kick': { const who = this.members.find(o => o.id === x.id); if (!host || !idle || this.quick || !who || who === m) return; this.kick(who, CLOSE.KICKED, 'kicked'); break; }
       case 'lock': if (!host || this.quick) return; this.locked = x.on; break;
@@ -153,7 +153,7 @@ export class Room {
     this.freshen(); this.forfeit = null; this.quitAt = 0; const { open: _open, format: _format, ...o } = this.options;
     const config: MatchConfig = makeConfig({ ...o, id: randomBytes(9).toString('base64url'), seed: Room.dice(), teams: this.teams, controllers: this.defs() });
     config.controllers = this.defs(); for (const m of this.members) config.lineup[this.fmt.body(m.seat)] = this.entry(m);
-    this.beganAt = this.now(); for (const m of this.members) m.loading = false;
+    this.beganAt = this.now(); for (const m of this.members) m.loading = m.loaded = false;
     this.match = new Match(config, this.now); this.match.onEvents = this.onEvents; this.phase = 'playing'; this.dirty = true; this.flush();
     for (const m of this.members) if (m.peer) this.begin(m, -1);
   }

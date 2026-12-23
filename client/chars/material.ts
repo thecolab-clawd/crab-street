@@ -115,7 +115,7 @@ float bumpBy(inout vec3 n, vec2 uv, float layer, float amt) {
 #ifdef DETAIL_BUMP
   vec2 dx = dFdx(uv), dy = dFdy(uv); float hx = det(uv + dx, layer) - h0, hy = det(uv + dy, layer) - h0;
   vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, n), r2 = cross(n, px); float d = dot(px, r1) * faceDirectionG;
-  vec3 g = sign(d) * (hx * amt * r1 + hy * amt * r2); n = normalize(abs(d) * n - g);
+  vec3 g = sign(d) * (hx * amt * r1 + hy * amt * r2); if (abs(d) > 1e-14) n = normalize(abs(d) * n - g);
 #endif
   return h0;
 }
@@ -162,8 +162,8 @@ float tattoo(vec3 b) {
 }
 `.replaceAll('faceDirectionG', '1.');
 const FRAG_SURFACE = /* glsl */`
-vec3 alb = vPalA.rgb; float kind = vPalB.w, ao = vPaint.w, rgh = vPalB.x, mtl = vPalB.y, gloss = 0.; gFuzz = vPalB.z;
-vec3 bnrm = normalize(vBN); vec2 suv = surfUV(vBind, bnrm); bool isSleeve = vMat > ${MAT.sleeve - 0.5} && vMat < ${MAT.sleeve + 0.5};
+vec3 alb = vPalA.rgb; float kind = vPalB.w, ao = clamp(vPaint.w, 0., 1.), rgh = vPalB.x, mtl = vPalB.y, gloss = 0.; gFuzz = vPalB.z;
+vec3 bnrm = normalize(vBN + vec3(0., 0., 1e-6)); vec2 suv = surfUV(vBind, bnrm); bool isSleeve = vMat > ${MAT.sleeve - 0.5} && vMat < ${MAT.sleeve + 0.5};
 if (kind < 1.5 && kind > .5 || kind > 13.5 && kind < 14.5) {
 ${SKIN}${CLIPPED}  float tt = clamp(tattoo(b), 0., 1.); alb = mix(alb, mix(vec3(.02, .035, .05), alb, .14), tt * .9);
 } else if (kind < 2.5 && kind > 1.5) { // hair: paint = (clump shade, along, across)

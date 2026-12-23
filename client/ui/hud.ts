@@ -115,6 +115,7 @@ export class MatchHud implements Hud {
     if (!profile.settings.reducedMotion) this.banner.animate([{ transform: 'translateX(-60%) rotate(-4deg)', opacity: 0 }, { transform: 'translateX(1.5%) rotate(-1.5deg)', opacity: 1, offset: .75 }, { transform: 'none', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(.2,.9,.3,1)' });
   }
   private bump(e: HTMLElement | undefined) { if (e && !profile.settings.reducedMotion) e.animate([{ transform: 'scale(1.8) rotate(-8deg)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); }
+  learned(e: SimEvent, s: MatchState, c: MatchConfig, slots: readonly number[]) { this.tip?.onEvent(e, e.p >= 0 && (s.controls.some(q => q.body === e.p && slots.includes(q.slot)) || slots.some(sl => c.controllers.find(q => q.slot === sl && q.scope === 'team')?.team === teamOf(e.p)))); }
   onEvent(e: SimEvent, s: MatchState, c: MatchConfig, slots: readonly number[]) {
     if (!this.cfg) return; this.lessons?.onEvent(e, s, slots); const mine = e.p >= 0 && s.controls.some(q => q.body === e.p && slots.includes(q.slot)), nm = e.p >= 0 ? first(c.lineup[e.p]?.name ?? '') : '';
     this.tip?.onEvent(e, mine || (e.p >= 0 && slots.some(sl => c.controllers.find(q => q.slot === sl && q.scope === 'team')?.team === teamOf(e.p)))); // control may already be with the receiver

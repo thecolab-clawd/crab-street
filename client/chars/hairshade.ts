@@ -33,11 +33,11 @@ export const HAIR = /* glsl */`
 /** Braids (0), two-strand twists (.5) and locs (1): the weave is a height field round the tube. */
 export const COIL = /* glsl */`
   float k = vPaint.x, a = vBind.x * 6.2832, al = vBind.y, id = vBind.z, h = 0., px = fwidth(al);
-  if (k < .25) { float p = al * 105. + id * 5., u = abs(sin(a)) , v = fract(p + u * .55), v2 = fract(p + .5 + u * .55); h = max(sin(3.1416 * v) * step(0., cos(a)), sin(3.1416 * v2) * step(cos(a), 0.)); h = pow(h, .6) * (.8 + .2 * u); }
+  if (k < .25) { float p = al * 105. + id * 5., u = abs(sin(a)) , v = fract(p + u * .55), v2 = fract(p + .5 + u * .55); h = max(sin(3.1416 * v) * step(0., cos(a)), sin(3.1416 * v2) * step(cos(a), 0.)); h = pow(max(h, 0.), .6) * (.8 + .2 * u); }
   else if (k < .75) { float p = al * 420. + a * 1. + id * 6.; h = pow(abs(sin(p * .5)), .7); } else { h = .45 + .35 * vn2(vec2(a * 2., al * 210. + id * 50.)) + .3 * vn2(vec2(a * 5., al * 640. + id * 9.)); }
   float near2 = 1. - smoothstep(.0012, .005, px), fine = vn2(vec2(a * 9. + h * 3., al * (k > .75 ? 900. : 1900.))); h = mix(.62, h, near2);
 #ifdef DETAIL_BUMP
-  vec3 bx = dFdx(-vViewPosition), by = dFdy(-vViewPosition), r1 = cross(by, normal), r2 = cross(normal, bx); float dt = dot(bx, r1); normal = normalize(abs(dt) * normal - sign(dt) * .0016 * near2 * (dFdx(h) * r1 + dFdy(h) * r2));
+  vec3 bx = dFdx(-vViewPosition), by = dFdy(-vViewPosition), r1 = cross(by, normal), r2 = cross(normal, bx); float dt = dot(bx, r1); if (abs(dt) > 1e-14) normal = normalize(abs(dt) * normal - sign(dt) * .0016 * near2 * (dFdx(h) * r1 + dFdy(h) * r2));
 #endif
   gHair = 1.; gStrandS = fine; alb = mix(alb, uTip, smoothstep(.5, .9, vPaint.y)); alb *= mix(.3, 1.15, h) * (.8 + .4 * fine) * (.75 + .5 * vPaint.z); rgh = .85; gSpec = .3; gCoil = .5; ao *= mix(.6, 1., h);
 `;

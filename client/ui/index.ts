@@ -21,6 +21,8 @@ import { lost, pause, results } from './screens/match.ts';
 export type * from './api.ts';
 declare const DEBUG: boolean;
 
+/** Everyone the match panel may show, drawn before the ball is in play. */
+const warmPanel = (config: MatchConfig) => warmHeads(config.controllers.flatMap(k => (k.scope === 'team' ? [0, 1, 2].map(i => k.team * 3 + i) : [k.body]).map(i => ({ look: config.lineup[i].look, kit: config.teams[k.team].kit }))));
 export function createUI(app: AppApi): UiHandle {
   const shell = new Shell(app), hud = new MatchHud(app.input, () => openPause(undefined)); let live: MatchConfig | null = null, isOnline = false, loader: ReturnType<typeof loading> | null = null, booted = false, turn = 0;
   const access = () => { const s = profile.settings, d = document.documentElement.classList; d.toggle('bigtext', s.bigText); d.toggle('still', s.reducedMotion); };
@@ -29,7 +31,7 @@ export function createUI(app: AppApi): UiHandle {
   const c: Ctx = {
     app, shell, meta: null, devices: [],
     start(plan, meta) {
-      const { config, devices } = buildMatch(plan); c.meta = meta; const mine = ++turn; warmHeads(config.controllers.flatMap(k => (k.scope === 'team' ? [0, 1, 2].map(i => k.team * 3 + i) : [k.body]).map(i => ({ look: config.lineup[i].look, kit: config.teams[k.team].kit })))); loader = loading(c, plan, plan.court); shell.push(loader);
+      const { config, devices } = buildMatch(plan); c.meta = meta; const mine = ++turn; warmPanel(config); loader = loading(c, plan, plan.court); shell.push(loader);
       app.startMatch(config, devices).then(() => { if (mine === turn) handle.matchStarted(config, devices, false); }, () => { if (mine === turn && shell.top?.id === 'loading') shell.pop(); });
     },
     again(cfg) {
@@ -82,7 +84,7 @@ export function createUI(app: AppApi): UiHandle {
       shell.update(dt);
     },
     matchStarted(config, devices, online) {
-      turn++; live = config; isOnline = online; c.devices = devices.map(d => ({ ...d })); if (online) c.meta = { kind: 'online' }; if (config.mode !== 'training') profile.see('matches');
+      turn++; live = config; isOnline = online; c.devices = devices.map(d => ({ ...d })); if (online) { c.meta = { kind: 'online' }; warmPanel(config); } if (config.mode !== 'training') profile.see('matches');
       hud.lessons = c.meta?.kind === 'training' && c.meta.drill !== undefined ? new Lessons(c.meta.drill, c.devices[0]?.deviceId ?? 'kb1', app.input, app) : null; hud.setDevices(c.devices); hud.setVisible(true); loader = null; shell.clear(); touch(); checkPads();
     },
     matchOver(s, config) { if (!live) return; live = null; app.input.setTouchVisible(false); hud.setVisible(false); if (isOnline) app.endMatch?.(); else app.quit(); shell.reset(results(c, structuredClone(s), config)); if (!isOnline) app.input.flush(); },

@@ -25,11 +25,13 @@ export function head3d(look: Appearance, kit: Kit | null, dim = false): HTMLCanv
 
 /** One small renderer, alive only while there is something to draw: phones allow few contexts and the game needs the good one. */
 async function run() {
-  if (running) return; running = true; let gl: WebGLRenderer | null = null;
+  if (running) return; running = true; let gl: WebGLRenderer | null = null, off = () => {};
   try {
-    const THREE = await import('three'), { createCharacter, loadCharacters } = await import('../chars/index.ts'); await loadCharacters();
+    const THREE = await import('three'), { createCharacter, loadCharacters } = await import('../chars/index.ts'), { detailTexture, atlasTexture } = await import('../chars/textures.ts'); await loadCharacters();
     const cv = document.createElement('canvas'); gl = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'low-power' }); gl.setPixelRatio(1); gl.setSize(SIZE, SIZE, false); gl.setClearColor(0, 0); gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = 1.05;
     const scene: Scene = new THREE.Scene(), cam: PerspectiveCamera = new THREE.PerspectiveCamera(16, 1, .1, 20), key = new THREE.DirectionalLight('#fff1dc', 3.4), rim = new THREE.DirectionalLight('#8fe9ff', 2.6), at = new THREE.Vector3(); key.position.set(-1.6, 2.6, 4); rim.position.set(3, 2.4, -3); scene.add(key, rim, new THREE.HemisphereLight('#eef3ff', '#a07a62', 1.5));
+    // Every renderer hangs a listener on each texture it uploads and leaves it there. The shared textures outlive this one, so take ours off again.
+    const probe = new THREE.DataTexture(new Uint8Array(4), 1, 1); gl.initTexture(probe); const ours = (probe as unknown as { _listeners?: { dispose?: never[] } })._listeners?.dispose?.[0]; probe.dispose(); if (ours) off = () => { for (const t of [detailTexture(), atlasTexture()]) t.removeEventListener('dispose', ours); };
     let idle = 0; while (queue.length || idle++ < 20) { // linger a little: tiles tend to ask in bursts, and a context is slow to start
       const j = queue.shift(); if (!j) { await new Promise(r => setTimeout(r, 100)); continue; } idle = 0;
       try {
@@ -40,5 +42,5 @@ async function run() {
       } catch (e) { console.warn('head shot', e); } waiting.delete(j.key); await new Promise(r => setTimeout(r)); // a frame between heads keeps the menu moving
     }
   } catch { queue.length = 0; waiting.clear(); /* no second context to be had: tiles keep their plain colour */ }
-  finally { gl?.dispose(); gl?.forceContextLoss(); running = false; if (queue.length) void run(); }
+  finally { off(); gl?.dispose(); gl?.forceContextLoss(); running = false; if (queue.length) void run(); }
 }

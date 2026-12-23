@@ -154,6 +154,8 @@ export interface Hud {
   /** Every rendered frame. Writes to the DOM only when something changed. */
   update(state: MatchState, config: MatchConfig, localSlots: readonly number[], dt: number, project: Project, ctx?: HudContext): void;
   onEvent(e: SimEvent, state: MatchState, config: MatchConfig, localSlots: readonly number[]): void;
+  /** It happened, but say nothing: only the first-match tips need to know. */
+  learned?(e: SimEvent, state: MatchState, config: MatchConfig, localSlots: readonly number[]): void;
   setVisible(v: boolean): void;
   /** Quick-chat bubble over a body. */
   chat(body: number, phrase: number): void;

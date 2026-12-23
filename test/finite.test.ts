@@ -10,3 +10,7 @@ test('the occlusion shaders still have the lines the guard rewrites', () => {
 test('no shader writes a colour without passing through the guard', () => {
   const bad: string[] = [], walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith('.ts') && !p.endsWith('finite.ts')) { const s = fs.readFileSync(p, 'utf8'); if (s.includes('gl_FragColor') && !/colorspace_fragment|OUT_GLSL|opaque_fragment|FINITE/.test(s)) bad.push(p); } } }; walk('client'); assert.deepEqual(bad, []);
 });
+test('no shader raises something that may be negative to a power', () => {
+  // GLSL leaves pow(x<0, y) undefined; some drivers say NaN, which used to show as dark patches.
+  const bad: string[] = [], walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith('.ts')) for (const m of fs.readFileSync(p, 'utf8').matchAll(/(?<![.\w])pow\(\s*\((?!.*?(?:max|abs|clamp|saturate))[^()]* - [^()]*\)[^,]{0,12}, *2\.? *\)/g)) bad.push(p + ': ' + m[0]); } }; walk('client'); assert.deepEqual(bad, []);
+});
