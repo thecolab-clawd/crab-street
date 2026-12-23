@@ -106,12 +106,12 @@ export class Runner {
   }
   /** Hit the boards beside or above the goal, off a real shot: everybody breathes in. */
   private near(e: SimEvent, s: MatchState) { return e.v > .45 && Math.abs(e.x) > PITCH.halfL - .7 && Math.abs(e.z) < PITCH.goalHalfW + 1.1 && s.ball.last >= 0 && attackDir(teamOf(s.ball.last)) * e.x > 0 && s.phase === Phase.Play; }
-  /** A FULL SEND winds up in a darkened street with the lens leaning in on one man; the boot lands, it goes black round him for a fifth of a second, and the lights come back with the ball already gone. */
+  /** A FULL SEND winds up in a darkened street with the lens leaning in on one man; the boot lands, the street dims round him for a fifth of a second (never to black: a dark screen reads as a fault), and the lights come back with the ball already gone. */
   private near1 = 0; private dark = 0; private struck = 9; private spot = { x: 0, y: 0 };
   private lean(dt: number, s: MatchState, game: Pose, film: boolean, calm: boolean) {
     if (this.paused) return; const i = film || s.phase !== Phase.Play || s.ball.superT > 0 ? -1 : s.players.findIndex((p, k) => p.act === Act.FullSend && s.ball.owner === k), wind = i >= 0 ? clamp(s.players[i].actT / 34) : 0; this.struck += dt;
     this.near1 += ((i >= 0 && !calm ? (this.session!.localSlots.length > 1 ? .12 : .3) : 0) - this.near1) * damp(i >= 0 ? 5 : 3.2, dt); const n = this.near1, b = s.ball; if (n > .002) { game.p.set(lerp(game.p.x, b.x, n), lerp(game.p.y, 1.6, n * .8), lerp(game.p.z, b.z, n)); game.t.set(lerp(game.t.x, b.x, n * 1.6), lerp(game.t.y, .95, n * 1.6), lerp(game.t.z, b.z, n * 1.6)); }
-    const want = film ? 0 : i >= 0 ? .5 * wind : this.struck < .2 ? .78 : 0; this.dark += (want - this.dark) * damp(want > this.dark ? 30 : 9, dt); if (this.dark > .01 && (i >= 0 || this.struck < .05)) this.project(b.x, .9, b.z, this.spot); this.overlay.hush(this.dark * (calm ? .5 : 1), this.spot.x, this.spot.y);
+    const want = film ? 0 : i >= 0 ? .36 * wind : this.struck < .2 ? .5 : 0; this.dark += (want - this.dark) * damp(want > this.dark ? 30 : 9, dt); if (this.dark > .01 && (i >= 0 || this.struck < .05)) this.project(b.x, .9, b.z, this.spot); this.overlay.hush(this.dark * (calm ? .5 : 1), this.spot.x, this.spot.y);
   }
   /** The name of a FULL SEND belongs to the wind-up, while there is time to read it, and is gone when the ball goes. */
   private windup(s: MatchState, film: boolean) {
