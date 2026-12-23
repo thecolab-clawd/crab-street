@@ -13,6 +13,7 @@ import { perform } from './acts.ts';
 import { CELEBRATIONS, emote } from './plays.ts';
 import { styleOf } from './style.ts';
 import { B } from './rig.ts';
+import { WATCH } from './watch.ts';
 import type { Skeleton } from './solve.ts';
 import type { Appearance } from '../../shared/types.ts';
 
@@ -63,6 +64,7 @@ export class Actor {
   }
   /** One tick of the real thing. yaw is the model's own. */
   sim(p: PlayerState, b: BallState, dt: number, time: number, yaw: number, celebration: string): boolean {
+    WATCH.x = b.x; WATCH.y = b.y; WATCH.z = b.z; WATCH.stamp++;
     const m = this.m, h = m.h, c = Math.cos(m.face), s = Math.sin(m.face), M = this.M, jump = Math.hypot(p.x - this.px, p.z - this.pz) > 0.7 + 14 * dt; if (dt <= 0 && this.mode.startsWith('sim') && !jump) return false;
     const loc = (x: number, z: number): [number, number] => [(x * s - z * c) / h, (x * c + z * s) / h];
     if (!this.mode.startsWith('sim')) { this.feet.reset(); this.ease.reset(); this.follow.reset(); this.rest(time); }

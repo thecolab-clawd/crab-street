@@ -5,7 +5,7 @@ import { MAT, NMAT, NX, type MatName, FX } from './rig.ts';
 import { atlasTexture, detailTexture } from './textures.ts';
 import { COIL, FUR, HAIR, HAIR_GLOBALS, HAIR_LIGHT, HAIR_PARS, VERT_DIR } from './hairshade.ts';
 import { CLIPPED, EYEBALL, EYE_K, LASH, MOUTH, TEETH, SKIN, SKIN_PARS, VERT_FX_NOR, VERT_FX_PARS, VERT_FX_POS } from './skin.ts';
-import { FOLD_PARS, foldTexture } from './folds.ts';
+import { CLOTH_UV, FOLD_PARS, foldTexture } from './folds.ts';
 import { scalpOf, browOf, beardOf } from './heads.ts';
 import { sexOf, slots, type Person } from './people.ts';
 
@@ -104,15 +104,7 @@ vec2 surfUV(vec3 b, vec3 n) {
   if (X > .23 && b.y > .78) { vec3 q = vec3((X - b.y) * .7071, -(X + b.y) * .7071, b.z); float c = abs(dot(vec2(X > 0. ? sign(b.x) * n.x : n.x, n.y), vec2(.7071))); return a.z > c ? vec2(q.y, q.x) : vec2(q.z, q.x); }
   return a.x > max(a.z, a.y) ? b.zy : a.y > a.z ? b.xz : b.xy;
 }
-// Cloth is mapped on the pattern: round the limb and along it, folded over at the side seams so nothing jumps.
-vec2 clothUV(vec3 b, float m) {
-  float X = abs(b.x);
-  if (m > ${MAT.sleeve - 0.5} && m < ${MAT.sleeve + 0.5}) { vec3 q = vec3(X, b.yz) - vec3(.388, 1.242, .018), D = vec3(.5024, -.4807, .7192); float s = dot(q, D); if (s > 0. && X > .3) return vec2(atan(dot(q, vec3(-.690, -.723, 0.)), abs(dot(q, vec3(.520, -.496, -.695))) + .002) * .06, .266 + s);
-    vec2 p = vec2(X - .212, b.y - 1.4419); return vec2(atan(dot(p, vec2(-.7498, -.6616)), abs(b.z - .012) + .002) * .078, dot(p, vec2(.6616, -.7498))); }
-  if (m > ${MAT.bottom - 0.5} && m < ${MAT.sock2 + 0.5} && b.y < .93) return vec2(atan(X - mix(.2, .104, smoothstep(.15, .95, b.y)), abs(b.z - .012)) * .08, b.y);
-  return vec2(atan(b.x, abs(b.z - .022) + .002) * .165, b.y - .8 * abs(b.z - .022) * smoothstep(1.2, 1.45, b.y));
-}
-float det(vec2 uv, float layer) { return texture(uDetail, vec3(uv, layer)).r; }
+${CLOTH_UV}float det(vec2 uv, float layer) { return texture(uDetail, vec3(uv, layer)).r; }
 /** Bump from a tiling height layer; returns the height for tinting. A weave finer than about two pixels a thread is only shimmer, so it settles to its own average first. */
 float bumpBy(inout vec3 n, vec2 uv, float layer, float amt, float threads) {
   vec2 dx = dFdx(uv), dy = dFdy(uv); float seen = 1. - smoothstep(.16, .42, max(length(dx), length(dy)) * threads), flat0 = textureLod(uDetail, vec3(uv, layer), 7.).r; if (seen <= 0.) return flat0; float h0 = textureGrad(uDetail, vec3(uv, layer), dx, dy).r;

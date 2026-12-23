@@ -1,7 +1,7 @@
 // Tension folds. Cloth hangs from where it is held and creases towards where it is pulled: shoulder, waist, crotch, elbow.
 // Each map holds four sets of creases drawn by hand as strokes on the flat pattern, one set a colour channel; the pose decides how much of each there is.
 import * as THREE from 'three';
-import { B } from './rig.ts';
+import { B, MAT } from './rig.ts';
 
 /** A crease: start, bend and end on the pattern in metres, half width there, height. The first side falls away steeply, the other gently. */
 type Stroke = [x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, w: number, h: number];
@@ -72,6 +72,16 @@ export class Pull {
   }
 }
 
+export const CLOTH_UV = /* glsl */`
+// Cloth is mapped on the pattern: round the limb and along it, folded over at the side seams so nothing jumps.
+vec2 clothUV(vec3 b, float m) {
+  float X = abs(b.x);
+  if (m > ${MAT.sleeve - 0.5} && m < ${MAT.sleeve + 0.5}) { vec3 q = vec3(X, b.yz) - vec3(.388, 1.242, .018), D = vec3(.5024, -.4807, .7192); float s = dot(q, D); if (s > 0. && X > .3) return vec2(atan(dot(q, vec3(-.690, -.723, 0.)), abs(dot(q, vec3(.520, -.496, -.695))) + .002) * .06, .266 + s);
+    vec2 p = vec2(X - .212, b.y - 1.4419); return vec2(atan(dot(p, vec2(-.7498, -.6616)), abs(b.z - .012) + .002) * .078, dot(p, vec2(.6616, -.7498))); }
+  if (m > ${MAT.bottom - 0.5} && m < ${MAT.sock2 + 0.5} && b.y < .93) return vec2(atan(X - mix(.2, .104, smoothstep(.15, .95, b.y)), abs(b.z - .012)) * .08, b.y);
+  return vec2(atan(b.x, abs(b.z - .022) + .002) * .165, b.y - .8 * abs(b.z - .022) * smoothstep(1.2, 1.45, b.y));
+}
+`;
 export const FOLD_PARS = /* glsl */`
 uniform sampler2DArray uFolds; uniform vec4 uPullA, uPullL, uPullB;
 const vec4 F0 = vec4(${128 / 255});

@@ -4,19 +4,8 @@
 export const EYE0: [number, number, number] = [0.0318, 1.6946, 0.1336];
 export const EYE_K: [number, number, number, number] = [0.395, 0.155, 0, 0]; // iris and pupil against the eyeball; last: 1 for Clawd's
 
-export const SKIN_PARS = /* glsl */`
-uniform vec4 uFace, uBrow, uBeard, uEyeK, uLid; uniform vec3 uBrowCol; varying vec3 vStrand; vec3 gEmit = vec3(0.); float gSpec = 1., gWet = 0.;
-const vec3 EY = vec3(${EYE0.join(', ')});
-vec2 headUV(vec3 b) { return vec2(atan(b.x, b.z - .045) * .085, b.y); }
-float soft(float a, float b, float v) { return smoothstep(a, b, v); }
-/** Fine hairs combed along d: 0 between hairs, 1 on them. len is how long each is against its width. */
-float hairs(vec2 p, vec2 d, float width, float len, float seed) {
-  vec2 q = vec2(dot(p, vec2(-d.y, d.x)), dot(p, d)) / width; float a = 0.;
-  for (int k = 0; k < 2; k++) { float c = floor(q.x + float(k) * .5), u = fract(q.x + float(k) * .5) - .5, r = h21(vec2(c, seed + float(k) * 9.)), v = q.y / len + r * 7., t = fract(v), n = h21(vec2(c + 31. * floor(v), seed + 3.)); a = max(a, (1. - smoothstep(.16, .42 , abs(u + (t - .5) * (n - .5) * 1.1))) * smoothstep(0., .12, t) * smoothstep(1., .55, t) * step(.12, n)); }
-  return a;
-}
-/** Cut hair ends: one jittered speck a cell. */
-float grains(vec2 p, float n) { float g = 0.; for (int k = 0; k < 2; k++) { vec2 q = p * n * (1. + float(k) * .37) + float(k) * 5.3, i = floor(q); vec2 o = fract(q) - .5 - (vec2(h21(i), h21(i + 9.)) - .5) * .6; g = max(g, smoothstep(.36, .14, length(o * vec2(1.3, .8)))); } return g; }
+/** Hairline, ears and beard ground, shared with the faces in the stands. */
+export const HEAD_ZONES = /* glsl */`
 /** Height of the hair edge round the head. */
 float hairline(vec3 b) {
   float X = abs(b.x), front = 1.7665 - 2.6 * X * X - .006 * smoothstep(.012, .0, X), side = mix(front, 1.718, smoothstep(.047, .07, X)); // temple corner
@@ -31,7 +20,21 @@ vec3 beardZone(vec3 b) {
   float mo = smoothstep(.041, .034, X) * smoothstep(1.6225, 1.6255, b.y - .1 * X + .02 * smoothstep(.0255, .032, X)) * smoothstep(1.6445, 1.6385, b.y + .28 * X) * step(.12, b.z);
   float ch = smoothstep(.036, .024, X) * smoothstep(1.603, 1.5975, b.y) * smoothstep(1.548, 1.566, b.y) * step(.1, b.z); return vec3(jaw, mo, ch);
 }
-/** How much of a grown beard there is here, for the kind he wears. */
+`;
+export const SKIN_PARS = /* glsl */`
+uniform vec4 uFace, uBrow, uBeard, uEyeK, uLid; uniform vec3 uBrowCol; varying vec3 vStrand; vec3 gEmit = vec3(0.); float gSpec = 1., gWet = 0.;
+const vec3 EY = vec3(${EYE0.join(', ')});
+vec2 headUV(vec3 b) { return vec2(atan(b.x, b.z - .045) * .085, b.y); }
+float soft(float a, float b, float v) { return smoothstep(a, b, v); }
+/** Fine hairs combed along d: 0 between hairs, 1 on them. len is how long each is against its width. */
+float hairs(vec2 p, vec2 d, float width, float len, float seed) {
+  vec2 q = vec2(dot(p, vec2(-d.y, d.x)), dot(p, d)) / width; float a = 0.;
+  for (int k = 0; k < 2; k++) { float c = floor(q.x + float(k) * .5), u = fract(q.x + float(k) * .5) - .5, r = h21(vec2(c, seed + float(k) * 9.)), v = q.y / len + r * 7., t = fract(v), n = h21(vec2(c + 31. * floor(v), seed + 3.)); a = max(a, (1. - smoothstep(.16, .42 , abs(u + (t - .5) * (n - .5) * 1.1))) * smoothstep(0., .12, t) * smoothstep(1., .55, t) * step(.12, n)); }
+  return a;
+}
+/** Cut hair ends: one jittered speck a cell. */
+float grains(vec2 p, float n) { float g = 0.; for (int k = 0; k < 2; k++) { vec2 q = p * n * (1. + float(k) * .37) + float(k) * 5.3, i = floor(q); vec2 o = fract(q) - .5 - (vec2(h21(i), h21(i + 9.)) - .5) * .6; g = max(g, smoothstep(.36, .14, length(o * vec2(1.3, .8)))); } return g; }
+${HEAD_ZONES}/** How much of a grown beard there is here, for the kind he wears. */
 float beardDen(vec3 b) { vec3 z = beardZone(b) * step(.8, uBeard.xyz); return max(max(z.x, z.y), z.z); }
 /** A shaved man's shadow over the same ground: one patch with no edges, thin on the cheeks, none on the lips. */
 float shadow(vec3 b) {
