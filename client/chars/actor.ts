@@ -38,8 +38,6 @@ export class Actor {
   private join: { x: number; z: number; yaw: number; vx: number; vz: number; side: number; near: number } | null = null;
   /** How far the drawing stands from where the game put him: x and z in his own frame, and turn. */
   readonly shift = new THREE.Vector3();
-  /** Off where shadows are painted under the place the game gives: there friends open their arms to him from where they stand. */
-  roam = true;
   constructor(private rig: Skeleton) {
     this.m = { p: this.pose, feet: this.feet, dt: 0, time: 0, seed: 0, vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 0.13, bz: 3, bd: 3, has: false, airborne: 0, ahead: () => [0, 0.13, 3], hold: 0, ready: 0, guard: 0, coil: 0, face: 0, gait: { vx: 0, vz: 0, width: 0.135, stagger: 0.02, lx: 0, lz: 0, toes: 0, lift: 1, cadence: 1, wide: 0 }, look: null, stamina: 1, dave: false, crab: false, live: false, S: null!, shoe: null!, R: 0.13, h: 1, trunk: TRUNK.athletic, hipH: 0.905, hipW: 0.092, leg: 0.8, mate: null, prop: null, tea: -1, crisp: 1 };
   }
@@ -64,11 +62,11 @@ export class Actor {
   private see(o: Actor, bone: number) { const out = new THREE.Vector3().setFromMatrixPosition(o.rig.bones[bone].matrixWorld), dx = out.x - this.wx, dz = out.z - this.wz, c = Math.cos(this.wyaw), s = Math.sin(this.wyaw), h = this.m.h; return out.set((dx * c - dz * s) / h, out.y / h, (dx * s + dz * c) / h); }
   /** Runs the last few steps to the scorer and gets hold of him. The stage parks us a stride away; the rest is ours, and drawn only. */
   private huddle(o: Actor, dt: number, time: number, at: { x: number; z: number; yaw: number }) {
-    const m = this.m, hc = Math.cos(o.wyaw), hs = Math.sin(o.wyaw); let j = this.join; if (!j) { const lat = (at.x - o.wx) * hc - (at.z - o.wz) * hs; j = this.join = { x: at.x, z: at.z, yaw: at.yaw, vx: this.roam ? 3.6 * Math.sin(at.yaw) : 0, vz: this.roam ? 3.6 * Math.cos(at.yaw) : 0, side: lat < 0 ? -1 : 1, near: 0 }; this.clock = 0; this.ease.kick(0.3); this.mode = 'playhuddle'; }
+    const m = this.m, hc = Math.cos(o.wyaw), hs = Math.sin(o.wyaw); let j = this.join; if (!j) { const lat = (at.x - o.wx) * hc - (at.z - o.wz) * hs; j = this.join = { x: at.x, z: at.z, yaw: at.yaw, vx: 3.6 * Math.sin(at.yaw), vz: 3.6 * Math.cos(at.yaw), side: lat < 0 ? -1 : 1, near: 0 }; this.clock = 0; this.ease.kick(0.3); this.mode = 'playhuddle'; }
     const low = LOW.has(o.mode.slice(4)), wait = o.mode === 'playbackflip' && o.clock < 1.15, gap = (wait ? 1.3 : low ? 0.6 : 0.56) * j.side, back = wait ? -0.4 : low ? -0.15 : 0.07, dx = o.wx + hc * gap + hs * back - j.x, dz = o.wz - hs * gap + hc * back - j.z, d = Math.hypot(dx, dz), v = Math.min(4, d * 6.5) / Math.max(d, 1e-3), k = 1 - Math.exp(-dt * 13);
-    if (this.roam) { j.vx += (dx * v - j.vx) * k; j.vz += (dz * v - j.vz) * k; } j.x += j.vx * dt; j.z += j.vz * dt; j.yaw += wrapPi(o.wyaw - j.side * 0.5 - j.yaw) * (1 - Math.exp(-dt * 8)); this.clock += dt;
+    j.vx += (dx * v - j.vx) * k; j.vz += (dz * v - j.vz) * k; j.x += j.vx * dt; j.z += j.vz * dt; j.yaw += wrapPi(o.wyaw - j.side * 0.5 - j.yaw) * (1 - Math.exp(-dt * 8)); this.clock += dt;
     this.wx = j.x; this.wz = j.z; this.wyaw = j.yaw; const c = Math.cos(j.yaw), s = Math.sin(j.yaw), ac = Math.cos(at.yaw), as = Math.sin(at.yaw); this.shift.set((j.x - at.x) * ac - (j.z - at.z) * as, (j.x - at.x) * as + (j.z - at.z) * ac, j.yaw - at.yaw);
-    m.vx = (j.vx * c - j.vz * s) / m.h; m.vz = (j.vx * s + j.vz * c) / m.h; m.speed = Math.hypot(m.vx, m.vz); m.gait.vx = m.vx; m.gait.vz = m.vz; j.near += ((wait || !this.roam ? 0 : ss(0.75, 0.2, d)) - j.near) * (1 - Math.exp(-dt * 11)); this.party = 0.5; m.mate = null;
+    m.vx = (j.vx * c - j.vz * s) / m.h; m.vz = (j.vx * s + j.vz * c) / m.h; m.speed = Math.hypot(m.vx, m.vz); m.gait.vx = m.vx; m.gait.vz = m.vz; j.near += ((wait ? 0 : ss(0.75, 0.2, d)) - j.near) * (1 - Math.exp(-dt * 11)); this.party = 0.5; m.mate = null;
     this.rig.ground = 0; this.feet.begin(j.x, j.z, j.yaw, m.h, dt); restPose(this.pose); this.gaze.copy(this.see(o, B.head)); this.gaze.y += 0.06; m.look = this.gaze; const L = j.side > 0;
     embrace(m, { near: this.see(o, L ? B.uarmL : B.uarmR), far: this.see(o, L ? B.uarmR : B.uarmL), chest: this.see(o, B.chest), head: this.see(o, B.head), side: j.side, w: j.near, t: this.clock }); this.finish(dt, time);
   }

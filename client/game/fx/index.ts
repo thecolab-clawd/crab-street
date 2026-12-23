@@ -1,4 +1,5 @@
 // The effects director: listens to state and events, spends particles. Everything visual that is not a body, a ball or a building.
+import { DRIFT } from '../../render/util.ts';
 import { FINITE } from '../../render/finite.ts';
 import * as THREE from 'three';
 import type { BallState, CharacterView, ControllerDef, MatchConfig, MatchState, Settings, SimEvent } from '../../../shared/types.ts';
@@ -107,7 +108,7 @@ export class Fx {
     this.players(s, dt, f);
     this.picks.update(dt, s, d, this.parts);
     this.markers.update(dt, s, this.config.controllers, f.local, f.settings, f.camera, d, this.parts, f.cinematic || s.phase === Phase.Over || s.phase === Phase.Intro);
-    if (f.blobs) for (const [i, p] of s.players.entries()) if (f.views[i]?.root.visible !== false) d.add(Dec.Shade, p.x, p.z, .62 + p.y * .12, 0, DARK, .8 / (1 + p.y * .5), 0, .014);
+    if (f.blobs) for (const [i, p] of s.players.entries()) if (f.views[i]?.root.visible !== false) d.add(Dec.Shade, p.x + (DRIFT[i * 2] || 0), p.z + (DRIFT[i * 2 + 1] || 0), .62 + p.y * .12, 0, DARK, .8 / (1 + p.y * .5), 0, .014);
     if (this.cele > 0) { this.cele -= dt; if (this.rand() < dt * 9) this.e({ n: 6, x: attackDir(this.celeTeam) * (4 + this.rand() * 11), y: 6.2, z: (this.rand() - .5) * 14, spread: .8, life: 4, size: .12, color: this.kits[this.celeTeam][(this.rand() * 3) | 0], spr: Spr.Paper, spin: 8, grav: 2.6, drag: 1.4 }); }
     for (let i = this.shocks.length - 1; i >= 0; i--) { const k = this.shocks[i]; k.t += dt; if (k.t >= k.d) this.shocks.splice(i, 1); else d.add(k.st ?? Dec.Shock, k.x, k.z, k.r, 0, k.c, 1, k.t / k.d, k.y); }
     if (this.flood.t < .7) { const q = this.flood; q.t += dt; if (!this.reduced) d.add(Dec.Flood, q.x, q.z, 26, 0, q.c, 1, clamp(q.t / .7), .018); } // light off the net, right across the court

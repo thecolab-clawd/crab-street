@@ -59,6 +59,8 @@ export function noiseTex() {
 }
 
 /** Uniforms shared by every stage shader. One object, so a change reaches all of them. */
+/** Per footballer: how far the drawn body is from where the game has it, x then z. Written once a frame, read by painted shadows. */
+export const DRIFT = new Float32Array(24);
 export const U = {
   uTime: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },

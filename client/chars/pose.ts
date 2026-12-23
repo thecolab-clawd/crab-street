@@ -62,27 +62,33 @@ export function mirrorPose(p: Pose, tmp: Pose) { tmp.set(p); for (let i = 0; i <
 const clipCache = new WeakMap<Clip, Clip>();
 export function mirrorClip(c: Clip): Clip { let o = clipCache.get(c); if (!o) { o = {}; for (const k in c) { const n = flipKey(k) as PoseKey, v = c[k as PoseKey]!; o[n] = NEG.has(k) ? v.map((q, i) => (i & 1 ? -q : q)) : v; } clipCache.set(c, o); } return o; }
 /** Everything but the feet: those have their own continuity in feet.ts. */
-const FEET0 = PK.ftXL, FEET1 = PK.plantR, HANDS = [PK.hXL, PK.hXR];
+const FEET0 = PK.ftXL, FEET1 = PK.plantR, TRUNK = [PK.rootY, PK.rootRX, PK.rootRZ, PK.hipY, PK.hipRX, PK.hipRZ], HANDS = [PK.hXL, PK.hXR];
 
+/** The shortest stretch of time a speed can be read from. */
+const LONG = 1 / 250;
 /** Inertial blending. When the source of motion changes, the body carries on with the speed it had and the difference dies away; the new motion plays at full strength from its first frame. */
 export class Inertia {
-  private off = new Float32Array(NP); private vel = new Float32Array(NP); private last = new Float32Array(NP); private lastV = new Float32Array(NP); private raw = new Float32Array(NP); private w = 0; private t = -1; private pending = 0; private primed = false;
+  private off = new Float32Array(NP); private vel = new Float32Array(NP); private last = new Float32Array(NP); private lastV = new Float32Array(NP); private raw = new Float32Array(NP); private w = 0; private t = -1; private pending = 0; private primed = false; private seen = 0; private held = 0; private from = new Float32Array(NP);
   /** Call when the generator switches. dur: seconds until nothing of the old motion is left to see. */
   kick(dur: number) { this.pending = Math.max(0.02, dur); }
   reset() { this.t = -1; this.pending = 0; this.primed = false; }
   apply(p: Pose, dt: number) {
-    if (this.pending && this.primed) {
+    const real = dt; if (this.pending && this.primed) {
       for (const h of HANDS) { if (this.last[h + 3] < 0.04) for (let k = 0; k < 3; k++) { this.last[h + k] = p[h + k]; this.lastV[h + k] = 0; } else if (p[h + 3] < 0.04) for (let k = 0; k < 3; k++) p[h + k] = this.last[h + k]; }
-      this.raw.set(p); this.w = 5.5 / this.pending; this.t = 0;
+      this.raw.set(p); this.w = 5.5 / this.pending; this.t = 0; this.seen = 0;
       for (let i = 0; i < NP; i++) { let d = this.last[i] + this.lastV[i] * dt - p[i]; if (ANGLES.has(i)) d = wrapPi(d); this.off[i] = d; this.vel[i] = 0; }
     } else if (this.t >= 0 && dt > 0) {
-      // The second frame shows how fast the new motion goes; only then is the difference in speed known.
-      if (this.t === 0) for (let i = 0; i < NP; i++) this.vel[i] = this.lastV[i] - clamp((p[i] - this.raw[i]) / dt, -25, 25);
+      // The next frames show how fast the new motion goes; only then is the difference in speed known. The game all but stops time on a goal
+      // or a hard knock: a hair's breadth over a sliver of a second reads as 25 m/s, so nothing is measured until enough time has gone by.
+      this.seen += dt; const ready = this.t === 0 && this.seen >= LONG; if (this.t === 0 && !ready) dt = 0;
+      if (ready) for (let i = 0; i < NP; i++) this.vel[i] = this.lastV[i] - clamp((p[i] - this.raw[i]) / this.seen, -25, 25);
+      // Speed carried over may bring the trunk to its new place, never past it: somebody caught mid-fall by a goal went on through the floor.
+      if (ready) for (const i of TRUNK) { const o = this.off[i], m = -this.w * o; this.vel[i] = o >= 0 ? Math.max(this.vel[i], m) : Math.min(this.vel[i], m); if ((i === PK.rootY || i === PK.hipY) && o < 0) this.vel[i] = Math.max(0, this.vel[i]); }
       this.t += dt; if (this.t * this.w > 9) this.t = -1;
     }
     this.pending = 0;
     if (this.t >= 0) { const t = this.t, w = this.w, e = Math.exp(-w * t); for (let i = 0; i < NP; i++) if (i < FEET0 || i > FEET1) p[i] += (this.off[i] + (this.vel[i] + w * this.off[i]) * t) * e; for (const h of HANDS) p[h + 3] = clamp(p[h + 3]); }
-    if (dt > 0) for (let i = 0; i < NP; i++) this.lastV[i] = this.primed ? clamp((p[i] - this.last[i]) / dt, -25, 25) : 0;
+    if (!this.primed) { this.from.set(p); this.held = 0; this.lastV.fill(0); } else if (real > 0 && (this.held += real) >= LONG) { for (let i = 0; i < NP; i++) this.lastV[i] = clamp((p[i] - this.from[i]) / this.held, -25, 25); this.from.set(p); this.held = 0; }
     this.last.set(p); this.primed = true;
   }
 }

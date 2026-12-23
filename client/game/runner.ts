@@ -8,6 +8,7 @@ import type { Stage } from '../render/index.ts';
 import type { Hud, HudContext, Project } from '../ui/api.ts';
 import type { InputManager } from '../input/types.ts';
 import type { AudioPort } from './ports.ts';
+import { DRIFT } from '../render/util.ts';
 import { Cameras, sending, type Pose } from './cameras.ts';
 import { Excitement } from './excitement.ts';
 import { Fx } from './fx/index.ts';
@@ -77,7 +78,7 @@ export class Runner {
       // A body that fails to pose holds its last one. That is ugly for a moment; ending everybody's match over it would be worse.
       try { if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time); } catch (e) { if (!this.posed) { this.posed = true; console.error('body', i, 'act', p.act, p.skill, e); } }
       v.root.visible = !show.hidden(i) && (show.replaying || far.y > 3.4 || Math.hypot(far.x - p.x, far.z - p.z) > (staged ? 1.7 : 1.4)); // nobody walks through the lens; a replay has settled that already
-      const fl = this.rims[i]?.fill; if (fl) fl.value += ((staged && show.mode !== 'intro' ? .85 : 0) - fl.value) * damp(staged ? 40 : 6, dt); }
+      v.drift?.(DRIFT, i * 2); const fl = this.rims[i]?.fill; if (fl) fl.value += ((staged && show.mode !== 'intro' ? .85 : 0) - fl.value) * damp(staged ? 40 : 6, dt); }
     this.windup(live, show.cinematic); if (d.settings().rumble && !this.paused && !show.cinematic) tension(dt, live, d.input, this.devices, this.hum); this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic, blobs: this.stage.quality === 'low' }); this.thrift.update(this.stage.quality, this.court()?.root, [...this.views.map(v => v.root), this.ball.root]); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
     this.stage.setFocus(staged && film.pose && show.mode !== 'play' && show.mode !== 'intro' ? this.sharp(cam, s, cam.position.distanceTo(film.pose.t), dt) : 0);

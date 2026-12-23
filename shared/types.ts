@@ -218,6 +218,8 @@ export interface CharacterView {
   play(name: string, dt: number, time: number): void;
   setLook(look: Appearance, kit: Kit | null): void;
   setLod(level: 0 | 1 | 2): void;
+  /** How far the drawn body has left the spot it was put on, in the world: friends close the last stride to a scorer by themselves. */
+  drift?(out: Float32Array, at: number): void;
   /** World position of a named point, for effects and nameplates. */
   anchor(name: 'head' | 'footL' | 'footR' | 'handL' | 'handR' | 'chest', out: THREE.Vector3): THREE.Vector3;
   dispose(): void;

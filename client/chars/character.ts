@@ -24,7 +24,7 @@ export class Character implements CharacterView {
   private mesh: THREE.SkinnedMesh; private built!: Built; private mat: THREE.MeshStandardMaterial; look!: Appearance; private lod: 0 | 1 | 2 = 0; private springs = new Springs(this.rig); private pull = new Pull(); private cup: THREE.Mesh[] | null = null; private ball: THREE.Mesh | null = null; private lastX = 0; private lastZ = 0;
   constructor(look: Appearance, kit: Kit | null, readonly quality: Quality, public celebration = 'fistpump') {
     this.mat = characterMaterial(this.surface, quality); { const u = this.surface.u; u.uPullA.value = this.pull.arm; u.uPullL.value = this.pull.leg; u.uPullB.value = this.pull.body; } this.mesh = new THREE.SkinnedMesh(undefined, this.mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.name = 'character';
-    this.root.add(this.mesh); this.mesh.add(this.rig.root); this.actor.roam = quality !== 'low'; this.setLook(look, kit); this.solve(null, 0);
+    this.root.add(this.mesh); this.mesh.add(this.rig.root); this.setLook(look, kit); this.solve(null, 0);
   }
   get pose(): Pose { return this.actor.pose; } get feet() { return this.actor.feet; }
   private solve(target: THREE.Vector3 | null, blink: number) { const l = this.look; this.rig.solve(this.pose, target); if (l.species === 'crab') poseCrab(this.rig, this.pose, blink); else poseFace(this.rig, this.pose, l.mood ?? 'easy', blink, this.actor.seed > 0.5 ? 1 : -1, this.surface.u.uFx.value, this.surface.u.uLid.value); }
@@ -45,6 +45,7 @@ export class Character implements CharacterView {
   play(name: string, dt: number, time: number) { this.actor.show(name, dt, time, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y }); this.stand(); this.draw(dt, time); }
   /** Friends close the last stride to the scorer on their own; the game does not need to know. */
   private stand() { const o = this.actor.shift; this.mesh.position.set(o.x, 0, o.y); this.mesh.rotation.y = o.z; }
+  drift(out: Float32Array, at: number) { const o = this.mesh.position, c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y); out[at] = o.x * c + o.z * s; out[at + 1] = o.z * c - o.x * s; }
   private draw(dt: number, time: number) {
     const m = this.actor.m; if (m.crab) this.crab(this.pose, time); this.solve(m.look, this.actor.blink); if (!m.crab) this.pull.read(this.rig.bones, this.built.joints, dt); const rich = this.quality !== 'low' && this.lod < 2;
     if (rich) { this.root.updateWorldMatrix(true, false); this.mesh.updateMatrix(); this.mesh.matrixWorld.multiplyMatrices(this.root.matrixWorld, this.mesh.matrix); this.rig.root.updateMatrixWorld(true); if (!m.crab) this.springs.step(dt); } else if (!m.crab) this.springs.rest();

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { CourtView, MatchState, SimEvent } from '../../shared/types.ts';
 import { PITCH } from '../../shared/constants.ts';
-import { U, addHit, smooth } from '../render/util.ts';
+import { DRIFT, U, addHit, smooth } from '../render/util.ts';
 import { createBlobs } from '../render/floor.ts';
 import type { CourtHints, Stage } from '../render/stage.ts';
 
@@ -29,7 +29,7 @@ export function toView(b: Built, stage: Stage): CourtView {
       U.uTime.value = time % 3600; U.uWet.value = b.wet ?? 0; goalT += dt; ex += (Math.max(excitement, goalT < 3 ? 1 : 0) - ex) * Math.min(1, dt * 3);
       const fx = U.uFx.value; fx.fill(1); const n = Math.sin(time * 31.7) * Math.sin(time * 13.1) * Math.sin(time * 5.3);
       fx[1] = n > .32 ? .35 : 1; fx[2] = .86 + .14 * Math.sin(time * 6.2); fx[3] = Math.sin(time * 1.7 + 1) * Math.sin(time * 23) > .55 ? .15 : 1; fx[7] = goalT < 3 ? 1 + 1.4 * (Math.sin(goalT * 24) > 0 ? 1 : 0) * (1 - goalT / 3) : .85 + .3 * ex; b.flicker?.(time, fx, ex);
-      blobs.begin(); if (s) { for (const p of s.players) blobs.add(p.x, p.y, p.z, .48); blobs.add(s.ball.x, s.ball.y - .13, s.ball.z, .2); U.uBall.value.set(s.ball.x, s.ball.y, s.ball.z, 1); } else U.uBall.value.y = -9; blobs.end();
+      blobs.begin(); if (s) { for (const [i, p] of s.players.entries()) blobs.add(p.x + (DRIFT[i * 2] || 0), p.y, p.z + (DRIFT[i * 2 + 1] || 0), .48); blobs.add(s.ball.x, s.ball.y - .13, s.ball.z, .2); U.uBall.value.set(s.ball.x, s.ball.y, s.ball.z, 1); } else U.uBall.value.y = -9; blobs.end();
       b.tick?.(dt, time, ex);
     },
     onEvent(e) {
