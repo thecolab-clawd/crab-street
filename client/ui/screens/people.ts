@@ -12,7 +12,7 @@ import { BODIES, CLOTH_COLORS, COSMETICS, EYE_COLORS, HAIR_COLORS, HEAD_SHAPES, 
 import { SUPERS } from '../../../shared/content/powerups.ts';
 import { makeName } from '../content/names.ts';
 import { crewById } from '../content/teams.ts';
-import { head3d } from '../heads.ts';
+import { head3d, POSTER, shot3d, type Crop } from '../heads.ts';
 
 const RARE = ['Common', 'Uncommon', 'Rare', 'Ridiculous'];
 /** Everybody turns out in the player's crew colours; the shirt off their own back only shows where there is no crew. */
@@ -100,6 +100,8 @@ function mixer(c: Ctx, label: string, start: string, look: Appearance, tab: stri
 type LTab = 'ball' | 'super' | 'celebration' | 'clothes';
 const LT: { id: LTab; name: string }[] = [{ id: 'ball', name: 'Balls' }, { id: 'super', name: 'Full Sends' }, { id: 'celebration', name: 'Celebrations' }, { id: 'clothes', name: 'Kit bag' }];
 const WEAR: CosmeticSlot[] = ['hat', 'top', 'shoes', 'hair', 'glasses', 'mask', 'bottom', 'socks', 'wrist', 'neck', 'beard', 'tattoo'];
+/** Where on the body each thing is worn, so the tile is a picture of the thing. */
+const WORN: Partial<Record<CosmeticSlot, Crop>> = { top: 'chest', neck: 'chest', tattoo: 'chest', wrist: 'wrist', bottom: 'legs', socks: 'legs', shoes: 'feet' };
 const BALLART: Record<string, [string, string, string]> = { classic: ['#f3efe4', '#1d1f24', 'pent'], concrete: ['#b9b4a8', '#77736a', 'spot'], neon: ['#1d1f24', '#c8f23c', 'pent'], paua: ['#1a6f8c', '#7be0c3', 'swirl'], wool: ['#d8433a', '#f2b8a8', 'yarn'], gold: ['#d9a520', '#fff0a8', 'pent'], kiwifruit: ['#8a6a35', '#b8955a', 'spot'], disco: ['#c9d3da', '#5f7180', 'grid'], magma: ['#2a1a16', '#ff5a1f', 'swirl'], retro: ['#a0642f', '#5c3414', 'lace'], glitch: ['#27c4b5', '#ff2e9a', 'grid'], jaffa: ['#ff6a1f', '#b8360c', 'spot'] };
 /** Two-ink prints of each ball. */
 export function ballArt(id: string) {
@@ -115,6 +117,10 @@ export function ballArt(id: string) {
 const PATHS: Record<string, string> = { straight: 'M8 50H88', curl: 'M8 78C38 0 72 8 90 48', corkscrew: 'M8 50c8-30 20-30 24 0s16 30 20 0 14-26 18 0 12 14 20 0', dip: 'M8 72C36-6 62 4 90 76', zigzag: 'M8 50l16-26 18 50 16-46 14 34 18-14', split: 'M8 50h26l54-30M34 50h54M34 50l54 30' };
 export const superArt = (id: string) => { const s = SUPERS.find(x => x.id === id) ?? SUPERS[0]; return `<svg viewBox="0 0 100 100" class="superart"><path d="${PATHS[s.path]}" fill="none" stroke="${s.color2}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" transform="translate(3 4)"/><path d="${PATHS[s.path]}" fill="none" stroke="${s.color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`; };
 
+/** Off with whatever would hide the thing on sale. */
+const BARE: Partial<Appearance> = { hat: 'none', mask: 'none', glasses: 'none' };
+/** The crew's shirt hides your own clothes, so it comes off for those; a hat is tried on over what you play in. */
+const wornKit = (slot: string) => slot === 'top' || slot === 'bottom' || slot === 'socks' ? null : crewKit();
 export function locker(c: Ctx, tab0 = 'ball'): Screen {
   let tab = (LT.find(t => t.id === tab0) ?? LT[0]).id, wear: CosmeticSlot = 'hat', cur: CosmeticItem | null = null, sure = '';
   const items = () => (tab === 'clothes' ? cosmeticsFor(wear).filter(i => i.id !== 'none') : COSMETICS.filter(i => i.slot === tab)), key = (i: CosmeticItem) => i.slot + ':' + i.id;
@@ -133,8 +139,8 @@ export function locker(c: Ctx, tab0 = 'ball'): Screen {
     view() {
       const list = items(); cur = cur && list.includes(cur) ? cur : list.find(i => key(i) === c.shell.focusKey) ?? list[0]; const i = cur, own = profile.owns(i.slot, i.id), f = fighterOf(profile.data.active), look = tab === 'clothes' && f.look.species === 'human' ? { ...f.look, [i.slot]: i.id } as Appearance : f.look;
       return h('div.locker', null, head('Locker', '', purse()), t().el, tab === 'clothes' ? h('div.chips', null, WEAR.map(w => foc(h('div.chipb' + (w === wear ? '.cur' : ''), null, w), { k: 'w-' + w, ok: () => { wear = w; cur = null; c.shell.refresh('w-' + w); } }))) : null,
-        h('div.lgrid' + (tab === 'clothes' ? '.sm' : ''), { 'data-scroll': 'lg' + tab + wear }, list.map(x => foc(h('div.it.r' + x.rarity + (profile.owns(x.slot, x.id) ? '.own' : '') + (inUse(x) ? '.use' : ''), null, x.slot === 'ball' ? html(ballArt(x.id), 'art') : x.slot === 'super' ? html(superArt(x.id), 'art') : null, h('b', null, x.name), h('span', null, inUse(x) ? 'In use' : profile.owns(x.slot, x.id) ? 'Yours' : `${x.price}`)), { k: key(x), ok: () => act(x), onfocus: () => { if (cur !== x) { cur = x; if (sure !== key(x)) sure = ''; c.shell.refresh(key(x)); if (x.slot === 'celebration') c.app.previewCelebration('me', x.id); } } }))),
-        tab === 'ball' || tab === 'super' ? h('div.show', { html: tab === 'ball' ? ballArt(i.id) : superArt(i.id) }) : fig({ key: 'me', look, kit: tab === 'clothes' ? null : crewKit(), pose: 'menu', yaw: -.15 }, '', 'position:absolute;right:9rem;bottom:9rem;width:30rem;height:46rem'),
+        h('div.lgrid' + (tab === 'clothes' ? '.sm' : ''), { 'data-scroll': 'lg' + tab + wear }, list.map(x => foc(h('div.it.r' + x.rarity + (profile.owns(x.slot, x.id) ? '.own' : '') + (inUse(x) ? '.use' : ''), null, x.slot === 'ball' ? html(ballArt(x.id), 'art') : x.slot === 'super' ? html(superArt(x.id), 'art') : h('div.art.pic', null, x.slot === 'celebration' ? shot3d(f.look, crewKit(), { crop: 'all', play: x.id, ...POSTER[x.id] }, true) : f.look.species === 'human' ? shot3d({ ...f.look, ...BARE, [x.slot]: x.id } as Appearance, wornKit(x.slot), { crop: WORN[x.slot] ?? 'head' }) : null), h('b', null, x.name), h('span', null, inUse(x) ? 'In use' : profile.owns(x.slot, x.id) ? 'Yours' : `${x.price}`)), { k: key(x), ok: () => act(x), onfocus: () => { if (cur !== x) { cur = x; if (sure !== key(x)) sure = ''; c.shell.refresh(key(x)); if (x.slot === 'celebration') c.app.previewCelebration('me', x.id); } } }))),
+        tab === 'ball' || tab === 'super' ? h('div.show', { html: tab === 'ball' ? ballArt(i.id) : superArt(i.id) }) : fig({ key: 'me', look, kit: tab === 'clothes' ? wornKit(i.slot) : crewKit(), pose: 'menu', yaw: -.15 }, '', 'position:absolute;right:9rem;bottom:9rem;width:30rem;height:46rem'),
         sheet('linfo.s-ink', 'tl', null, big(i.name), h('p', null, i.blurb ?? 'Does what it says.'), h('div.price.sten', null, own ? (inUse(i) ? 'In use' : 'Yours') : sure === key(i) ? 'Press again to buy' : `${i.price} Cred`, h('small', null, RARE[i.rarity]))));
     },
   };

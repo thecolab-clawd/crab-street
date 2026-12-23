@@ -62,7 +62,9 @@ export class MenuScene {
     if (this.blind) return;
     const r = this.stage.renderer, tm = r.toneMapping, ex = r.toneMappingExposure; this.light();
     const soft = this.stage.quality === 'low', pr = Math.min(soft ? 1.5 : 2.5, (devicePixelRatio || 1) * (soft ? 1 : 1.6)); if (Math.abs(r.getPixelRatio() - pr) > .01 || r.domElement.width !== Math.floor(W * pr) || r.domElement.height !== Math.floor(H * pr)) { r.setPixelRatio(pr); r.setSize(W, H, false); this.resized = true; }
-    r.info.reset(); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.05; r.setClearAlpha(0); r.setRenderTarget(null); r.render(this.solo, cam); r.toneMapping = tm; r.toneMappingExposure = ex; r.setClearAlpha(1);
+    r.info.reset(); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.05; r.setClearAlpha(0); r.setRenderTarget(null);
+    r.clear(); // the stage keeps autoClear off: without this the last figure of one screen stays on the canvas for good
+    if (this.figs.size) r.render(this.solo, cam); r.toneMapping = tm; r.toneMappingExposure = ex; r.setClearAlpha(1);
   }
   /** The stage must size its own targets again after we borrowed the canvas. */
   private resized = false;

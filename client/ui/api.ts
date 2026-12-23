@@ -156,6 +156,8 @@ export interface Hud {
   onEvent(e: SimEvent, state: MatchState, config: MatchConfig, localSlots: readonly number[]): void;
   /** It happened, but say nothing: only the first-match tips need to know. */
   learned?(e: SimEvent, state: MatchState, config: MatchConfig, localSlots: readonly number[]): void;
+  /** The one big word of a goal, for the beat before the film unit cuts in, and the score jumping. */
+  scored?(e: SimEvent, state: MatchState, config: MatchConfig): void;
   setVisible(v: boolean): void;
   /** Quick-chat bubble over a body. */
   chat(body: number, phrase: number): void;

@@ -8,7 +8,7 @@ import type { Stage } from '../render/index.ts';
 import type { Hud, HudContext, Project } from '../ui/api.ts';
 import type { InputManager } from '../input/types.ts';
 import type { AudioPort } from './ports.ts';
-import { Cameras, sending } from './cameras.ts';
+import { Cameras, sending, type Pose } from './cameras.ts';
 import { Excitement } from './excitement.ts';
 import { Fx } from './fx/index.ts';
 import { TimeFeel, crack, rumble, tension } from './feel.ts';
@@ -19,7 +19,7 @@ import { SUPERS } from '../../shared/content/powerups.ts';
 import { Overlay } from './overlay.ts';
 import { Recorder } from './recorder.ts';
 import { Show } from './show.ts';
-import { damp, lerp } from './util.ts';
+import { clamp, damp, lerp } from './util.ts';
 import { cloneState, createBall, createCharacter, emptyInput } from './mods.ts';
 
 export interface RunnerDeps {
@@ -41,12 +41,12 @@ export class Runner {
   get state(): MatchState | null { return this.drawn; }
   /** Bodies are built a few per task so the loading card keeps moving. */
   async start(session: MatchSession, devices: ReadonlyMap<number, string>, progress: (f: number) => void) {
-    this.stop(); this.session = session; this.devices.clear(); devices.forEach((v, k) => this.devices.set(k, v)); const c = session.config, q = this.stage.quality, s = session.view(); this.kits = null; this.dress(); this.wallAt = -999; this.sendBy = -1;
+    this.stop(); this.session = session; this.devices.clear(); devices.forEach((v, k) => this.devices.set(k, v)); const c = session.config, q = this.stage.quality, s = session.view(); this.kits = null; this.dress(); this.wallAt = -999; this.sendBy = -1; this.near1 = this.dark = 0; this.struck = 9;
     for (let i = 0; i < s.players.length; i++) { const v = createCharacter(kitted(c.lineup[i].look), c.teams[teamOf(i)].kit, { quality: q, celebration: c.lineup[i].celebration }); this.views.push(v); this.light(i, v); this.looks[i] = c.lineup[i].look; this.stage.scene.add(v.root); progress((i + 1) / (s.players.length + 2)); await nextFrame(); if (this.session !== session) return; }
     this.ball = createBall(c.ball, this.stage); this.stage.scene.add(this.ball.root); const P = this.stage.preset;
     this.fx = new Fx({ scene: this.stage.scene, density: P.particles, shadows: q !== 'low', ghosts: q !== 'low', light: P.lights >= 2, flash: (a, b) => this.stage.flash(a, b) }, c);
     this.rec = new Recorder(s.players.length); this.feel = new TimeFeel(session.online); this.cams.reset(); this.exc.reset(); this.push = 0; this.paused = false;
-    this.show = new Show(c, session.online, this.rec, { overlay: this.overlay, court: () => this.court()!, clear: () => { this.fx?.clear(); }, hint: () => `${this.d.input.glyph('pass', this.devices.get(session.localSlots[0] ?? -1))} skip`, mode: m => this.d.audio.setMode(m), done: () => { if (this.session) this.d.onOver(this.session.view()); }, cheer: t => this.fx?.cheer(t) }, cloneState);
+    this.show = new Show(c, session.online, this.rec, { overlay: this.overlay, court: () => this.court()!, clear: () => { this.fx?.clear(); }, calm: () => this.d.settings().reducedMotion, hint: () => `${this.d.input.glyph('pass', this.devices.get(session.localSlots[0] ?? -1))} skip`, mode: m => this.d.audio.setMode(m), done: () => { if (this.session) this.d.onOver(this.session.view()); }, cheer: t => this.fx?.cheer(t) }, cloneState);
     if (c.mode === 'training') this.show.mode = 'play'; progress(1);
   }
   private inputFor = (slot: number) => {
@@ -66,8 +66,9 @@ export class Runner {
     for (const e of events) this.event(e, live);
     // 2. The film crew may overrule both the camera and the moment being shown.
     const want = sending(live) && !show.cinematic ? 1 : 0; this.push += (want - this.push) * damp(want ? 5 : 2.2, dt);
-    const game = this.cams.update({ state: live, dt: this.paused ? 0 : wdt, local: ss.localSlots, defs: c.controllers, settings: set, aspect: this.stage.camera.aspect, push: set.reducedMotion ? 0 : this.push }), film = show.update(this.paused ? 0 : wdt, live, game, this.paused ? 0 : dt), s = this.drawn = show.state(live), vdt = this.paused ? 0 : film.dt, cam = this.stage.camera;
+    const game = this.cams.update({ state: live, dt: this.paused ? 0 : wdt, local: ss.localSlots, defs: c.controllers, settings: set, aspect: this.stage.camera.aspect, push: set.reducedMotion ? 0 : this.push }), film = show.update(this.paused ? 0 : wdt, live, game, this.paused ? 0 : dt), s = this.drawn = show.state(live), vdt = this.paused ? 0 : film.dt, cam = this.stage.camera, staged = film.pose && !show.onPitch;
     for (const e of show.events()) { fx.onEvent(e, s); this.court()?.onEvent(e); if (e.k === 'shot' || e.k === 'super' || e.k === 'net' || e.k === 'post' || e.k === 'goal') d.audio.onEvent(e.k === 'goal' ? { ...e, k: 'net' } : e, s, c); }
+    this.lean(dt, live, game, show.cinematic, set.reducedMotion);
     if (this.freeCam) { this.freeCam(cam, s); cam.updateMatrixWorld(); } else this.cams.apply(cam, film.pose ?? game, dt, set);
     if (live.ball.owner >= 0) this.freeAt = live.tick;
     // 3. Draw state into every view.
@@ -75,11 +76,11 @@ export class Runner {
     for (let i = 0; i < this.views.length; i++) { const v = this.views[i], p = s.players[i], m = Math.hypot(far.x - p.x, far.y - 1, far.z - p.z) * cam.fov / 40; v.setLod(this.stage.quality === 'low' ? (m < 6 ? 1 : 2) : m < 9 && fine && near[i] <= cut ? 0 : m < 26 ? 1 : 2); const act = show.act(i);
       // A body that fails to pose holds its last one. That is ugly for a moment; ending everybody's match over it would be worse.
       try { if (act) { v.root.position.set(p.x, 0, p.z); v.root.rotation.y = Math.PI / 2 - p.face; v.play(act, vdt, this.time); } else v.update(p, s.ball, vdt, this.time); } catch (e) { if (!this.posed) { this.posed = true; console.error('body', i, 'act', p.act, p.skill, e); } }
-      v.root.visible = !show.hidden(i) && Math.hypot(far.x - p.x, far.z - p.z) > (film.pose ? 1.7 : 1.4) || far.y > 3.4; // nobody walks through the lens on film
-      const see = this.rims[i]?.seen; if (see) { const want = film.pose ? show.seen(i, s, far) : 1; see.value = want === 1 && see.value > .97 ? 1 : lerp(see.value, want, damp(14, dt)); const fl = this.rims[i].fill; fl.value += ((film.pose && show.mode !== 'intro' ? .85 : 0) - fl.value) * damp(film.pose ? 40 : 6, dt); } }
+      v.root.visible = !show.hidden(i) && (show.replaying || far.y > 3.4 || Math.hypot(far.x - p.x, far.z - p.z) > (staged ? 1.7 : 1.4)); // nobody walks through the lens; a replay has settled that already
+      const fl = this.rims[i]?.fill; if (fl) fl.value += ((staged && show.mode !== 'intro' ? .85 : 0) - fl.value) * damp(staged ? 40 : 6, dt); }
     this.windup(live, show.cinematic); if (d.settings().rumble && !this.paused && !show.cinematic) tension(dt, live, d.input, this.devices, this.hum); this.ball.update(s.ball, vdt); const ex = this.exc.update(live, c, dt); if (s.phase === Phase.Over && !show.replaying && !this.paused) fx.confetti(live.score[1] > live.score[0] ? 1 : 0, dt);
     fx.update({ state: s, dt: vdt, camera: cam, settings: set, local: ss.localSlots, views: this.views, cinematic: show.cinematic, blobs: this.stage.quality === 'low' }); this.thrift.update(this.stage.quality, this.court()?.root, [...this.views.map(v => v.root), this.ball.root]); this.court()?.update(this.paused ? 0 : dt, this.time, ex, s);
-    this.stage.setFocus(film.pose && show.mode !== 'play' && show.mode !== 'intro' ? this.sharp(cam, s, cam.position.distanceTo(film.pose.t), dt) : 0);
+    this.stage.setFocus(staged && film.pose && show.mode !== 'play' && show.mode !== 'intro' ? this.sharp(cam, s, cam.position.distanceTo(film.pose.t), dt) : 0);
     this.rx.setFromMatrixColumn(cam.matrixWorld, 0); const me = live.controls.find(k => k.slot === ss.localSlots[0]);
     d.audio.setListener({ x: cam.position.x, y: cam.position.y, z: cam.position.z, rx: this.rx.x, rz: this.rx.z, me: ss.localSlots.length === 1 ? me?.body : undefined }); d.audio.setIntensity(ex); d.audio.update(dt, live, ex, c);
     this.overlay.names(show.plates(this.project)); this.overlay.update(this.paused ? 0 : dt);
@@ -87,8 +88,8 @@ export class Runner {
   }
   private event(e: SimEvent, s: MatchState) {
     const ss = this.session!, c = ss.config, { feel, cams, d } = this, mine = (i: number) => i >= 0 && s.controls.some(k => k.body === i && ss.localSlots.includes(k.slot)), near = mine(e.p) || mine(e.q);
-    if (!this.show!.replaying) this.fx!.onEvent(e, s); this.court()?.onEvent(e); this.exc.onEvent(e); this.show!.onEvent(e, s); d.audio.onEvent(e, s, c); if (c.mode === 'training' || (e.k !== 'goal' && e.k !== 'super' && e.k !== 'over')) d.hud()?.onEvent(e, s, c, ss.localSlots); else if (e.k === 'super') d.hud()?.learned?.(e, s, c, ss.localSlots);
-    // Those three are told by the film unit, off the centre of the screen.
+    if (!this.show!.replaying) this.fx!.onEvent(e, s); this.court()?.onEvent(e); this.exc.onEvent(e); this.show!.onEvent(e, s); d.audio.onEvent(e, s, c); if (c.mode === 'training' || (e.k !== 'goal' && e.k !== 'super' && e.k !== 'over')) d.hud()?.onEvent(e, s, c, ss.localSlots); else if (e.k === 'super') d.hud()?.learned?.(e, s, c, ss.localSlots); else if (e.k === 'goal') d.hud()?.scored?.(e, s, c);
+    // One voice each: the HUD shouts the word, then the film unit names the scorer. A FULL SEND and full time belong to the film unit alone.
     if (d.settings().rumble) rumble(e, s, d.input, this.devices);
     // Hit-stop is short and rare enough to be felt rather than noticed.
     switch (e.k) {
@@ -96,15 +97,22 @@ export class Runner {
       case 'shot': { // Met first time, and best of all off the wall: the one thing in ordinary play that stops the clock.
         const once = s.tick - this.freeAt > 3 && e.p >= 0, off = once && s.tick - this.wallAt < 80; if (once && e.v > .3) { const k = off ? 1 : .35; this.fx!.sweet(s.ball, k); feel.hit(off ? .075 : .045); cams.kick(off ? .8 : .35); cams.shake(off ? .34 : .2); this.exc.gasp(off ? .35 : .12); if (mine(e.p) && d.settings().rumble) crack(d.input, this.devices.get(s.controls.find(k => k.body === e.p)!.slot), k); }
         else { if (e.v > .7) feel.hit(.03); cams.shake(.06 + e.v * .16); } break; }
-      case 'super': feel.hit(.09); feel.ramp(.32, .22, .4); cams.shake(.65); cams.kick(1); break;
+      case 'super': this.struck = 0; feel.hit(.09); feel.ramp(.32, .22, .4); cams.shake(.65); cams.kick(1); break;
       case 'tackle': if (near) feel.hit(.04); cams.shake(near ? .24 : .06); break; case 'fall': if (near) cams.shake(.16); break;
       case 'nutmeg': feel.hit(.06); feel.ramp(.4, .16, .3); cams.kick(.7); break;
       case 'post': feel.hit(.06); cams.shake(.4); cams.kick(.45); this.exc.gasp(.3); break; case 'save': feel.hit(.04); cams.shake(.25); break; case 'cage': cams.shake(e.v * .12); if (this.near(e, s)) { this.exc.gasp(.45); cams.kick(.35); } break;
-      case 'goal': feel.hit(.07); feel.ramp(.35, .28, .3); cams.shake(.85); cams.kick(1); break;
+      case 'goal': feel.hit(.09); feel.ramp(.35, .28, .3); cams.shake(.85); cams.kick(1); break;
     }
   }
   /** Hit the boards beside or above the goal, off a real shot: everybody breathes in. */
   private near(e: SimEvent, s: MatchState) { return e.v > .45 && Math.abs(e.x) > PITCH.halfL - .7 && Math.abs(e.z) < PITCH.goalHalfW + 1.1 && s.ball.last >= 0 && attackDir(teamOf(s.ball.last)) * e.x > 0 && s.phase === Phase.Play; }
+  /** A FULL SEND winds up in a darkened street with the lens leaning in on one man; the boot lands, it goes black round him for a fifth of a second, and the lights come back with the ball already gone. */
+  private near1 = 0; private dark = 0; private struck = 9; private spot = { x: 0, y: 0 };
+  private lean(dt: number, s: MatchState, game: Pose, film: boolean, calm: boolean) {
+    if (this.paused) return; const i = film || s.phase !== Phase.Play || s.ball.superT > 0 ? -1 : s.players.findIndex((p, k) => p.act === Act.FullSend && s.ball.owner === k), wind = i >= 0 ? clamp(s.players[i].actT / 34) : 0; this.struck += dt;
+    this.near1 += ((i >= 0 && !calm ? (this.session!.localSlots.length > 1 ? .12 : .3) : 0) - this.near1) * damp(i >= 0 ? 5 : 3.2, dt); const n = this.near1, b = s.ball; if (n > .002) { game.p.set(lerp(game.p.x, b.x, n), lerp(game.p.y, 1.6, n * .8), lerp(game.p.z, b.z, n)); game.t.set(lerp(game.t.x, b.x, n * 1.6), lerp(game.t.y, .95, n * 1.6), lerp(game.t.z, b.z, n * 1.6)); }
+    const want = film ? 0 : i >= 0 ? .5 * wind : this.struck < .2 ? .78 : 0; this.dark += (want - this.dark) * damp(want > this.dark ? 30 : 9, dt); if (this.dark > .01 && (i >= 0 || this.struck < .05)) this.project(b.x, .9, b.z, this.spot); this.overlay.hush(this.dark * (calm ? .5 : 1), this.spot.x, this.spot.y);
+  }
   /** The name of a FULL SEND belongs to the wind-up, while there is time to read it, and is gone when the ball goes. */
   private windup(s: MatchState, film: boolean) {
     const i = film || s.phase !== Phase.Play || s.ball.superT > 0 ? -1 : s.players.findIndex((p, k) => p.act === Act.FullSend && s.ball.owner === k); if (i === this.sendBy) return; const c = this.session!.config; this.sendBy = i;
@@ -115,7 +123,7 @@ export class Runner {
   /** Team-coloured edge light; the keepers' black suits need it most. */
   /** What a focus puller would hold: the nearest person near the middle of the picture, else whatever the shot is aimed at. */
   private pulled = 0; private sharp(cam: THREE.PerspectiveCamera, s: MatchState, aim: number, dt: number) {
-    let best = 1e9, d = aim; cam.updateMatrixWorld(); for (let i = 0; i < this.views.length; i++) { if (!this.views[i].root.visible || (this.rims[i]?.seen.value ?? 1) < .9) continue; const p = s.players[i], v = this.rx.set(p.x, 1.1, p.z), far = v.distanceTo(cam.position); v.project(cam); if (v.z > 1 || Math.abs(v.x) > .62 || Math.abs(v.y) > .9) continue; const k = far * (1 + Math.abs(v.x)); if (k < best && far < aim * 1.8 + 2) { best = k; d = far; } }
+    let best = 1e9, d = aim; cam.updateMatrixWorld(); for (let i = 0; i < this.views.length; i++) { if (!this.views[i].root.visible) continue; const p = s.players[i], v = this.rx.set(p.x, 1.1, p.z), far = v.distanceTo(cam.position); v.project(cam); if (v.z > 1 || Math.abs(v.x) > .62 || Math.abs(v.y) > .9) continue; const k = far * (1 + Math.abs(v.x)); if (k < best && far < aim * 1.8 + 2) { best = k; d = far; } }
     return this.pulled = this.pulled && Math.abs(this.pulled - d) < 9 ? lerp(this.pulled, d, damp(7, dt)) : d;
   }
   private light(i: number, v: CharacterView) { const r = addRim(v), alt = this.session!.config.time === 'alt'; r.color.value.set(beacon(this.kits![teamOf(i)])).lerp(new THREE.Color('#ffffff'), .25); r.power.value = (i >= OUTFIELD ? 1.25 : .85) * (alt ? 1.35 : 1); this.rims[i] = r; }

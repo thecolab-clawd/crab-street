@@ -5,6 +5,7 @@ import { TEAM_SIZE, teamOf } from '../../../shared/constants.ts';
 import { crest } from '../art.ts';
 import { big, button, fig, g, h, html, scrawl, sheet, tape } from '../kit.ts';
 import type { Ctx } from '../ctx.ts';
+import { standing } from '../../game/util.ts';
 import { credFor, profile } from '../../profile.ts';
 import { DIFFS } from '../content/modes.ts';
 import { TOUR } from '../content/tour.ts';
@@ -61,10 +62,10 @@ export function results(c: Ctx, s: MatchState, cfg: MatchConfig): Screen {
     enter() { if (online) off = c.app.online.on(e => { if (e.t === 'state' && e.state.phase === 'lobby' && c.shell.top?.id === 'results') c.go.lobby(); else if (e.t === 'state' && c.shell.top?.id === 'results') c.shell.refresh(); }); }, leave() { off?.(); },
     tick(dt) { if (shown >= pay.total) return; shown = Math.min(pay.total, shown + Math.max(1, pay.total * dt / .8)); const e = document.getElementById('credsum'); if (e) e.textContent = '+' + Math.round(shown); if (shown >= pay.total) c.shell.sfx('coin'); },
     prompts: () => [['ok', 'Choose'], ['back', 'Done', () => c.shell.goBack()]],
-    back: () => h('div.tb', null, h('div.dots', { style: 'left:0;right:0;bottom:0;height:75%;--c:' + (won || versus ? 'var(--ink)' : 'var(--hot)') }), big(word, 'rw worn mis')),
+    back: () => h('div.tb', null, h('div.dots', { style: 'left:0;right:0;bottom:0;height:75%;--c:' + (won || versus ? 'var(--ink)' : 'var(--hot)') }), h('div.stand'), big(word, 'rw worn mis')),
     view: () => h('div.results', null, h('div.rs', null, [0, 1].map(i => h('div.rt', { style: `background:${cfg.teams[i].kit.primary};color:${cfg.teams[i].kit.secondary}` }, html(crest(cfg.teams[i].kit.crest)), h('span', null, cfg.teams[i].short), big(String(s.score[i]))))),
       sheet('rtab', 'trbl', null, h('div.rr.hd', null, ['', 'Goals', 'Assists', 'Tackles', 'Megs', 'Tricks'].map(x => h('span', null, x))), [0, 1, 2, 3, 4, 5].map(i => { const ctl = cfg.controllers.find(k => (k.scope === 'player' ? k.body === i : s.controls.find(q => q.slot === k.slot)?.body === i)), x = s.stats[i]; return h('div.rr' + (i === 3 ? '.cut' : ''), { style: `--t:${cfg.teams[teamOf(i)].kit.primary}` }, h('b', null, cfg.lineup[i].name, ctl && humans > 1 ? h('i', { style: `background:${ctl.color}` }, ctl.name) : null), [x.goals, x.assists, x.tackles, x.megs, x.tricks].map(v => h('span' + (v ? '' : '.z'), null, String(v)))); })),
-      fig({ key: 'hero', look: line.look, kit: cfg.teams[teamOf(hero)].kit, pose: line.celebration, yaw: -.2 }, '', 'position:absolute;right:20rem;bottom:4rem;width:26rem;height:47rem'),
+      fig({ key: 'hero', look: line.look, kit: cfg.teams[teamOf(hero)].kit, pose: standing(line.celebration, hero), yaw: -.2 }, '', 'position:absolute;right:16.5rem;bottom:5rem;width:26rem;height:46rem'),
       h('div.aw', null, star.map((a, i) => h('div.awd.pop', { style: `transform:rotate(${[-2, 1.5, -1, 2][i]}deg)` }, h('span.sten', null, a.t), h('b', null, cfg.lineup[a.i].name)))),
       sheet('pay.s-white', 'trbl', null, h('div.sten', null, 'Cred'), pay.lines.map(l => h('div.pl', null, h('span', null, l[0]), h('b', null, (l[1] < 0 ? '' : '+') + l[1]))), h('div.big', { id: 'credsum' }, '+' + Math.round(shown)), gift ? scrawl('and a ball: ' + gift) : null),
       tm ? h('div.rq', null, scrawl(`"${won ? tm.won : tm.lost}"`)) : forfeit !== null ? h('div.rq', null, scrawl(won ? 'They walked off. It is yours, whatever that says.' : 'You were gone too long. They took the win.')) : null,

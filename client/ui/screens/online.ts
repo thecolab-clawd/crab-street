@@ -8,6 +8,7 @@ import { makeName } from '../content/names.ts';
 import { DIFFS, MODES, modeById } from '../content/modes.ts';
 import { crewById } from '../content/teams.ts';
 import { QUICK_CHAT } from '../content/chat.ts';
+import { ROSTER } from '../../../shared/content/roster.ts';
 import { COURTS } from '../../../shared/content/courts.ts';
 import { BALLS } from '../../../shared/content/balls.ts';
 
@@ -73,7 +74,7 @@ export function lobby(c: Ctx): Screen {
       const mine = s.seats[s.mySeat], host = !!mine?.host, opt = s.options, duel = s.seats.length === 2, boss = host && !s.quick && !!o.kick, idle = s.phase === 'lobby' || s.phase === 'starting', left = duel ? [0] : [0, 1, 2], right = duel ? [1] : [3, 4, 5];
       const remove = (i: number, name: string) => { const k = i + name; if (boot !== k) { boot = k; bootT = 4; return c.shell.refresh(); } boot = ''; o.kick!(i); c.shell.refresh('ready'); if (!s.locked) c.shell.toast('Gone. Lock the room if they keep coming back.'); };
       const seat = (i: number) => { const p = s.seats[i], kit = s.teams[left.includes(i) ? 0 : 1].kit; return h('div.seat' + (p?.ready ? '.rd' : '') + (p?.you ? '.you' : ''), { style: `--c:${p?.color ?? '#8b8172'}` },
-        p ? fig({ key: 's' + i, look: p.look, kit, pose: p.ready ? 'fistpump' : 'menu', yaw: left.includes(i) ? .3 : -.3, z: i % 3 === 1 ? 2 : 1 }, 'sf') : h('div.sf.gone.sten', null, duel ? 'Nobody yet' : 'Bot'),
+        p ? fig({ key: 's' + i, look: p.look, kit, pose: p.ready ? 'fistpump' : 'menu', yaw: left.includes(i) ? .3 : -.3, z: i % 3 === 1 ? 2 : 1 }, 'sf') : duel ? h('div.sf.gone.sten', null, 'Nobody yet') : fig({ key: 'b' + i, look: ROSTER[(i * 5 + 2) % ROSTER.length].look, kit, pose: 'idle', yaw: left.includes(i) ? .3 : -.3, z: 1, dim: true }, 'sf'),
         bubbles.has(i) ? h('div.bub', null, bubbles.get(i)!.t) : null,
         p && boss && idle && !p.you ? foc(h('div.sn.rm', { 'aria-label': `Remove ${p.name}` }, h('b', null, boot === i + p.name ? 'Sure?' : p.name), h('span', null, boot === i + p.name ? 'Press again to remove' : !p.connected ? 'Dropped out' : p.ready ? 'Ready' : 'Faffing about'), h('em', null, 'Remove')), { k: 'seat' + i, ok: () => remove(i, p.name) })
           : p ? h('div.sn', null, h('b', null, p.name), h('span', null, !p.connected ? 'Dropped out' : p.ready ? 'Ready' : 'Faffing about', p.host ? ', host' : ''), h('i', { 'data-ping': i }, p.ping >= 0 ? p.ping + ' ms' : ''))

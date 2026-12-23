@@ -28,6 +28,7 @@ export class TouchPad {
     const pause = document.createElement('button'); pause.className = 't-pause'; pause.setAttribute('aria-label', 'Pause'); pause.innerHTML = '<i></i><i></i>'; this.root.append(pause);
     pause.addEventListener('click', () => { this.onUse(); this.onStart(); });
     this.root.addEventListener('contextmenu', e => e.preventDefault());
+    this.context({ hasBall: false, defending: false, scope: 'team', superReady: false, held: false } as ReadContext); // the first real reading comes after the walk-on; blank buttons until then look broken
 
     left.addEventListener('pointerdown', e => {
       if (this.stickId >= 0) return; this.onUse(); this.stickId = e.pointerId; left.setPointerCapture(e.pointerId);
