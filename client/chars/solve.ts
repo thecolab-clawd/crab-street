@@ -112,7 +112,7 @@ export class Skeleton {
     q2.setFromAxisAngle(Z, m * lift).multiply(q3.setFromAxisAngle(Y, -m * fwd)); b[B['clav' + s]].quaternion.copy(q2);
     q1.copy(q2).invert().multiply(q3.setFromAxisAngle(X, -F)).multiply(q2.setFromAxisAngle(Z, m * A)).multiply(q3.setFromAxisAngle(Y, m * T)).multiply(down[s]); b[B['uarm' + s]].quaternion.copy(q1);
     if (this.trunk) { const d = b[B['dlt' + s]].position.copy(b[B['uarm' + s]].position); d.x -= m * 0.02 * hang; d.y -= 0.012 * hang; } // the shoulder muscle slides down with a hanging arm
-    b[B['farm' + s]].quaternion.copy(up[s]).multiply(q3.setFromAxisAngle(X, -Math.max(0.05, E))).multiply(q2.setFromAxisAngle(Y, m * W * 0.5)).multiply(down[s]);
+    b[B['farm' + s]].quaternion.copy(up[s]).multiply(q3.setFromAxisAngle(X, -clamp(E, 0.05, 2.5))).multiply(q2.setFromAxisAngle(Y, m * W * 0.5)).multiply(down[s]);
     b[B['hand' + s]].quaternion.copy(up[s]).multiply(q3.setFromAxisAngle(Y, m * W * 0.5)).multiply(q2.setFromAxisAngle(Z, -m * H)).multiply(down[s]);
     // Fingers curl towards the palm: about the forward axis once the hand hangs down.
     const c1 = grip * 1.35, c2 = grip * 1.75, i1 = c1 * (1 - point), i2 = c2 * (1 - point); const curl = (n: string, a: number) => b[B[n + s]].quaternion.setFromAxisAngle(Z, -m * a);

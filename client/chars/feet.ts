@@ -114,7 +114,7 @@ export class Feet {
     if (go) {
       this.stance = lerp(keys(sp, STANCE), lerp(keys(sp, [0, 0.6, 1.5, 0.46, 3, 0.4, 4, 0.34]), keys(sp, [0, 0.62, 2, 0.5, 4, 0.4]), back * (1 - side)), odd);
       if (T && T.every > 0 && T.tau < 0.5) { // steps fall in with the touches: the foot that plays the ball is coming through as it does
-const st = this.stance, nat = clamp(hz, 1.4, 3.2), need = st + 0.76 * (1 - st) - this.phase - T.foot * 0.5, n = Math.round(nat * T.tau - need); hz = clamp((need + n) / Math.max(T.tau, 0.05), nat * 0.8, nat * 1.45); // whole strides are added or dropped before the rhythm is bent
+const st = this.stance, nat = clamp(hz, 1.4, 3.2), need = st + 0.76 * (1 - st) - this.phase - T.foot * 0.5, n = Math.round(nat * T.tau - need); hz = clamp((need + n) / Math.max(T.tau, 0.05), nat * 0.85, Math.max(nat * 1.45, 3)); // whole strides are added or dropped before the rhythm is bent
       }
       this.stance = clamp(Math.min(this.stance, (0.98 * this.leg * hz) / Math.max(sp, 0.01)), 0.16, 0.66); this.phase = (this.phase + hz * dt) % 1; this.hz = hz;
     }
@@ -136,7 +136,7 @@ const st = this.stance, nat = clamp(hz, 1.4, 3.2), need = st + 0.76 * (1 - st) -
           const pt = lerp(0.3 * hump(0, 0.35, 0.9, v) + land * ss(0.6, 1, v), at('p', v) * lerp(1, f.full, 1 - ss(0.75, 1, v)), fwd);
           const t: FootPose = { x: lead.x + dx * cv + (a.x - (lead.x + dx * c0)) * k + sd * 0.025 * hump(0.15, 0.45, 0.8, v), y: Math.max(a.y * (1 - ss(0, 0.6, v)) + yk, 0.024 * ss(0, 0.12, v) * (v >= 1 && !(T && f.near > 0.12) ? 0 : 1)), z: lead.z + dz * cv + (a.z - (lead.z + dz * c0)) * k, pitch: lerp(a.pitch, pt, ss(0, 0.22, v)), yaw: lerp(a.yaw, 0.06 + g.toes * 0.6 + 0.2 * side, ss(0, 0.6, v)), roll: a.roll * (1 - v) };
           if (T) this.meet(t, i, T); this.show(i, t, ss(0.6, 0.97, v) * (T ? 1 - f.near : 1)); // a foot out at the ball bears no weight
-          if (v >= 1 && !(T && f.near > 0.12)) { f.wyaw = this.yaw + f.cur.yaw * sd; this.pin(f); f.off = { ...zero(), y: f.cur.y, pitch: 0, roll: f.cur.roll }; f.ov = zero(); f.ot = 0; f.od = 0.05; f.from = { ...f.cur }; f.air = 0; }
+          if (v >= 1 && !(T && f.near > (this.f[1 - i].planted ? 0.12 : 0.5))) { f.wyaw = this.yaw + f.cur.yaw * sd; this.pin(f); f.off = { ...zero(), y: f.cur.y, pitch: 0, roll: f.cur.roll }; f.ov = zero(); f.ot = 0; f.od = 0.05; f.from = { ...f.cur }; f.air = 0; }
           continue;
         }
         const q = u >= 0.5 ? 0 : clamp(u >= 0 ? 1 : fr / st), push = lerp(lerp(0.72, 1.08, this.run), 0.3 * (1 - back), odd); let yw = wrapPi(f.wyaw - this.yaw) * sd; yw = clamp(yw, -0.85, 1.2);

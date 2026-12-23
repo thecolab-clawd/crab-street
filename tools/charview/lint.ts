@@ -87,7 +87,7 @@ class Probe {
     /* is the foot on the ball when the ball is played? The last tick before it leaves is the contact picture. */
     if (!play && this.last) {
       const o = this.last.p, kick = p.act >= 1 && p.act <= 7 && p.hit === 1 && !(o.act === p.act && o.hit === 1), head = kick && p.act === 5, planned = o.touch <= 1, touch = p.act === 0 && p.touch > o.touch && p.foot !== o.foot && f.b.owner >= 0 && Math.hypot(f.b.x - p.x, f.b.z - p.z) < 1.7;
-      if (kick) { const g = head ? this.prevHead : this.prevGap[p.foot]; N((head ? 'head' : ACT[p.act]) + ' contact mm', Math.abs(g) * 1000, Math.abs(g) > 0.03, Math.abs(g) * 1000); }
+      if (kick) { const g = head ? this.prevHead : p.act === 7 ? Math.min(...this.prevGap) /* either foot: the sim swaps them during the wind-up */ : this.prevGap[p.foot]; N((head ? 'head' : ACT[p.act]) + ' contact mm', Math.abs(g) * 1000, Math.abs(g) > 0.03, Math.abs(g) * 1000); }
       if (touch) { const g = Math.min(Math.abs(this.prevGap[0]), Math.abs(this.prevGap[1])); N(planned ? 'dribble contact mm' : 'sudden touch mm', Math.abs(g) * 1000, Math.abs(g) > 0.03); }
       if (p.act === 14 && o.act !== 14) { const g = Math.min(this.prevGap[0], this.prevGap[1], this.prevHead, this.trunk(this.last.b)); N('trap contact mm', Math.max(0, g) * 1000, g > 0.05); }
       if (p.act === 13 && p.actT > 3 && f.b.y < 0.4) { const g = Math.min(this.gap(0, f.b), this.gap(1, f.b)); N('skill gap mm', Math.max(0, g) * 1000, g > 0.1); if (g < -0.035) N('skill foot in ball mm', -g * 1000, true); else N('skill foot in ball mm', Math.max(0, -g * 1000), false); }

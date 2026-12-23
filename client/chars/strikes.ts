@@ -80,12 +80,12 @@ const BIKE: Clip = { // turned over backwards; the free knee throws the body up,
 };
 export function bicycle(m: Motion, s: PlayerState, M: Memo, t: number, foot: number) {
   const { p } = m, sg = foot ? -1 : 1; carry(m); playClip(p, BIKE, t); face(p, t < 14 ? 'effort' : t < 30 ? 'cheeky' : 'joy'); const th = p[PK.rootRX], c = Math.cos(th), n = Math.sin(th), hips = m.hipH + 0.025;
-  if (t <= 0 || !M.con) { M.at = m.ahead(Math.max(0, -t)); const [x, y, z] = M.at, f = touchAt(m, foot, 'laces', [clamp(x, -0.4, 0.4), y, clamp(z, -0.3, 0.75)], -1.72 + 0.42, 0, 0); M.con = { ...f, y: f.y + Math.sin(1.3) * 0.165 }; }
+  if (t <= 0 || !M.con) { M.at = m.ahead(Math.max(0, -t)); const [x, y, z] = M.at, f = touchAt(m, foot, 'laces', [clamp(x, -0.4, 0.4), y, clamp(z, -0.3, 0.75)], -1.72 + 0.42, 0, 0); M.con = { ...f, y: f.y + Math.sin(1.3) * m.shoe.heel /* upside down there is no floor for the heel to rock on */ }; }
   // Pelvis: hung a leg's length from the ball at contact, on the floor a moment after, whatever the sim's jump is doing underneath.
   const a = M.con, reach = m.leg + 0.02, cc = Math.cos(-1.72), sn = Math.sin(-1.72), hy = a.y + m.shoe.sole - (0.06 * cc - reach * sn), hz = a.z - (0.06 * sn + reach * cc), w = ss(-9, 0, t), g = m.airborne, floor = 0.15;
   const y = t <= 0 ? lerp(hips, hy, w) : keys(t, [0, hy, 4, hy - 0.06, 12, floor, 18, floor + 0.01, 23, 0.25, 28, hips * 0.48, 33, hips * 0.78, 39, hips]) - g * ss(1, 9, t), z = (t <= 0 ? hz * w : hz * (1 - ss(4, 28, t))); p[PK.rootY] = y - hips; p[PK.rootZ] = z; p[PK.rootX] = (a.x - m.hipW * sg) * w * (1 - ss(4, 26, t)); p[PK.hipY] = 0; p[PK.hipZ] = 0; p[PK.hipX] = 0; if (t < 20) p[PK.hipRX] = 0;
   hand(p, foot ? 'L' : 'R', 0.42 * -sg, 0.05 - g, -0.24, hump(15, 21, 32, t)); // up over one hand
-  if (t > 23) { m.feet.put(foot, 'land', { x: 0.17 * sg, y: 0, z: 0.24, yaw: 0.25 }, 0.12, ss(23, 29, t)); m.feet.put(1 - foot, 'land', { x: -0.16 * sg, y: 0, z: lerp(0.12, -0.06, ss(25, 33, t)), pitch: 0.5 * ss(25, 33, t), yaw: 0.3 }, 0.12, ss(23, 29, t)); return; }
+  if (t > 23) { m.feet.put(foot, 'land', { x: 0.17 * sg, y: 0.12 * hump(23, 26, 31, t), z: 0.24, yaw: 0.25 }, 0.12, ss(23, 29, t)); m.feet.put(1 - foot, 'land', { x: -0.16 * sg, y: 0.1 * hump(23, 27, 33, t), z: lerp(0.12, -0.06, ss(25, 33, t)), pitch: 0.5 * ss(25, 33, t), yaw: 0.3 }, 0.12, ss(23, 29, t)); return; }
   // Absolute foot -> the leaning body's own frame, since the legs ride with it.
   const own = (yy: number, zz: number): [number, number] => { const dy = yy - y, dz = zz - z; return [dy * c + dz * n + hips, -dy * n + dz * c]; }, [ky, kz] = own(a.y + m.shoe.sole, a.z), hit = ss(-3.4, 0, t);
   if (t > -8) {
@@ -109,7 +109,7 @@ const SEND: Clip = {
   armFR: [-35, 0, -28, -0.3, -13, -0.1, -4, 0.75, -1.5, 0.6, 1, -0.4, 5, -1.25, 11, -1.15, 22, 0], armAR: [-35, 0.3, -13, 0.8, -4, 1.0, 5, 0.9, 11, 1.1, 22, 0.25], armER: [-35, 0.9, -20, 1.5, -4, 1.6, 3, 0.4, 11, 0.3, 22, 0.5], gripR: [-35, 0.5, -24, 1, 4, 1, 22, 0.3], armCL: [-35, 0, -4, 0.18, 3, 0, 22, 0], armCR: [-35, 0, -4, 0.14, 3, 0, 22, 0],
 };
 export function fullSend(m: Motion, s: PlayerState, M: Memo) {
-  const t = s.actT - (CONTACT[Act.FullSend] - 1), i = s.foot, sg = i ? 1 : -1, { p, feet } = m; carry(m); clip(p, SEND, t, i); face(p, t < -14 ? 'cheeky' : 'effort', t < -14 ? 1 : ss(-14, -6, t)); if (t > 11) face(p, 'joy', ss(11, 16, t));
+  const t = s.actT - (CONTACT[Act.FullSend] - 1), i = (M.kind ||= s.foot ? 'R' : 'L') === 'R' ? 1 : 0 /* the sim swaps feet with every little touch; a wind-up this long is made on one of them */, sg = i ? 1 : -1, { p, feet } = m; carry(m); clip(p, SEND, t, i); face(p, t < -14 ? 'cheeky' : 'effort', t < -14 ? 1 : ss(-14, -6, t)); if (t > 11) face(p, 'joy', ss(11, 16, t));
   const shake = ss(-13, -3, t) * (t < -1.5 ? 1 : 0); add(p, { chRZ: Math.sin(t * 2.9) * 0.018 * shake, hipX: Math.sin(t * 3.3) * 0.006 * shake, armAL: Math.sin(t * 3.1) * 0.05 * shake });
   if (t <= 0 || !M.con) { M.at = m.ahead(Math.max(0, Math.min(8, -t))); M.con = touchAt(m, i, 'laces', [clamp(M.at[0], -0.6, 0.6), M.at[1], clamp(M.at[2], 0.1, 0.95)], 0.8, 0.05); } const c = M.con;
   if (t < 9) feet.plantAt(1 - i, clamp(c.x + 0.24 * sg, -0.44, 0.44), clamp(M.at[2] - 0.06, 0.0, 0.62), 0.12, 0.13, t > 1 ? 0.85 * ss(1, 5, t) : 0, t < -8 ? 'set' : 'plant'); else feet.put(1 - i, 'fly', { x: 0.15 * sg, y: 0.02 * hump(8, 10, 13, t), z: 0.05, pitch: 0.4 * (1 - ss(10, 14, t)), yaw: 0.2 }, 0.1, ss(10, 13, t));
