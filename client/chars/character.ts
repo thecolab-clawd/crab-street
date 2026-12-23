@@ -40,9 +40,11 @@ export class Character implements CharacterView {
 
   update(p: PlayerState, b: BallState, dt: number, time: number) {
     this.root.position.set(p.x, p.y, p.z); this.root.rotation.y = this.actor.heading(p, dt); if (Math.hypot(p.x - this.lastX, p.z - this.lastZ) > 0.7 + 14 * dt) this.springs.jump(); this.lastX = p.x; this.lastZ = p.z;
-    if (this.actor.sim(p, b, dt, time, this.root.rotation.y, this.celebration)) this.draw(dt, time); // false: paused, or a second draw of the same instant
+    if (this.actor.sim(p, b, dt, time, this.root.rotation.y, this.celebration)) { this.stand(); this.draw(dt, time); } // false: paused, or a second draw of the same instant
   }
-  play(name: string, dt: number, time: number) { this.actor.show(name, dt, time, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y }); this.draw(dt, time); }
+  play(name: string, dt: number, time: number) { this.actor.show(name, dt, time, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y }); this.stand(); this.draw(dt, time); }
+  /** Friends close the last stride to the scorer on their own; the game does not need to know. */
+  private stand() { const o = this.actor.shift; this.mesh.position.set(o.x, 0, o.y); this.mesh.rotation.y = o.z; }
   private draw(dt: number, time: number) {
     const m = this.actor.m; if (m.crab) this.crab(this.pose, time); this.solve(m.look, this.actor.blink); if (!m.crab) this.pull.read(this.rig.bones, this.built.joints, dt); const rich = this.quality !== 'low' && this.lod < 2;
     if (rich) { this.root.updateWorldMatrix(true, false); this.mesh.updateMatrix(); this.mesh.matrixWorld.multiplyMatrices(this.root.matrixWorld, this.mesh.matrix); this.rig.root.updateMatrixWorld(true); if (!m.crab) this.springs.step(dt); } else if (!m.crab) this.springs.rest();
