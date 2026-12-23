@@ -6,11 +6,11 @@ import { h } from './kit.ts';
 
 const SIZE = 176, KEEP = 90, INK = '#14110f';
 /** Which part of somebody the picture is of, and what he is caught doing. */
-export type Crop = 'head' | 'chest' | 'legs' | 'feet' | 'wrist' | 'all'; export interface View { crop?: Crop; play?: string; at?: number; yaw?: number; }
+export type Crop = 'head' | 'chest' | 'legs' | 'feet' | 'wrist' | 'all'; export interface View { crop?: Crop; play?: string; at?: number; yaw?: number; /** height to centre on, when he is off the ground */ mid?: number; }
 /** Metres of him that fit the frame, and the height it is centred on. */
 const CROPS: Record<Exclude<Crop, 'head'>, [number, number]> = { chest: [.98, 1.24], legs: [.94, .6], feet: [.5, .13], wrist: [.62, .98], all: [2.3, 1.02] };
 /** Every celebration at the moment you would put on a poster: seconds in, and how far to turn him so the shape reads. */
-export const POSTER: Record<string, View> = { kneeslide: { at: 1.2, yaw: .7 }, aeroplane: { at: 1, yaw: .25 }, robot: { at: 2.3, yaw: .2 }, backflip: { at: .72, yaw: 1.25 }, shrug: { at: 1.1, yaw: 0 }, worm: { at: 1.4, yaw: 1.35 }, fistpump: { at: .28, yaw: .5 }, floss: { at: .22, yaw: 0 }, bow: { at: 2, yaw: 1.1 }, sheepshear: { at: .5, yaw: 1 }, teatime: { at: 2.4, yaw: .5 }, crabwalk: { at: .45, yaw: 0 } };
+export const POSTER: Record<string, View> = { kneeslide: { at: 1.2, yaw: .7 }, aeroplane: { at: 1, yaw: .25 }, robot: { at: 2.3, yaw: .2 }, backflip: { at: .72, yaw: 1.25, mid: 1.62 }, shrug: { at: 1.1, yaw: 0 }, worm: { at: 1.4, yaw: 1.35 }, fistpump: { at: .28, yaw: .5 }, floss: { at: .22, yaw: 0 }, bow: { at: 2, yaw: 1.1 }, sheepshear: { at: .5, yaw: 1 }, teatime: { at: 2.4, yaw: .5 }, crabwalk: { at: .45, yaw: 0 } };
 interface Job { key: string; look: Appearance; kit: Kit | null; view: View; }
 const done = new Map<string, HTMLCanvasElement>(), waiting = new Map<string, Set<HTMLCanvasElement>>(), queue: Job[] = [];
 let running = false;
@@ -47,7 +47,7 @@ async function run() {
       try {
         const v = createCharacter(j.look, j.kit, { quality: 'medium' }); scene.add(v.root); v.setLod(0); const { crop = 'head', play = 'idle', at: when = .4, yaw = -.32 } = j.view, n = Math.ceil(when * 30); for (let i = 0; i < n; i++) v.play(play, 1 / 30, i / 30); v.root.rotation.y = yaw; v.root.updateMatrixWorld(true);
         if (crop === 'head') { v.anchor('head', at); const y = at.y + .075; cam.position.set(at.x, y + .05, at.z + 1.95); cam.lookAt(at.x, y, at.z); }
-        else { const [see, mid] = CROPS[crop], k = j.look.height || 1, y = mid * k, x = crop === 'wrist' ? .2 : 0; cam.position.set(x, y + (crop === 'feet' ? .5 : .1), see * k * 3.56); cam.lookAt(x, y, 0); } cam.updateMatrixWorld(); gl.render(scene, cam);
+        else { const [see, mid] = CROPS[crop], k = j.look.height || 1, y = (j.view.mid ?? mid) * k, x = crop === 'wrist' ? .2 : 0; cam.position.set(x, y + (crop === 'feet' ? .5 : .1), see * k * 3.56); cam.lookAt(x, y, 0); } cam.updateMatrixWorld(); gl.render(scene, cam);
         const out = document.createElement('canvas'); out.width = out.height = SIZE; out.getContext('2d')!.drawImage(cv, 0, 0); v.dispose();
         if (done.size >= KEEP) done.delete(done.keys().next().value!); done.set(j.key, out); waiting.get(j.key)?.forEach(e => paint(e, out));
       } catch (e) { console.warn('head shot', e); } waiting.delete(j.key); await new Promise(r => setTimeout(r)); // a frame between heads keeps the menu moving
