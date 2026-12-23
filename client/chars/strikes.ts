@@ -85,7 +85,7 @@ export function bicycle(m: Motion, s: PlayerState, M: Memo, t: number, foot: num
   const a = M.con, reach = m.leg + 0.02, cc = Math.cos(-1.72), sn = Math.sin(-1.72), hy = a.y + m.shoe.sole - (0.06 * cc - reach * sn), hz = a.z - (0.06 * sn + reach * cc), w = ss(-9, 0, t), g = m.airborne, floor = 0.15;
   const y = t <= 0 ? lerp(hips, hy, w) : keys(t, [0, hy, 4, hy - 0.06, 12, floor, 18, floor + 0.01, 23, 0.25, 28, hips * 0.48, 33, hips * 0.78, 39, hips]) - g * ss(1, 9, t), z = (t <= 0 ? hz * w : hz * (1 - ss(4, 28, t))); p[PK.rootY] = y - hips; p[PK.rootZ] = z; p[PK.rootX] = (a.x - m.hipW * sg) * w * (1 - ss(4, 26, t)); p[PK.hipY] = 0; p[PK.hipZ] = 0; p[PK.hipX] = 0; if (t < 20) p[PK.hipRX] = 0;
   hand(p, foot ? 'L' : 'R', 0.42 * -sg, 0.05 - g, -0.24, hump(15, 21, 32, t)); // up over one hand
-  if (t > 23) { m.feet.put(foot, 'land', { x: 0.17 * sg, y: 0.12 * hump(23, 26, 31, t), z: 0.24, yaw: 0.25 }, 0.12, ss(23, 29, t)); m.feet.put(1 - foot, 'land', { x: -0.16 * sg, y: 0.1 * hump(23, 27, 33, t), z: lerp(0.12, -0.06, ss(25, 33, t)), pitch: 0.5 * ss(25, 33, t), yaw: 0.3 }, 0.12, ss(23, 29, t)); return; }
+  if (t > 23) { m.feet.put(foot, 'land', { x: 0.17 * sg, y: 0.07 * hump(23, 26, 31, t), z: 0.24, yaw: 0.25 }, 0.12, ss(23, 29, t)); m.feet.put(1 - foot, 'land', { x: -0.16 * sg, y: 0.07 * hump(23, 27, 33, t), z: lerp(0.12, -0.06, ss(25, 33, t)), pitch: 0.5 * ss(25, 33, t), yaw: 0.3 }, 0.12, ss(23, 29, t)); return; }
   // Absolute foot -> the leaning body's own frame, since the legs ride with it.
   const own = (yy: number, zz: number): [number, number] => { const dy = yy - y, dz = zz - z; return [dy * c + dz * n + hips, -dy * n + dz * c]; }, [ky, kz] = own(a.y + m.shoe.sole, a.z), hit = ss(-3.4, 0, t);
   if (t > -8) {

@@ -92,9 +92,12 @@ export class Feet {
   put(i: number, key: string, t: Partial<FootPose>, ease = 0.08, plant = 0) { const f = this.f[i], v = { ...zero(), ...t }; if (f.key !== key) { f.key = key; this.take(f, v, ease); } f.planted = false; f.auto = false; f.v = 0; this.show(i, v, plant); }
   /** World-locked distance from the hip: beyond this the leg cannot follow. */
   far(i: number) { const f = this.f[i]; return Math.hypot(f.cur.x, f.cur.z); }
-  /** Which foot plays the ball next, tau seconds after foot `last` did: whichever lets him keep running nearest to his own rhythm. At pace that is often the same one again. */
+  /** Which foot plays the ball next, tau seconds from now, given that foot `last` played it before: the one that will be swinging through at that moment with the least hurry. At pace that is often the same one again. */
   partner(last: number, tau: number, cadence: number) {
-    const nat = keys(this.speed, HZ) * cadence, off = (first: number) => { let best = 9; for (let k = first; k < first + 3; k++) { const e = Math.log(k / Math.max(tau, 0.05) / nat); best = Math.min(best, e < 0 ? -3.5 * e : e); } return best; }; return this.speed > 1.4 && off(0.5) <= off(1) ? 1 - last : last; // quick feet are football, slow ones are floating
+    if (this.speed < 1.4 || !this.moving) return last; const nat = keys(this.speed, HZ) * cadence, cost = (i: number) => {
+      let need = this.stance + 0.76 * (1 - this.stance) - this.phase - i * 0.5, best = 9; need -= Math.floor(need);
+      for (let k = 0; k < 3; k++) { const e = Math.log(Math.max(0.02, need + k) / Math.max(tau, 0.05) / nat); best = Math.min(best, e < 0 ? -2.5 * e : e); } return best; // quick feet are football, slow ones are floating
+    }; return cost(1 - last) <= cost(last) + 0.08 ? 1 - last : last;
   }
   /** Make foot i the next to land. */
   landNext(i: number, u = 0.7) { this.phase = this.stance + u * (1 - this.stance) - i * 0.5; this.phase -= Math.floor(this.phase); this.moving = true; }
