@@ -52,10 +52,14 @@ export interface ShirtCut {
 export interface Ease { along?: number; round?: number; sleeveAlong?: number; sleeveRound?: number; bend?: number; steps?: number; hold?: Fn; relief?: Fn; cell?: number }
 export interface Garment { sheet: () => Sheet; bones: (x: number, y: number, z: number) => W; e: Record<'hem' | 'sleeve' | 'neck' | 'seam', Fn>; c: ShirtCut }
 const NECK_Y = 1.537;
+/** True distance to an ellipse, so a collar is as wide at the shoulder as at the throat. */
+const oval = (x: number, y: number, a: number, b: number) => { const X = abs(x), Y = abs(y); let t = 0.7071, u = 0.7071; for (let i = 0; i < 4; i++) { const ex = ((a * a - b * b) * t ** 3) / a, ey = ((b * b - a * a) * u ** 3) / b, r = hypot(a * t - ex, b * u - ey), q = hypot(X - ex, Y - ey) || 1e-9; t = min(1, max(0, (((X - ex) * r) / q + ex) / a)); u = min(1, max(0, (((Y - ey) * r) / q + ey) / b)); const l = hypot(t, u) || 1; t /= l; u /= l; } return hypot(X - a * t, Y - b * u) * (hypot(X / a, Y / b) < 1 ? -1 : 1); };
 /** Down the forearm: metres past the elbow, and metres off its middle line. */
 const ELB: P3 = [0.388, 1.242, 0.018], FORE: P3 = [0.5024, -0.4807, 0.7192];
 export const ELBOW = 0.266;
 const foreA = (x: number, y: number, z: number) => (abs(x) - ELB[0]) * FORE[0] + (y - ELB[1]) * FORE[1] + (z - ELB[2]) * FORE[2];
+/** Sideways round the sleeve, towards the front: 0 along the outside of the arm from shoulder to cuff. */
+export const armSide = (x: number, y: number, z: number) => { const s = foreA(x, y, z), q = -(0.520 * (abs(x) - ELB[0]) - 0.496 * (y - ELB[1]) - 0.695 * (z - ELB[2])); return lerp(z - 0.014, q, sstep(-0.05, 0.03, s) * sstep(0.3, 0.34, abs(x))); };
 const foreR = (x: number, y: number, z: number) => { const s = max(0, foreA(x, y, z)); return hypot(abs(x) - ELB[0] - FORE[0] * s, y - ELB[1] - FORE[1] * s, z - ELB[2] - FORE[2] * s); };
 /**
  * Weights that change evenly over a sheet. Picked up from the skin point by point they jump from one vertex to the next, and a jump is a tear as soon as the arm moves.
@@ -84,15 +88,15 @@ export function shirt(c: ShirtCut, s: Ease = {}): Garment {
     const X = abs(x), rx = prof(c.half, y), rz = prof(c.deep, y), zc = prof(TRUNK_Z, y), k = pow(pow(X / rx, 2.3) + pow(abs(z - zc) / rz, 2.3), 1 / 2.3); let d = max((k - 1) * min(rx, rz), y - 1.36);
     if (y > 1.02) d = smin(d, max(bust(x, y, z) - c.off, 1.08 - y, armA(x, y) - (S ? 0.12 : 0.06)), 0.05); else d = smin(d, max(legsOnly(x, y, z) - 0.024, 0.8 - y), 0.03);
     if (S && X > 0.08) { const a = armA(x, y), u = armU(x, y) - (S.sag ? prof(S.sag, a) : 0); let t = max(hypot(u, z - 0.012) - prof(S.r, a), -0.02 - a, long ? a - ELBOW : -1); if (long) t = smin(t, max(foreR(x, y, z) - prof(S.r, ELBOW + max(0, foreA(x, y, z))), -foreA(x, y, z) - 0.03), 0.03); d = smin(d, t, 0.045); }
-    // Each blend above adds a little, and over a shoulder it all adds up to padding: there the cloth lies on the body, and falls free only below.
-    if (y > 1.2 && armA(x, y) < 0.24) { const a = armA(x, y), loose = lerp(sstep(1.42, 1.3, y), max(sstep(-0.03, 0.05, armU(x, y)), 0.45 * sstep(0.05, 0.2, a)), sstep(0, 0.06, a)); const cap = max(loose, c.neck.stand ? 0 : sstep(0.13, 0.08, X)); if (cap < 1) d = max(d, bust(x, y, z) - c.off - 0.06 * cap); }
+    // Each blend above adds a little, and over a shoulder it all adds up to padding: there the cloth lies on the body, and falls free only below. A collar that stands keeps close to the neck.
+    if (y > 1.2 && armA(x, y) < 0.24) { const a = armA(x, y), loose = lerp(sstep(1.42, 1.3, y), max(sstep(-0.03, 0.05, armU(x, y)), 0.45 * sstep(0.05, 0.2, a)), sstep(0, 0.06, a)); const cap = c.neck.stand ? loose * (1 - sstep(1.41, 1.46, y) * sstep(0.14, 0.1, X)) : max(loose, sstep(0.13, 0.08, X)); if (cap < 1) d = max(d, bust(x, y, z) - c.off - 0.06 * cap); }
     return d;
   };
   const along = (x: number, y: number, z: number) => { const a = armA(x, y); return long ? lerp(a, ELBOW + foreA(x, y, z), sstep(0.16, 0.24, a)) : a; };
   const e = {
     hem: ((x, y, z) => (abs(x) > 0.3 ? 0.05 : y - (c.hem - (c.dip ?? 0) * sstep(0.06, -0.06, z) + (c.curve ?? 0) * sstep(0.11, 0.2, abs(x))))) as Fn,
     sleeve: (S ? (x, y, z) => (long && armA(x, y) > 0.16 ? S.end - along(x, y, z) : max(S.end - along(x, y, z), armU(x, y) - 0.17)) : (x, y) => { const h = c.hole!, u = armU(x, y); return smax(h.a - armA(x, y) + 1.1 * max(0, u - 0.03), (h.low - y) * 0.9, 0.03); }) as Fn,
-    neck: (c.neck.stand ? (x, y, z) => (abs(x) > 0.13 || y < 1.4 ? 0.05 : lerp(c.neck.b, c.neck.f, sstep(-0.05, 0.075, z)) - y) : (x, y, z) => { const q = sstep(-0.035, 0.05, z), H = NECK_Y - lerp(c.neck.b, c.neck.f, q), v = min(0, y - NECK_Y), k = hypot(x / c.neck.w, v / H), gr = hypot(x / (c.neck.w * c.neck.w), v / (H * H)) / (k || 1); let d = (k - 1) / max(gr, 6); if (c.neck.vee && z > 0.03) d = smin(d, (abs(x) - (y - c.neck.vee) * 0.62) * 0.85, 0.006); d = min(d, NECK_Y + 0.03 - y); return y < 1.3 ? max(d, 0.03) : d; }) as Fn,
+    neck: (c.neck.stand ? (x, y, z) => (abs(x) > 0.13 || y < 1.42 ? 0.05 : lerp(c.neck.b, c.neck.f, sstep(-0.05, 0.075, z)) - y) : (x, y, z) => { const q = sstep(-0.035, 0.05, z), H = NECK_Y - lerp(c.neck.b, c.neck.f, q), v = min(0, y - NECK_Y); let d = oval(x, v, c.neck.w, H); if (c.neck.vee && z > 0.03) d = smin(d, (abs(x) - (y - c.neck.vee) * 0.62) * 0.85, 0.006); d = min(d, NECK_Y + 0.03 - y); return y < 1.3 ? max(d, 0.03) : d; }) as Fn,
     seam: ((x, y) => armhole(x, y)) as Fn,
   };
   const armT = (x: number, y: number) => { if (!S) return 0; const u = armU(x, y); return sstep(-0.01, 0.075, armA(x, y) - 0.012 - 0.45 * max(0, u - 0.01) - 4 * max(0, u - 0.095)); }, dir = (x: number, t: number, a: number): P3 => { const sg = x < 0 ? -1 : 1; return [sg * sin(a) * t, -lerp(1, cos(a), t), 0]; };
@@ -108,7 +112,7 @@ export function shirt(c: ShirtCut, s: Ease = {}): Garment {
   };
   // Over the shoulder a shirt goes exactly where the skin under it goes. Below the armpit the body of it hangs from the ribs and pelvis, whatever the arm does.
   // In front the hem lies on the lap: a lifted thigh carries it up, or the shorts would come through.
-  const raw = (x: number, y: number, z: number): W => { const t = armT(x, y), top = sstep(1.33, 1.415, y), lap = sstep(-0.04, 0.05, z) * sstep(1.09, 0.94, y), low = sstep(1.12, c.hem, y) * 0.3 * (1 - 0.85 * lap), X = min(abs(x), lerp(lerp(0.24, 0.17, sstep(0.95, 1.1, y)), 0.2, sstep(1.25, 1.36, y))) * Math.sign(x), a: W = top < 1 && t < 1 ? blend(borrow(X, max(y, 0.88) - 0.055 * lap, z, 0.04 + 0.03 * lap, 'trunk'), [[B.hem, 1]], low) : [], b: W = top > 0 || t > 0 ? borrow(x, y, z, 0.026, 'all') : []; return blend(a, b, max(t, top)); };
+  const raw = (x: number, y: number, z: number): W => { const t = armT(x, y), top = sstep(1.33, 1.415, y), lap = sstep(-0.04, 0.05, z) * sstep(1.09, 0.94, y), low = sstep(1.12, c.hem, y) * 0.3 * (1 - 0.85 * lap), X = min(abs(x), lerp(lerp(0.24, 0.17, sstep(0.95, 1.1, y)), 0.2, sstep(1.25, 1.36, y))) * Math.sign(x), at = (q: number) => borrow(q, max(y, 0.88) - 0.055 * lap, z, 0.04 + 0.03 * lap, 'trunk'), a: W = top < 1 && t < 1 ? blend(blend(at(X), at(-X), 0.5 * lap * sstep(0.1, 0, abs(X))) /* one leg forward must not put a step in the middle of the hem */, [[B.hem, 1]], low) : [], b: W = top > 0 || t > 0 ? borrow(x, y, z, 0.026, 'all') : []; return blend(a, b, max(t, top)); };
   return { sheet, bones: steady(sheet, raw, 24), e, c };
 }
 
@@ -121,7 +125,7 @@ export function legwear(c: LegCut, s: Ease = {}): Legwear {
   const sheet = () => { if (made) return made; const fz = lazyField(f, 0.006).d; let m = skin(fz, [-0.36, c.end - 0.05, -0.22], [0.36, c.waist + 0.04, 0.26], s.cell ?? 0.0115); m = cut(m, (_x, y) => y - c.waist); m = cut(m, (_x, y) => c.end - y);
     m = drape(m, { body: legField(), gap: () => 0.0045, bend: s.bend ?? 0.1, steps: s.steps, split: CROTCH, firm: (_x, y) => sstep(0.05, 0.015, y - c.end), ease: () => ({ t: [0, 1, 0], along: s.along ?? 1.01, round: s.round ?? 1.02 }), pin: (x, y, z) => max(sstep(c.waist - 0.06, c.waist - 0.03, y), s.hold?.(x, y, z) ?? 0) }); { const trim: Fn = (_x, y) => sstep(0.045, 0.012, y - c.end); m = press(smooth(subdivide(press(smooth(m, 3, 0.5, 8), trim, 8)), 2, 0.5, 4), trim, 6); } if (s.relief) m = puff(m, s.relief); return made = m; };
   // The front of a leg lies on the thigh. The back of it hangs, so a lifted knee leaves the cloth behind a little, and the hem swings.
-  const slack = c.end > 0.45 ? 1 : 0, raw = (x: number, y: number, z: number): W => { const low = slack * sstep(0.84, c.end, y), back = sstep(0.05, -0.05, z - legC(y)[1]); return blend(borrow(x, y, z, 0.04, 'trunk'), [[B.hem, 1]], low * (0.04 + 0.1 * back)); }; return { sheet, bones: steady(sheet, raw, 10), e, c };
+  const slack = c.end > 0.45 ? 1 : 0, raw = (x: number, y: number, z: number): W => { const low = slack * sstep(0.84, c.end, y), back = sstep(0.05, -0.05, z - legC(y)[1]); return blend(borrow(x, max(y, 0.19) /* a trouser leg hangs from the shin, not the foot */, z, 0.04, 'trunk'), [[B.hem, 1]], low * (0.04 + 0.1 * back)); }; return { sheet, bones: steady(sheet, raw, 10), e, c };
 }
 
 /* ------------------------------------------------ anything that fits like a second skin */

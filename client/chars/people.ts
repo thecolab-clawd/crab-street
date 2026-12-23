@@ -66,12 +66,12 @@ function ironed(p: Part, d: Float32Array, rounds: number) {
   for (let v = 0; v < p.n; v++) if (same[v] !== v) for (let k = 0; k < 3; k++) d[v * 3 + k] = d[same[v] * 3 + k];
 }
 /** Move a part from the reference body on to this one. snug keeps it at least as far off the skin as it was (up to that many metres). */
-export function carry(p: Part, m: Person, out: Float32Array, o: number, snug: number, fx?: Uint16Array, press?: (y: number, z: number) => number /* how firmly a hat holds hair down there */) {
+export function carry(p: Part, m: Person, out: Float32Array, o: number, snug: number, fx?: Uint16Array, press?: (y: number, z: number) => number /* how firmly a hat holds hair down there */, gone?: Uint8Array /* set where hair lies wholly under it */) {
   const H = hold(p), { D } = m;
   for (let v = 0; v < p.n; v++) {
     let x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2]; for (let e = 0; e < K; e++) { const w = H.w[v * K + e], q = H.at[v * K + e] * 3; x += D[q] * w; y += D[q + 1] * w; z += D[q + 2] * w; }
     if (snug) { const q = H.at[v * K] * 3, d = (x - m.pos[q]) * m.nor[q] + (y - m.pos[q + 1]) * m.nor[q + 1] + (z - m.pos[q + 2]) * m.nor[q + 2], want = Math.min(H.d[v], snug); if (d < want) { x += m.nor[q] * (want - d); y += m.nor[q + 1] * (want - d); z += m.nor[q + 2] * (want - d); } }
-    if (press) { const w = press(p.pos[v * 3 + 1], p.pos[v * 3 + 2]), q = H.at[v * K] * 3, d = (x - m.pos[q]) * m.nor[q] + (y - m.pos[q + 1]) * m.nor[q + 1] + (z - m.pos[q + 2]) * m.nor[q + 2], over = (d - 0.0015 - 0.05 * Math.min(0.05, d)) * w; if (over > 0) { x -= m.nor[q] * over; y -= m.nor[q + 1] * over; z -= m.nor[q + 2] * over; } }
+    if (press) { const w = press(p.pos[v * 3 + 1], p.pos[v * 3 + 2]), q = H.at[v * K] * 3, d = (x - m.pos[q]) * m.nor[q] + (y - m.pos[q + 1]) * m.nor[q + 1] + (z - m.pos[q + 2]) * m.nor[q + 2], over = (d - 0.0015 - 0.05 * Math.min(0.05, d)) * w; if (over > 0) { x -= m.nor[q] * over; y -= m.nor[q + 1] * over; z -= m.nor[q + 2] * over; } if (gone && H.d[v] < 0.022 && press(p.pos[v * 3 + 1] + 0.012, p.pos[v * 3 + 2]) >= 1 && press(p.pos[v * 3 + 1] - 0.012, p.pos[v * 3 + 2]) >= 1) gone[v] = 1; }
     out[(o + v) * 3] = x; out[(o + v) * 3 + 1] = y; out[(o + v) * 3 + 2] = z; if (fx) fx[(o + v) * 2] = slots().of[H.at[v * K]];
   }
   if (/^(top|bottom|sock)-/.test(p.name)) { const d = new Float32Array(p.n * 3); for (let i = 0; i < d.length; i++) d[i] = out[o * 3 + i] - p.pos[i]; ironed(p, d, 14); for (let i = 0; i < d.length; i++) out[o * 3 + i] = p.pos[i] + d[i]; }

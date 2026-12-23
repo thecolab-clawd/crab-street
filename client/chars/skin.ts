@@ -19,16 +19,20 @@ float hairs(vec2 p, vec2 d, float width, float len, float seed) {
 float grains(vec2 p, float n) { float g = 0.; for (int k = 0; k < 2; k++) { vec2 q = p * n * (1. + float(k) * .37) + float(k) * 5.3, i = floor(q); vec2 o = fract(q) - .5 - (vec2(h21(i), h21(i + 9.)) - .5) * .6; g = max(g, smoothstep(.36, .14, length(o * vec2(1.3, .8)))); } return g; }
 /** Height of the hair edge round the head. */
 float hairline(vec3 b) {
-  float X = abs(b.x), front = 1.7665 - 2.6 * X * X - .006 * smoothstep(.012, .0, X), side = mix(front, 1.718, smoothstep(.054, .066, X)); // temple corner
+  float X = abs(b.x), front = 1.7665 - 2.6 * X * X - .006 * smoothstep(.012, .0, X), side = mix(front, 1.718, smoothstep(.047, .07, X)); // temple corner
   float l = mix(side, 1.69, smoothstep(.1, .078, b.z) * smoothstep(.05, .066, X)); l = mix(l, 1.665, smoothstep(.07, .058, b.z) * smoothstep(.06, .07, X)); return mix(l, 1.6, smoothstep(.028, -.012, b.z));
 }
+/** The ear and the bowl of it: no hair there. */
+float inEar(vec3 b) { float X = abs(b.x); return max(smoothstep(.0805, .0835, X) * step(b.y, 1.722) * step(-.005, b.z), smoothstep(.057, .06, X) * smoothstep(.026, .029, b.z) * smoothstep(.056, .053, b.z) * smoothstep(1.7, 1.694, b.y)) * step(1.64, b.y); }
 /** Where a beard grows: x the cheeks and jaw, y the moustache, z the chin. */
 vec3 beardZone(vec3 b) {
   float X = abs(b.x), edge = 1.622 + 1.15 * max(0., X - .03) - .3 * max(0., X - .068); // the cheek line climbs to the sideburn
-  float jaw = smoothstep(edge + .004, edge - .012, b.y) * smoothstep(1.535, 1.562, b.y + .25 * (b.z - .09)) * smoothstep(.046, .062, b.z) * smoothstep(.031, .037, X + .6 * abs(b.y - 1.6) * step(b.y, 1.6));
+  float jaw = smoothstep(edge + .004, edge - .012, b.y) * smoothstep(1.546, 1.574, b.y + .25 * (b.z - .09)) * smoothstep(.046, .062, b.z) * smoothstep(.031, .037, X + .6 * abs(b.y - 1.6) * step(b.y, 1.6));
   float mo = smoothstep(.034, .027, X) * smoothstep(1.6225, 1.6255, b.y - .1 * X) * smoothstep(1.6445, 1.6385, b.y + .28 * X) * step(.12, b.z);
   float ch = smoothstep(.036, .024, X) * smoothstep(1.603, 1.5975, b.y) * smoothstep(1.548, 1.566, b.y) * step(.1, b.z); return vec3(jaw, mo, ch);
 }
+/** How much of a grown beard there is here, for the kind he wears. */
+float beardDen(vec3 b) { vec3 z = beardZone(b) * step(.8, uBeard.xyz); return max(max(z.x, z.y), z.z); }
 /** A shaved man's shadow over the same ground: one patch with no edges, thin on the cheeks, none on the lips. */
 float shadow(vec3 b) {
   float X = abs(b.x), edge = 1.624 + 1.05 * max(0., X - .03) - .3 * max(0., X - .068), n = (vn2(b.xy * 210.) - .5) * .008;
@@ -67,11 +71,11 @@ export const SKIN = /* glsl */`
 /** Hair clipped to the skin, stubble and war paint: drawn, not modelled. uScalp = (top, sides, shaved line, -), uBeard = (jaw, moustache, chin, any man's shadow). */
 export const CLIPPED = /* glsl */`
   if (onHead) {
-    float ear = smoothstep(.0805, .0835, X) * step(1.655, b.y) * step(b.y, 1.722) * step(-.005, b.z), far = smoothstep(.00022, .0005, fwidth(b.y)), n2 = vn2(huv * 420.), line = b.y - hairline(b) + (n2 - .5) * .007 + (vn2(huv * 130.) - .5) * .005, edge = smoothstep(-.006, .008, line) * (1. - ear);
+    float ear = inEar(b), far = smoothstep(.00022, .0005, fwidth(b.y)), n2 = vn2(huv * 420.), line = b.y - hairline(b) + (n2 - .5) * .003 + (vn2(huv * 130.) - .5) * .004, edge = smoothstep(-.01, .006, line) * (1. - ear);
     float up = clamp((b.y - 1.655) / .095, -.6, 1.), den = uScalp.w > .5 ? mix(uScalp.y * smoothstep(-.25, .42, up + (b.z > .03 ? -.1 : 0.)), uScalp.x, smoothstep(.45, .95, up)) : mix(uScalp.y, uScalp.x, smoothstep(.5, .9, up)); float m = edge * den;
     if (uScalp.z > .5) m *= 1. - aastep(0., .0012 - abs(b.y - 1.738 - .2 * (b.z - .07))) * step(b.z, .115) * step(.02, b.z) * step(.05, b.x);
-    float dots = grains(huv, 1500.), tone = clamp(m * mix(.62 + .75 * dots * (1. - m * .4), 1., far), 0., 1.); alb = mix(alb, mix(alb * vec3(.34, .34, .37), uHair * .72, .5 + .45 * m), tone * .95); rgh = mix(rgh, .8, m); gSSS *= 1. - .85 * m; gSpec *= 1. - .7 * m;
-    vec3 z = beardZone(b); vec3 k = uBeard.xyz * step(.8, uBeard.xyz); float bd = max(max(max(z.x * k.x, z.y * k.y), z.z * k.z), shadow(b) * min(uBeard.x, min(uBeard.y, uBeard.z))), fine = mix(.5 + 1.1 * grains(huv + 5., 1250.), 1., far); bd *= (1. - smoothstep(.1, .5, vPaint.x)); alb = mix(alb, mix(alb * vec3(.46, .45, .47), uBrowCol, .62), clamp(bd * mix(.45, 1., bd * bd) * fine * 1.05, 0., .95)); gSpec *= 1. - .6 * bd; rgh = mix(rgh, .6, bd * .6);
+    float dots = grains(huv, 1500.), tone = clamp(smoothstep(0., .8, m) * mix(.8 + .35 * dots * (1. - m * .6), 1., far), 0., 1.); alb = mix(alb, mix(alb * vec3(.34, .34, .37), uHair * .66, smoothstep(.0, .8, m)), tone * .98); rgh = mix(rgh, .8, m); gSSS *= 1. - .85 * m; gSpec *= 1. - .7 * m;
+    float bd = max(beardDen(b), shadow(b) * min(uBeard.x, min(uBeard.y, uBeard.z))), fine = mix(.78 + .45 * grains(huv + 5., 1250.), 1., far); bd *= (1. - smoothstep(.1, .5, vPaint.x)); alb = mix(alb, mix(alb * vec3(.46, .45, .47), uBrowCol, .62), clamp(bd * mix(.45, 1., bd * bd) * fine * 1.05, 0., .95)); gSpec *= 1. - .6 * bd; rgh = mix(rgh, .6, bd * .6);
     if (uZinc.x > .5) { float q = smoothstep(0., .003, .0055 - abs(b.y - 1.6695 - 1.2 * max(0., X - .012) * X) + .0015 * n2) * step(X, .056) * step(.08, b.z); alb = mix(alb, vec3(.9, .91, .87), q * .95); rgh = mix(rgh, .7, q); }
   }
 `;
