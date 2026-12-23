@@ -17,6 +17,7 @@ const dens = (_p: P3) => 1;
 
 cut('buzz', o => shells(o, { n: [8, 4, 2], at: p => edge(p, { len: 0.0055, lean: 0.35, to: from(p), dens: dens(p) }) }));
 cut('buzzfade', o => shells(o, { n: [8, 4, 2], at: p => fade(p, { len: 0.0065, lean: 0.3, to: from(p), dens: dens(p) }) }));
+cut('fade', o => shells(o, { n: [10, 5, 2], at: p => fade(p, { len: 0.013, lean: 0.45, lift: 0.6, to: add([0, 0, 0.8], from(p), 0.5), dens: dens(p) }, 0.42, 0.86) }));
 const crop: ShellCut['at'] = p => fade(p, { len: mix(0.02, 0.03, ss(0.02, 0.1, p[2])), lean: 0.62, lift: 0.5, to: add([0.15 * Math.sin(p[2] * 90), -0.1, 1], from(p), 0.35), dens: dens(p), curl: 0.35 });
 cut('crop', o => shells(o, { n: [13, 6, 2], tris: [520, 300, 150], at: crop }));
 cut('curls', o => shells(o, { n: [14, 6, 2], tris: [500, 300, 150], at: p => fade(p, { len: 0.036, lean: 0.12, to: add([0, 0, 0.6], from(p), 0.6), dens: dens(p), curl: 0.68 }, 0.3, 0.72) }));
@@ -37,6 +38,7 @@ const topOnly = (p: P3) => up(p) > 0.62;
 const sideFade = (o: Out) => base(o, p => fade(p, { len: 0.007, lean: 0.5, to: [0, 0, -1], dens: dens(p) }, 0.3, 0.75));
 cut('sidepart', async o => { await sideFade(o); const px = 0.036; comb(o, { d: 0.0104, w: 0.021, use: p => up(p) > 0.5, field: r => () => (r[0] > px ? [0.5, -0.7, -0.6] : [-1, 0.05, r[2] > 0.06 ? 0.05 : -0.55]), len: p => (p[0] > px ? 0.035 : 0.075), h: (p, t) => 0.004 + (p[0] > px ? 0.003 : 0.012) * Math.sin(Math.min(1, t * 1.25 + 0.12) * 2.6) * ss(1.735, 1.77, p[1]) }); });
 cut('slick', async o => { await sideFade(o); comb(o, { d: 0.0104, w: 0.02, use: topOnly, field: r => () => [-r[0] * 3, 0, -1], len: () => 0.115, h: (p, t) => 0.004 + 0.011 * Math.sin(Math.min(1, t * 1.1 + 0.15) * 2.7) * ss(1.74, 1.775, p[1]) }); });
+cut('undercut', async o => { await base(o, p => edge(p, { len: 0.0022, lean: 0.4, to: [0, -0.4, -1], dens: dens(p) })); comb(o, { d: 0.0104, w: 0.021, use: p => up(p) > 0.68, field: r => () => [-r[0] * 2 + 0.2, 0, -1], len: p => mix(0.085, 0.13, ss(0, 0.1, p[2])), h: (p, t) => 0.005 + 0.019 * Math.sin(Math.min(1, t * 1.05 + 0.15) * 2.6) * ss(1.745, 1.775, p[1]) }); });
 cut('quiff', async o => { await sideFade(o); comb(o, { d: 0.0104, w: 0.02, use: topOnly, field: r => (_p, _n, t) => [-r[0] * 2 + 0.15, 0, t < 0.18 && r[2] > 0.07 ? 0.7 : -1], len: p => mix(0.06, 0.085, ss(0, 0.09, p[2])), h: (p, t) => 0.004 + mix(0.012, 0.03, ss(0.02, 0.1, p[2])) * ss(0.078, 0.045, Math.abs(p[0])) * Math.sin(Math.min(1, t * 0.9 + 0.12) * 2.5), r: { tip: 0.5 } }); });
 /** Falls over the skull from a parting, then hangs clear of the neck. */
 const fall = (r: P3, px: number, len: number, off: number, wave = 0, ph = 0): P3[] => {

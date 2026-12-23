@@ -3,7 +3,7 @@ import type { Appearance } from '../../shared/types.ts';
 import { hasPart } from './pack.ts';
 
 const FALL: Record<string, string> = {
-  'hair-fade': 'hair-buzzfade', 'hair-skinline': 'hair-buzzfade', 'hair-undercut': 'hair-slick',
+  'hair-skinline': 'hair-buzzfade', // the same cut; the shader shaves the line
 };
 const pick = (n: string): string => { for (let k = 0; k < 5 && !hasPart(n); k++) { const f = FALL[n] ?? (n.startsWith('shoe-') && n !== 'shoe-boot' ? 'shoe-boot' : ''); if (!f) return n; n = f; } return n; };
 const LONG = /^(longsleeve|hoodie|crophoodie|bomber|track|puffer|hivis|swanny|tails)$/;

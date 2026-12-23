@@ -95,7 +95,7 @@ export async function human(): Promise<Human> {
   const cut = (src: Uint32Array, count: number, w: number, hold = true) => MeshoptSimplifier.simplifyWithAttributes(src, P, 3, attr, 5, [w / scale, w / scale, w / scale, w / scale, w / scale], hold ? rim : null, count * 3, 1, ['Regularize', 'LockBorder'])[0];
   // Faces keep more than their share: the head is thinned separately from the limbs.
   const isHead = (v: number) => HEADNESS[v] > 0.45, split = (a: ArrayLike<number>) => { const h: number[] = [], r: number[] = []; for (let t = 0; t < a.length; t += 3) (isHead(a[t]) && isHead(a[t + 1]) && isHead(a[t + 2]) ? h : r).push(a[t], a[t + 1], a[t + 2]); return [new Uint32Array(h), new Uint32Array(r)]; };
-  const [h0, r00] = split(skinTris), r0 = cut(r00, 6900, 0.012), l0 = [...h0, ...r0], h1 = cut(h0, 2100, 0.007), r1 = cut(r0, 2200, 0.014), h2 = cut(h1, 1200, 0.004, false), r2 = cut(r1, 1150, 0.004);
+  const [h0, r00] = split(skinTris), r0 = cut(r00, 6900, 0.012), l0 = [...h0, ...r0], h1 = cut(h0, 2100, 0.007), r1 = cut(r0, 2200, 0.014), h2 = cut(h1, 1200, 0.004, false), r2 = cut(r1, 820, 0.004);
   const lods = [re([...l0, ...teeth, ...tongue, ...lash]), re([...h1, ...r1, ...lash]), re([...h2, ...r2])].map((l, i) => new Uint32Array([...l, ...(i < 2 ? eyeTris : eyeTris.filter((_, t) => Math.floor(t / 3) % (bi0.length / 3) < SEG * 7))]));
 
   /* Everything that makes one person differ from another. */

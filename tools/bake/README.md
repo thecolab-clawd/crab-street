@@ -74,7 +74,7 @@ top('polo', { ...BOX, off: 0.01, hem: 0.93, neck: { w: 0.08, f: 1.46, b: 1.514 }
 
 1. Add the part as `top-`, `bottom-`, `sock-`, `shoe-`, `hat-`, `neck-`, `wrist-`, `glasses-` or `mask-` plus its catalogue id, in a file that `part_all.ts` imports.
 2. Add the id to `shared/content/cosmetics.ts` if it is new. Never remove an id: old saves use them.
-3. If it has no model of its own yet, name a stand-in in `FALL` in `client/chars/wear.ts`. Every top, bottom and sock in the catalogue has one now.
+3. If it has no model of its own yet, name a stand-in in `FALL` in `client/chars/wear.ts`. Everything in the catalogue has one now, except the shaved-line cut, which is the buzz fade with a line drawn by the shader.
 4. Give it a cloth in the `fab` table in `client/chars/material.ts`.
 5. Bake it and look at it on `mele`, `zeke`, `sol` and `shane`, standing, in `film sprint:30-39+3` and in `jockey:20-44+8`.
 
