@@ -2,7 +2,7 @@
 // leaf faces and how deep in the crown it sits, not its colour. The shader then lights the picture with the court's own sun, so a tree
 // has a lit side, a shaded side, a bright rim against the light and the same air in front of it as the hill it stands on.
 import * as THREE from 'three';
-import { clamp, lerp, rng, smooth, type Rng } from './util.ts';
+import { OUT_GLSL, clamp, lerp, rng, smooth, type Rng } from './util.ts';
 
 /** Columns and rows of the picture. */
 const COLS = 8, ROWS = 2;
@@ -63,7 +63,7 @@ export function treeAtlas(size: number) {
 }
 export interface Tree { x: number; y: number; z: number; cell: number; h: number; shade: number; flip: boolean }
 /** Every tree of a landscape in one draw. The viewer hardly moves against a kilometre, so they are sorted once, far to near, and blend properly. */
-export function treeMesh(list: Tree[], size: number, u: Record<string, { value: unknown }>, glsl: { far: string; sky: string; lit: string; out: string }) {
+export function treeMesh(list: Tree[], size: number, u: Record<string, { value: unknown }>, glsl: { far: string; sky: string; lit: string }) {
   list.sort((a, b) => b.x * b.x + b.z * b.z - a.x * a.x - a.z * a.z); const A: number[] = [], B: number[] = [], C: number[] = [];
   for (const t of list) { const c = CELLS[t.cell]; A.push(t.x, t.y, t.z, t.h); B.push(t.cell, c.w * (t.flip ? -1 : 1), t.shade); C.push(...c.tint); }
   const q = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), G = new THREE.InstancedBufferGeometry(); G.index = q.index; G.setAttribute('position', q.attributes.position); for (const [k, a, n] of [['iA', A, 4], ['iB', B, 3], ['iC', C, 3]] as const) G.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), n)); G.instanceCount = list.length;
@@ -73,6 +73,6 @@ export function treeMesh(list: Tree[], size: number, u: Record<string, { value: 
 void main(){ vec4 t=texture2D(uT,q); if(t.a<.02) discard; vec2 n=(t.rg-.5)*2.; n.x*=fl; vec3 v=normalize(cameraPosition-w),Z=normalize(vec3(v.x,0.,v.z)+1e-5),N=normalize(X*n.x+vec3(0.,n.y,0.)+Z*sqrt(max(.04,1.-dot(n,n)))); float ao=t.b;
  // Leaves pass light: a crown between the eye and the sun glows at its thin edges and stays deep in the middle.
  float sun=max(0.,dot(N,kSd)*.78+.22)*smoothstep(.12,.75,ao),thru=pow(max(0.,-dot(v,kSd)),5.)*(1.-smoothstep(.35,1.,t.a)*.72)*ao; vec3 al=uBu*tint*k*mix(.7,1.35,ao);
- vec3 c=al*(uSunC*(sun*1.4+thru*1.6)+uAmb*(.12+1.25*ao)*(.72+.28*N.y)); c*=mix(.62,1.,smoothstep(0.,.22,up)); gl_FragColor=vec4(air(c,w),smoothstep(.04,.62,t.a)); ${glsl.out} }` });
+ vec3 c=al*(uSunC*(sun*1.4+thru*1.6)+uAmb*(.12+1.25*ao)*(.72+.28*N.y)); c*=mix(.62,1.,smoothstep(0.,.22,up)); gl_FragColor=vec4(air(c,w),smoothstep(.04,.62,t.a)); ${OUT_GLSL} }` });
   const T = new THREE.Mesh(G, M); T.frustumCulled = false; T.renderOrder = -3; T.userData.treatAsOpaque = true; return T;
 }

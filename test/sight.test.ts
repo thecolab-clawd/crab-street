@@ -80,10 +80,10 @@ function shoot(S: Solids, f: Film, defs: ControllerDef[], camera: Settings['came
 const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} x${n}`).join('; ');
 const GAMES: [string, HumanOpts[], number][] = [['one', [{}], 11], ['duel', [{ team: 0 }, { team: 1 }], 12], ['pair', [{ team: 0 }, { team: 0 }], 13]];
 test('the eye can find an obstacle that is there', () => { const s = new Solids(); s.block(0, 0, 12, 4, 8, .5, 'wall'); assert.equal(s.hit(new THREE.Vector3(0, 6, 16), 0, .1, 0)?.name, 'wall'); assert.equal(s.hit(new THREE.Vector3(0, 6, 10), 0, .1, 0), null); });
-for (const id of Object.keys(COURTS) as (keyof typeof COURTS)[]) for (const alt of [false, true]) test(`${id} ${alt ? 'alt' : 'default'}: nothing comes between the match cameras and the play`, () => {
-  const { s, room } = solids(id, alt); Object.assign(ROOM, room); const bad: string[] = [];
+for (const id of Object.keys(COURTS) as (keyof typeof COURTS)[]) for (const alt of [false, true]) for (const q of ['high', 'low'] as const) test(`${id} ${alt ? 'alt' : 'default'} ${q}: nothing comes between the match cameras and the play`, () => {
+  const { s, room } = solids(id, alt, q); Object.assign(ROOM, room); const bad: string[] = [];
   for (const [name, humans, seed] of GAMES) { const f = match(name, humans, seed); for (const camera of ['tele', 'street', 'chase'] as const) for (const aspect of name === 'one' ? [16 / 9, 2.16, .56] : [16 / 9]) {
-    if (camera === 'chase' && name !== 'one') continue; const r = shoot(s, f, f.c.controllers, camera, aspect, alt ? 16 : 8), line = `${id} ${name} ${camera} ${aspect.toFixed(2)}: ${r.frames} frames, ball ${r.ball} me ${r.me} others ${r.others}, pitch covered ${(r.cover * 100).toFixed(2)}% worst ${(r.worst * 100).toFixed(0)}%, lens to z ${r.past.toFixed(1)} fov ${r.wide.toFixed(0)}`; if (process.env.SIGHT) (r.ball + r.me + r.others || r.worst > .02) && console.log(line, top(r.why)); assert.ok(r.frames > 100);
+    if (camera === 'chase' && name !== 'one') continue; const r = shoot(s, f, f.c.controllers, camera, aspect, alt || q === 'low' ? 16 : 8), line = `${id} ${name} ${camera} ${aspect.toFixed(2)}: ${r.frames} frames, ball ${r.ball} me ${r.me} others ${r.others}, pitch covered ${(r.cover * 100).toFixed(2)}% worst ${(r.worst * 100).toFixed(0)}%, lens to z ${r.past.toFixed(1)} fov ${r.wide.toFixed(0)}`; if (process.env.SIGHT) (r.ball + r.me + r.others || r.worst > .02) && console.log(line, top(r.why)); assert.ok(r.frames > 100);
     if (r.ball || r.me || r.others || r.worst > .02) bad.push(line + ' <- ' + top(r.why)); } }
   assert.deepEqual(bad, []);
 });

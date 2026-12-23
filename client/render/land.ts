@@ -56,7 +56,7 @@ void main(){ vec3 N=normalize(n); vec2 p=w.xz/max(1.,k.y); float a=texture2D(uNo
         else { put(q, az, r, R.pick(R.chance(.5) ? C.cy : R.chance(.5) ? C.cab : C.pine), R.r(.7, 1)); put(q, az + deg(R.r(-6, 6), r), r - 6, R.pick(C.scrub)); i++; } }
       // the bank above the tide line: never bare
       if (!s.ridge) for (let az = s.az[0] - 3; az < s.az[1] + 2; az += deg(o.low ? 26 : 9, q.r[0]) * R.r(.5, 1.5)) if (vnoise(az * 1.7 + 9, 2) > .4) put(q, az, at(az, R.r(24, 46) / D), R.pick(R.chance(.8) ? C.scrub : C.bush), R.r(.7, 1.25)); }
-    root.add(treeMesh(L, o.low ? 96 : 256, u, { far: FAR_GLSL, sky: SKY_GLSL, lit: LIT, out: OUT_GLSL }));
+    root.add(treeMesh(L, o.low ? 96 : 256, u, { far: FAR_GLSL, sky: SKY_GLSL, lit: LIT }));
   }
   if (o.town) {
     const R = rng(61), q = o.ranges[o.town.range], G = { P: [] as number[], N: [] as number[], C: [] as number[], W: [] as number[] }, c = new THREE.Color();
