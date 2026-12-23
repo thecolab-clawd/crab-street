@@ -32,7 +32,7 @@ The script stops if a file does not itself say it is CC0. It uses our own reader
 | `tailor.ts` | measurements of the body, patterns for shirts and legwear, weights |
 | `part_kit.ts`, `part_tails.ts` | the clothes |
 | `refit.ts`, `part_shoes.ts`, `part_gear*.ts` | shoes and headgear, made on simple lasts (`body.ts`, `head.ts`) and moved to the real body |
-| `part_crowd.ts` | the spectator, cut from the same body |
+| `part_crowd.ts` | fifteen spectators, assembled by the game itself from the pack just written, cut down to two levels and sixteen bones; baked last (`node tools/bake.mjs crowd` after changing a body or a garment they wear) |
 | `garment.ts`, `sheet.ts`, `sim.ts` | cloth tools: cutting, draping, thickness, bands, patches, cords, buttons |
 
 Everything is modelled once, on the reference body: athletic, male, 1.81 m, in the source's own pose with the arms about 50 degrees down and the feet apart. Other builds are morphs. At run time `client/chars/assemble.ts` carries each vertex of a garment along with the eight nearest skin vertices, so a garment fitted to the reference fits all ten bodies. Hats, glasses and hair follow only the head.

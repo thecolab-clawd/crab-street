@@ -4,6 +4,23 @@
 export const EYE0: [number, number, number] = [0.0318, 1.6946, 0.1336];
 export const EYE_K: [number, number, number, number] = [0.395, 0.155, 0, 0]; // iris and pupil against the eyeball; last: 1 for Clawd's
 
+/** Hairline, ears and beard ground, shared with the faces in the stands. */
+export const HEAD_ZONES = /* glsl */`
+/** Height of the hair edge round the head. */
+float hairline(vec3 b) {
+  float X = abs(b.x), front = 1.7665 - 2.6 * X * X - .006 * smoothstep(.012, .0, X), side = mix(front, 1.718, smoothstep(.047, .07, X)); // temple corner
+  float l = mix(side, 1.69, smoothstep(.1, .078, b.z) * smoothstep(.05, .066, X)); l = mix(l, 1.665, smoothstep(.07, .058, b.z) * smoothstep(.06, .07, X)); return mix(l, 1.6, smoothstep(.028, -.012, b.z));
+}
+/** The ear and the bowl of it: no hair there. */
+float inEar(vec3 b) { float X = abs(b.x); return max(smoothstep(.0805, .0835, X) * step(b.y, 1.722) * step(-.005, b.z), smoothstep(.057, .06, X) * smoothstep(.026, .029, b.z) * smoothstep(.056, .053, b.z) * smoothstep(1.7, 1.694, b.y)) * step(1.64, b.y); }
+/** Where a beard grows: x the cheeks and jaw, y the moustache, z the chin. */
+vec3 beardZone(vec3 b) {
+  float X = abs(b.x), edge = 1.622 + 1.15 * max(0., X - .03) - .3 * max(0., X - .068); // the cheek line climbs to the sideburn
+  float jaw = smoothstep(edge + .004, edge - .012, b.y) * smoothstep(1.546, 1.574, b.y + .25 * (b.z - .09)) * smoothstep(.046, .062, b.z) * smoothstep(.031, .037, X + .6 * abs(b.y - 1.6) * step(b.y, 1.6));
+  float mo = smoothstep(.041, .034, X) * smoothstep(1.6225, 1.6255, b.y - .1 * X + .02 * smoothstep(.0255, .032, X)) * smoothstep(1.6445, 1.6385, b.y + .28 * X) * step(.12, b.z);
+  float ch = smoothstep(.036, .024, X) * smoothstep(1.603, 1.5975, b.y) * smoothstep(1.548, 1.566, b.y) * step(.1, b.z); return vec3(jaw, mo, ch);
+}
+`;
 export const SKIN_PARS = /* glsl */`
 uniform vec4 uFace, uBrow, uBeard, uEyeK, uLid; uniform vec3 uBrowCol; varying vec3 vStrand; vec3 gEmit = vec3(0.); float gSpec = 1., gWet = 0.;
 const vec3 EY = vec3(${EYE0.join(', ')});
@@ -17,21 +34,7 @@ float hairs(vec2 p, vec2 d, float width, float len, float seed) {
 }
 /** Cut hair ends: one jittered speck a cell. */
 float grains(vec2 p, float n) { float g = 0.; for (int k = 0; k < 2; k++) { vec2 q = p * n * (1. + float(k) * .37) + float(k) * 5.3, i = floor(q); vec2 o = fract(q) - .5 - (vec2(h21(i), h21(i + 9.)) - .5) * .6; g = max(g, smoothstep(.36, .14, length(o * vec2(1.3, .8)))); } return g; }
-/** Height of the hair edge round the head. */
-float hairline(vec3 b) {
-  float X = abs(b.x), front = 1.7665 - 2.6 * X * X - .006 * smoothstep(.012, .0, X), side = mix(front, 1.718, smoothstep(.047, .07, X)); // temple corner
-  float l = mix(side, 1.69, smoothstep(.1, .078, b.z) * smoothstep(.05, .066, X)); l = mix(l, 1.665, smoothstep(.07, .058, b.z) * smoothstep(.06, .07, X)); return mix(l, 1.6, smoothstep(.028, -.012, b.z));
-}
-/** The ear and the bowl of it: no hair there. */
-float inEar(vec3 b) { float X = abs(b.x); return max(smoothstep(.0805, .0835, X) * step(b.y, 1.722) * step(-.005, b.z), smoothstep(.057, .06, X) * smoothstep(.026, .029, b.z) * smoothstep(.056, .053, b.z) * smoothstep(1.7, 1.694, b.y)) * step(1.64, b.y); }
-/** Where a beard grows: x the cheeks and jaw, y the moustache, z the chin. */
-vec3 beardZone(vec3 b) {
-  float X = abs(b.x), edge = 1.622 + 1.15 * max(0., X - .03) - .3 * max(0., X - .068); // the cheek line climbs to the sideburn
-  float jaw = smoothstep(edge + .004, edge - .012, b.y) * smoothstep(1.546, 1.574, b.y + .25 * (b.z - .09)) * smoothstep(.046, .062, b.z) * smoothstep(.031, .037, X + .6 * abs(b.y - 1.6) * step(b.y, 1.6));
-  float mo = smoothstep(.034, .027, X) * smoothstep(1.6225, 1.6255, b.y - .1 * X) * smoothstep(1.6445, 1.6385, b.y + .28 * X) * step(.12, b.z);
-  float ch = smoothstep(.036, .024, X) * smoothstep(1.603, 1.5975, b.y) * smoothstep(1.548, 1.566, b.y) * step(.1, b.z); return vec3(jaw, mo, ch);
-}
-/** How much of a grown beard there is here, for the kind he wears. */
+${HEAD_ZONES}/** How much of a grown beard there is here, for the kind he wears. */
 float beardDen(vec3 b) { vec3 z = beardZone(b) * step(.8, uBeard.xyz); return max(max(z.x, z.y), z.z); }
 /** A shaved man's shadow over the same ground: one patch with no edges, thin on the cheeks, none on the lips. */
 float shadow(vec3 b) {
@@ -46,12 +49,15 @@ export const SKIN = /* glsl */`
   gSSS = 1.; vec3 b = vBind; float X = abs(b.x), light = uFace.w; bool onHead = b.y > 1.545 && X < .12; vec2 huv = onHead ? headUV(b) : suv;
   float near1 = 1. - smoothstep(.0006, .0022, fwidth(huv.y) + fwidth(huv.x)), pore = bumpBy(normal, huv * 58., 5., .00007 * near1, 20.); 
   float mott = vn2(huv * 38.) * .55 + vn2(huv * 120.) * .3 + vn2(huv * 11.) * .5; alb *= .955 + .07 * mott; alb = mix(alb, alb * vec3(1.035, .985, .955), smoothstep(.45, .9, vn2(huv * 24. + 9.)));
-  { float l = dot(alb, vec3(.3, .59, .11)); alb = mix(vec3(l), alb, mix(.88, 1.02, light)) * mix(vec3(1.0, 1.0, 1.03), vec3(.86, .765, .715), light); } // the light in the game is warm already
+  { float l = dot(alb, vec3(.3, .59, .11)); alb = mix(vec3(l), alb, mix(.88, 1.02, light)) * mix(vec3(1.0, 1.0, 1.03), vec3(.8, .685, .625), light); } // the light in the game is warm already
   // Blood close to the surface: nose, cheeks, ears, knuckles, knees. On dark skin it reads as warmth and depth rather than pink.
   alb *= mix(vec3(1.), mix(vec3(1.1, .8, .74), vec3(1.05, .76, .72), light), vPaint.y * mix(.55, .8, light)); rgh = .52 + .1 * (pore - .5);
   if (onHead) {
     float e1 = length(vec2(X - EY.x, (b.y - EY.y) * 1.15)); // eye sockets: thinner, cooler skin, a little deeper below
     alb *= mix(vec3(1.), mix(vec3(.8, .74, .76), vec3(.9, .815, .82), light), smoothstep(.027, .012, e1) * step(.1, b.z) * (b.y < EY.y ? 1. : .8));
+    // Form that survives flat light: the hollow under the cheekbone, the temple, the sides of the nose, the lip's shadow, the turn under the jaw.
+    { float hol = smoothstep(.03, .0, length(vec2(X - .06, (b.y - 1.632 - .5 * (X - .06)) * 1.9))) * step(.03, b.z), tem = smoothstep(.022, .0, length(vec2((X - .07) * .8, (b.y - 1.722) * .7))) * step(.05, b.z), nos = smoothstep(.0055, .0, abs(X - .0155)) * smoothstep(1.652, 1.664, b.y) * smoothstep(1.702, 1.685, b.y) * step(.12, b.z), chin = smoothstep(.02, .004, X) * smoothstep(.0055, .0, abs(b.y - 1.6005)), jaw = smoothstep(1.582, 1.556, b.y - .12 * X) * smoothstep(.0, .05, b.z);
+      alb *= mix(vec3(1.), mix(vec3(.74, .68, .66), vec3(.8, .69, .65), light), clamp(.62 * hol + .5 * tem + .42 * nos + .45 * chin + .55 * jaw, 0., 1.)); }
     alb *= mix(vec3(1.), vec3(1.0, 1.0, .965), smoothstep(1.725, 1.75, b.y)); alb *= mix(vec3(1.), vec3(.95, .97, .985), smoothstep(1.62, 1.58, b.y) * uBeard.w);
     rgh -= .1 * smoothstep(.026, .008, X) * step(1.63, b.y) * smoothstep(.13, .15, b.z) + .05 * smoothstep(1.72, 1.75, b.y); rgh += .06 * smoothstep(.03, .05, X) * smoothstep(1.68, 1.64, b.y);
     alb *= 1. - .3 * smoothstep(.0075, .0035, length(vec2(X - .0085, b.y - 1.6445))) * step(.145, b.z); // nostrils
@@ -82,13 +88,14 @@ export const CLIPPED = /* glsl */`
 /** Eyeball. vBind is a unit sphere that turns with the eye; uLid = (gaze x, gaze y, upper lid, lower lid) keeps the shade of the lids still. */
 export const EYEBALL = /* glsl */`
   vec3 e = vBind; float r = length(e.xy), an = atan(e.y, e.x), front = step(0., e.z), ir = uEyeK.x, pu = uEyeK.y, toon = uEyeK.w, w = fwidth(r) * .8 + .012;
-  float fib = vn2(vec2(an * 9., r * 9.)) * .55 + vn2(vec2(an * 26., r * 4.)) * .45; vec3 ic = uIris * mix(1.9, 1.25, toon) + .01; ic *= .62 + .8 * fib * smoothstep(pu, ir * .75, r); ic *= mix(1.55, .6, smoothstep(-.45, .4, (e.y + uLid.y * .5) / (ir * 1.7)));
-  ic = mix(ic, ic * 1.35 + uIris.grb * .12, smoothstep(ir * .62, pu, r)); ic *= 1. - .8 * smoothstep(ir * .76, ir, r);
-  float hy = e.y - uLid.y, hx = abs(e.x + uLid.x), vein = smoothstep(.62, .8, vn2(vec2(an * 14., r * 5.))) * smoothstep(.45, .8, r); vec3 white = mix(vec3(.72, .69, .665), vec3(.62, .44, .4), clamp(smoothstep(.5, .95, r) * .55 + vein * .12, 0., 1.));
+  float fib = vn2(vec2(an * 9., r * 9.)) * .55 + vn2(vec2(an * 26., r * 4.)) * .45; vec3 ic = uIris * mix(1.45, 1.25, toon) + .004; ic *= .62 + .8 * fib * smoothstep(pu, ir * .75, r); ic *= mix(1.55, .6, smoothstep(-.45, .4, (e.y + uLid.y * .5) / (ir * 1.7)));
+  ic = mix(ic, ic * 1.35 + uIris.grb * .12, smoothstep(ir * .62, pu, r)); ic *= 1. - .93 * smoothstep(ir * .72, ir * .97, r);
+  float hy = e.y - uLid.y, hx = abs(e.x + uLid.x), vein = smoothstep(.62, .8, vn2(vec2(an * 14., r * 5.))) * smoothstep(.45, .8, r); vec3 white = mix(vec3(.47, .445, .42), vec3(.46, .31, .28), clamp(smoothstep(.5, .95, r) * .55 + vein * .12, 0., 1.));
   alb = mix(white, mix(ic, vec3(.002), 1. - smoothstep(pu - w, pu + w, r)), front * (1. - smoothstep(ir - w, ir + w, r)));
   // The lids throw a soft shadow on the ball and the corners fall away.
-  float shade = mix(smoothstep(uLid.z + .06, uLid.z - .34, hy) * smoothstep(-uLid.w - .1, -uLid.w + .16, hy) * smoothstep(1.02, .5, hx), 1., toon); alb *= mix(.3, 1., shade); ao = mix(.35 + .65 * shade, 1., toon * .75); rgh = .12; gSpec = mix(.2, .4, shade);
-  float cl = dot(normal, normalize(vec3(-.17, .2, .96))), cl2 = dot(normal, normalize(vec3(.16, -.2, .95))); gEmit = mix(vec3(.85) * smoothstep(.9915, .9945, cl) + uIris * .35 * smoothstep(.978, .995, cl2) * step(r, ir), vec3(1.) * smoothstep(.988, .9905, dot(normal, normalize(vec3(-.3, .3, .9)))), toon) * mix(.4, 1., shade);
+  float shade = mix(smoothstep(uLid.z + .1, uLid.z - .42, hy) * smoothstep(-uLid.w - .1, -uLid.w + .16, hy) * smoothstep(1.02, .5, hx), 1., toon); alb *= mix(.16, 1., shade); ao = mix(.35 + .65 * shade, 1., toon * .75); rgh = .12; gSpec = mix(.2, .4, shade);
+  // One catchlight, high on the iris and always on it, as a photographer would place it; a soft answer from the ground opposite. Grows a little when the eye is only a few pixels, so it never winks out.
+  float cr = .1 + min(.05, fwidth(r) * .3); vec2 look = vec2(e.x, e.y); gEmit = mix(vec3(.8) * (1. - .85 * smoothstep(.06, .26, fwidth(r))) * smoothstep(cr, cr * .55, length((look - vec2(-.13, .115)) * vec2(1., 1.1))) * front + uIris * .5 * smoothstep(.17, .05, length(look - vec2(.13, -.17))) * front, vec3(1.) * smoothstep(.988, .9905, dot(normal, normalize(vec3(-.3, .3, .9)))), toon) * mix(.75, 1., shade);
 `;
 /** Lash strips: paint = (along the lid, root to tip, upper). Curved hairs cut out of the strip, thinning towards the inner corner. */
 export const LASH = /* glsl */`

@@ -82,6 +82,24 @@ function friend(m: Motion, t: number) {
     const u = t % 4, cl = ss(0.1, 0.35, u) * (1 - ss(2.6, 2.9, u)), a = Math.pow(Math.abs(Math.sin(u * 6.2)), 0.6), pt = ss(2.7, 2.95, u) * (1 - ss(3.7, 4, u)); add(p, { hipY: -0.03 + 0.02 * a, chRX: -0.08 }); set(p, arms(2.35, 0.25, 0.7, { g: 0.04, W: 0.5 }), cl); each((s, g) => hand(p, s, g * lerp(0.035, 0.2, a), 1.8, 0.2, cl)); set(p, arms(1.35 + 0.12 * Math.sin(u * 14), 0.12, 0.2, { g: 0.9 }), pt); set(p, { pointL: 1, pointR: 1 }, pt); feet(m, 'clap', [0.15, 0.14, 0.2], [0.15, 0.0, 0.3]);
   }
 }
+/** Hold of the scorer. Places are seen from the one arriving; side is which side of the scorer he is on, w how close he has got. */
+export interface Grip { near: V3; far: V3; chest: V3; head: V3; side: number; w: number; t: number }
+type V3 = { x: number; y: number; z: number };
+/** A hand laid on somebody's back or far shoulder: a goes to the near one, b the far one. */
+export function clutch(m: Motion, s: 'L' | 'R', a: V3, b: V3, w: number, along = 0.5) { const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, g = s === 'L' ? 1 : -1, bx = (dz / l) * g, bz = (-dx / l) * g, k = Math.sign(bz) > 0 ? -1 : 1; hand(m.p, s, lerp(a.x, b.x, along) + bx * k * 0.1, lerp(a.y, b.y, along) + (along < 0.4 ? -0.08 - 0.9 * clamp(1.38 - a.y, 0, 0.3) : -0.01), lerp(a.z, b.z, along) + bz * k * 0.1, w); set(m.p, { [`grip${s}`]: 0.4, [`armH${s}`]: 0.5, [`armA${s}`]: along < 0.4 ? 0.55 : 0.9, [`armF${s}`]: along < 0.4 ? -0.5 : 0.5, [`armE${s}`]: 0.7 } as never, w); }
+/** The three of them, up and down together. */
+export function glad(m: Motion, w: number) { const { p } = m, q = Math.abs(Math.sin(beat(m.time, 150) * Math.PI)); set(p, { hipRX: 0.05, spRX: 0.06, chRX: -0.06, hipRY: 0, chRY: 0, chRZ: 0, hipRZ: 0, spRZ: 0, hipX: 0, hipZ: 0, hdRX: -0.06, rootY: 0, hipY: -0.035 - 0.04 * q, armAL: 0.7, armAR: 0.7 }, w); face(p, 'joy', w); p[PK.jaw] = lerp(p[PK.jaw], 0.45 + 0.2 * q, w); m.feet.put(0, 'glad', { x: 0.15, y: 0, z: 0.1, yaw: 0.2 }, 0.14, 1); m.feet.put(1, 'glad', { x: -0.15, y: 0, z: 0.04, yaw: 0.2 }, 0.14, 1); }
+/** Arrives with his arms open, gets one round the man's shoulders, and with the other thumps his chest or makes a mess of his hair. */
+export function embrace(m: Motion, g: Grip) {
+  const { p } = m, s = g.near.x > 0 ? 'L' : 'R', o = s === 'L' ? 'R' : 'L', sg = s === 'L' ? 1 : -1, w = g.w, open = ss(0, 0.2, g.t) * (1 - w), low = clamp((1.12 - g.chest.y) * 1.6, 0, 1), q = Math.abs(Math.sin(beat(m.time, 150) * Math.PI)); carry(m); face(p, 'joy'); p[PK.jaw] = 0.45 + 0.2 * q * w; p[PK.look] = 1;
+  set(p, { ...arms(0.75, 0.85, 0.5, { g: 0.02, W: 0.8 }) }, open); // here he comes
+  add(p, { hipY: (-0.03 - 0.035 * q) * w - 0.16 * low * w, hipRX: (0.05 + 0.5 * low) * w, spRX: (0.06 + 0.3 * low) * w, chRZ: -sg * 0.1 * w, spRZ: -sg * 0.06 * w, hdRZ: -sg * 0.16 * w, hdRY: sg * 0.25 * w });
+  clutch(m, s, g.near, g.far, w, 0.55);
+  const f = g.chest, hx = g.head.x, hz = g.head.z; // the free hand
+  if (g.side > 0 || g.head.y > 1.6) { const b = Math.pow(Math.abs(Math.sin(m.time * 11)), 0.7) * 0.06, l = Math.hypot(f.x, f.z) || 1; hand(p, o, f.x * (1 - (0.17 + b) / l) - sg * 0.02, f.y + 0.1, f.z * (1 - (0.17 + b) / l) + 0.12 + b, w); set(p, { [`grip${o}`]: 0.05 } as never, w); }
+  else { const r = m.time * 15; hand(p, o, hx - sg * 0.07 + 0.03 * Math.sin(r), g.head.y + 0.17, hz + 0.05 + 0.025 * Math.cos(r), w); set(p, { [`grip${o}`]: 0.15, [`armA${o}`]: 0.9 } as never, w); }
+  friendly(p);
+}
 /** The run to the corner: arms wide, or a finger to the crowd, or the ears. */
 export function victoryRun(m: Motion) {
   carry(m); const { p } = m, k = Math.floor(m.seed * 613) % 3, t = m.time, w = ss(1.2, 3, m.speed); face(p, 'joy'); add(p, { hdRX: -0.12 * w, chRX: -0.1 * w });

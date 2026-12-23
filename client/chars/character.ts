@@ -11,6 +11,7 @@ import { Actor } from './actor.ts';
 import { poseBall } from './props.ts';
 import { poseCrab, poseFace } from './face.ts';
 import { face, type Face } from './motion.ts';
+import { Pull } from './folds.ts';
 import { Springs } from './springs.ts';
 import { sip } from './acts.ts';
 
@@ -20,10 +21,10 @@ const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3()
 
 export class Character implements CharacterView {
   readonly root = new THREE.Group(); readonly rig = new Skeleton(); readonly surface = new Look(); private actor = new Actor(this.rig);
-  private mesh: THREE.SkinnedMesh; private built!: Built; private mat: THREE.MeshStandardMaterial; look!: Appearance; private lod: 0 | 1 | 2 = 0; private springs = new Springs(this.rig); private cup: THREE.Mesh[] | null = null; private ball: THREE.Mesh | null = null; private lastX = 0; private lastZ = 0;
+  private mesh: THREE.SkinnedMesh; private built!: Built; private mat: THREE.MeshStandardMaterial; look!: Appearance; private lod: 0 | 1 | 2 = 0; private springs = new Springs(this.rig); private pull = new Pull(); private cup: THREE.Mesh[] | null = null; private ball: THREE.Mesh | null = null; private lastX = 0; private lastZ = 0;
   constructor(look: Appearance, kit: Kit | null, readonly quality: Quality, public celebration = 'fistpump') {
-    this.mat = characterMaterial(this.surface, quality); this.mesh = new THREE.SkinnedMesh(undefined, this.mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.name = 'character';
-    this.root.add(this.mesh); this.mesh.add(this.rig.root); this.setLook(look, kit); this.solve(null, 0);
+    this.mat = characterMaterial(this.surface, quality); { const u = this.surface.u; u.uPullA.value = this.pull.arm; u.uPullL.value = this.pull.leg; u.uPullB.value = this.pull.body; } this.mesh = new THREE.SkinnedMesh(undefined, this.mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.name = 'character';
+    this.root.add(this.mesh); this.mesh.add(this.rig.root); this.actor.roam = quality !== 'low'; this.setLook(look, kit); this.solve(null, 0);
   }
   get pose(): Pose { return this.actor.pose; } get feet() { return this.actor.feet; }
   private solve(target: THREE.Vector3 | null, blink: number) { const l = this.look; this.rig.solve(this.pose, target); if (l.species === 'crab') poseCrab(this.rig, this.pose, blink); else poseFace(this.rig, this.pose, l.mood ?? 'easy', blink, this.actor.seed > 0.5 ? 1 : -1, this.surface.u.uFx.value, this.surface.u.uLid.value); }
@@ -39,11 +40,13 @@ export class Character implements CharacterView {
 
   update(p: PlayerState, b: BallState, dt: number, time: number) {
     this.root.position.set(p.x, p.y, p.z); this.root.rotation.y = this.actor.heading(p, dt); if (Math.hypot(p.x - this.lastX, p.z - this.lastZ) > 0.7 + 14 * dt) this.springs.jump(); this.lastX = p.x; this.lastZ = p.z;
-    if (this.actor.sim(p, b, dt, time, this.root.rotation.y, this.celebration)) this.draw(dt, time); // false: paused, or a second draw of the same instant
+    if (this.actor.sim(p, b, dt, time, this.root.rotation.y, this.celebration)) { this.stand(); this.draw(dt, time); } // false: paused, or a second draw of the same instant
   }
-  play(name: string, dt: number, time: number) { this.actor.show(name, dt, time, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y }); this.draw(dt, time); }
+  play(name: string, dt: number, time: number) { this.actor.show(name, dt, time, { x: this.root.position.x, z: this.root.position.z, yaw: this.root.rotation.y }); this.stand(); this.draw(dt, time); }
+  /** Friends close the last stride to the scorer on their own; the game does not need to know. */
+  private stand() { const o = this.actor.shift; this.mesh.position.set(o.x, 0, o.y); this.mesh.rotation.y = o.z; }
   private draw(dt: number, time: number) {
-    const m = this.actor.m; if (m.crab) this.crab(this.pose, time); this.solve(m.look, this.actor.blink); const rich = this.quality !== 'low' && this.lod < 2;
+    const m = this.actor.m; if (m.crab) this.crab(this.pose, time); this.solve(m.look, this.actor.blink); if (!m.crab) this.pull.read(this.rig.bones, this.built.joints, dt); const rich = this.quality !== 'low' && this.lod < 2;
     if (rich) { this.root.updateWorldMatrix(true, false); this.mesh.updateMatrix(); this.mesh.matrixWorld.multiplyMatrices(this.root.matrixWorld, this.mesh.matrix); this.rig.root.updateMatrixWorld(true); if (!m.crab) this.springs.step(dt); } else if (!m.crab) this.springs.rest();
     this.tea(m.tea); this.poser(time);
   }

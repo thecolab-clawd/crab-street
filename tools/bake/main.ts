@@ -8,15 +8,19 @@ import { Shell } from './shell.ts';
 import { bakeMesh, bakePiece, join, type Baked } from './mesh.ts';
 import { human, type Human } from './part_human.ts';
 import './part_all.ts';
+import { crowdJobs } from './part_crowd.ts';
+import { loadPack } from '../../client/chars/pack.ts';
 // BAKE_DIR and PACK_OUT let two people bake side by side without trampling each other.
 const CACHE = process.env.BAKE_DIR || '.tmp/chars/parts/', PACK = process.env.PACK_OUT || 'public/chars/pack.bin';
 const save = (name: string, b: Baked) => fs.writeFileSync(CACHE + name + '.bin', JSON.stringify({ n: b.ao.length, l: b.lods.map(l => l.length), r: 1, d: b.dir ? 1 : 0 }).padEnd(96) + '');
 async function bake(name: string) {
   const t = Date.now(), def = PARTS[name], out: Baked[] = [];
   for (const [i, p] of def.pieces().entries()) { try { out.push('raw' in p ? await p.raw() : 'solid' in p ? await bakeMesh(p) : await bakePiece(p)); } catch (e) { throw new Error(`${name}[${i}]: ${(e as Error).message}`); } }
-  const b = join(out), n = b.ao.length; if (def.ray) b.ao = rayAO(b.pos, b.nor, b.lods[0], def.ray()); save(name, b);
-  fs.appendFileSync(CACHE + name + '.bin', Buffer.concat([b.pos, b.rest, b.nor, b.ao, b.mat, b.paint, b.bi, b.bw, ...b.lods, ...(b.dir ? [b.dir] : [])].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
+  const b = join(out), n = b.ao.length; if (def.ray) b.ao = rayAO(b.pos, b.nor, b.lods[0], def.ray()); write(name, b);
   return `${name.padEnd(18)} ${String(n).padStart(6)} v  ${b.lods.map(l => l.length / 3).join(' / ')} t  ${Date.now() - t} ms`;
+}
+function write(name: string, b: Baked) {
+  save(name, b); fs.appendFileSync(CACHE + name + '.bin', Buffer.concat([b.pos, b.rest, b.nor, b.ao, b.mat, b.paint, b.bi, b.bw, ...b.lods, ...(b.dir ? [b.dir] : [])].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
 }
 function load(name: string): Baked {
   const f = fs.readFileSync(CACHE + name + '.bin'), h = JSON.parse(f.subarray(0, 96).toString()), n = h.n; let o = 96;
@@ -30,7 +34,7 @@ const revive = (t: string): Human => JSON.parse(t, (_k, v) => { if (!v?.$) retur
 async function pack() {
   await MeshoptEncoder.ready;
   const chunks: Buffer[] = []; let off = 0; const put = (u: Uint8Array) => { const at = off; chunks.push(Buffer.from(u)); off += u.length; return [at, u.length]; };
-  const parts: Record<string, unknown> = {}, names = Object.keys(PARTS).filter(n => fs.existsSync(CACHE + n + '.bin')), H = revive(fs.readFileSync(HUMAN, 'utf8'));
+  const extra = (name: string) => (fs.existsSync(CACHE + name + '.json') ? JSON.parse(fs.readFileSync(CACHE + name + '.json', 'utf8')) : undefined), parts: Record<string, unknown> = {}, names = Object.keys(PARTS).filter(n => fs.existsSync(CACHE + n + '.bin')), H = revive(fs.readFileSync(HUMAN, 'utf8'));
   for (const name of names) {
     const b = load(name), n = b.ao.length, lo = [9, 9, 9], hi = [-9, -9, -9];
     for (let i = 0; i < n * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], b.pos[i]); hi[i % 3] = Math.max(hi[i % 3], b.pos[i]); }
@@ -50,7 +54,7 @@ async function pack() {
     }
     const enc = (s: Uint8Array | Uint16Array, size: number) => put(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(s.buffer, s.byteOffset, s.byteLength), n, size));
     let cover: number[] | undefined; if (PARTS[name].hides) cover = put(hidden(H, b, PARTS[name].hides!));
-    parts[name] = { n, lo: lo.map(v => +v.toFixed(6)), step, a: enc(a, 8), ...(cut ? { r: enc(rr, 8) } : {}), c: enc(c, 4), d: enc(d, 4), i: enc(b.bi, 4), w: enc(b.bw, 4), l: b.lods.map(l => (l.length ? [...put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(l.buffer, l.byteOffset, l.byteLength), l.length, 4)), l.length] : [0, 0, 0])), cover, meta: PARTS[name].meta };
+    parts[name] = { n, lo: lo.map(v => +v.toFixed(6)), step, a: enc(a, 8), ...(cut ? { r: enc(rr, 8) } : {}), c: enc(c, 4), d: enc(d, 4), i: enc(b.bi, 4), w: enc(b.bw, 4), l: b.lods.map(l => (l.length ? [...put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(l.buffer, l.byteOffset, l.byteLength), l.length, 4)), l.length] : [0, 0, 0])), cover, meta: PARTS[name].meta ?? extra(name) };
   }
   /* The shared body, its morphs and the ten builds. */
   const q4 = (d: Float32Array, last?: number[]) => { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); const step = Math.max(last ? 2e-5 : 1e-5, m / 32000), n = d.length / 3, o = new Int16Array(n * 4); let was = 0; for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) o[i * 4 + k] = Math.round(d[i * 3 + k] / step); if (last) { o[i * 4 + 3] = last[i] - was; was = last[i]; } } return [n, +step.toPrecision(6), ...put(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(o.buffer), n, 8))]; };
@@ -69,11 +73,16 @@ function hidden(H: Human, b: Baked, o: NonNullable<(typeof PARTS)[string]['hides
 if (isMainThread) {
   fs.mkdirSync(CACHE, { recursive: true });
   const want = process.argv.slice(2); if (!fs.existsSync(HUMAN) || !want.length || want.some(w => 'human'.startsWith(w) && w !== '-')) { const t = Date.now(), h = await human(); fs.writeFileSync(HUMAN, plain(h)); console.log(`human ${h.n} v  ${h.lods.map(l => l.length / 3).join(' / ')} t  ${Object.keys(h.morphs).length} morphs  ${Date.now() - t} ms`); }
-  const todo = Object.keys(PARTS).filter(n => want[0] !== '-' && (!want.length || want.some(w => n.startsWith(w))));
+  const todo = Object.keys(PARTS).filter(n => want[0] !== '-' && !n.startsWith('crowd') && (!want.length || want.some(w => n.startsWith(w))));
   const jobs = [...todo]; let failed = 0;
   await Promise.all(Array.from({ length: Math.min(+(process.env.BAKE_THREADS || 5), jobs.length) }, () => new Promise<void>(res => {
     const w = new Worker(fileURLToPath(import.meta.url)), next = () => { const n = jobs.shift(); if (n) w.postMessage(n); else { w.terminate(); res(); } };
     w.on('message', (m: string) => { if (m.startsWith('!')) failed++; console.log(m); next(); }); w.on('error', e => { console.error(e); failed++; res(); }); next();
   })));
+  // The stands wear what has just been baked, so they come last and the pack is written twice.
+  if (want[0] !== '-' && (!want.length || want.some(w => 'crowd-0'.startsWith(w) || w.startsWith('crowd-')))) {
+    await pack(); const real = globalThis.fetch; globalThis.fetch = (async () => new Response(fs.readFileSync(PACK))) as typeof fetch; await loadPack('pack'); globalThis.fetch = real;
+    for (const j of crowdJobs()) { const t = Date.now(), { b, meta } = await j.make(); write(j.name, b); fs.writeFileSync(CACHE + j.name + '.json', JSON.stringify(meta)); console.log(`${j.name.padEnd(18)} ${String(b.ao.length).padStart(6)} v  ${b.lods.map(l => l.length / 3).join(' / ')} t  ${Date.now() - t} ms`); }
+  }
   await pack(); if (failed) process.exitCode = 1;
 } else parentPort!.on('message', async (n: string) => { try { parentPort!.postMessage(await bake(n)); } catch (e) { parentPort!.postMessage('! ' + (e as Error).stack); } });

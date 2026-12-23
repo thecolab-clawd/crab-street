@@ -11,8 +11,10 @@ import { stretch, touchAt, type Motion } from './motion.ts';
 import { newMemo } from './strikes.ts';
 import { perform } from './acts.ts';
 import { CELEBRATIONS, emote } from './plays.ts';
+import { clutch, embrace, glad } from './celebrate.ts';
 import { styleOf } from './style.ts';
 import { B } from './rig.ts';
+import { WATCH } from './watch.ts';
 import type { Skeleton } from './solve.ts';
 import type { Appearance } from '../../shared/types.ts';
 
@@ -23,6 +25,8 @@ const TRUNK: Record<Appearance['body'], [number, number, number, number]> = { sl
 const STRIKE = new Set<Act>([Act.Pass, Act.Lob, Act.Shoot, Act.Volley, Act.Header, Act.Bicycle, Act.FullSend]), w = new THREE.Vector3();
 /** Everyone on stage, so friends can celebrate together. */
 const cast = new Set<Actor>();
+/** What the stage gives the two who come running when somebody scores; and the routines that keep him on the floor. */
+const JOIN = new Set(['fistpump', 'taunt', 'shrug']), LOW = new Set(['kneeslide', 'worm', 'sheepshear', 'bow']);
 
 export class Actor {
   readonly pose: Pose = new Float32Array(NP); readonly feet = new Feet(); readonly m: Motion; blink = 0; seed = 0;
@@ -30,7 +34,12 @@ export class Actor {
   private px = 0; private pz = 0; private pvx = 0; private pvz = 0; private pface = 0; private jx = 0; private jz = 0; private turn = 0; private lastT = 0; private spin = 0; private fell = 0; private drop = 0; private thud = 9;
   private touch: Touch = { foot: 0, tau: 1, every: 18, pose: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, last: 0, since: 9, done: null, gx: 0, gz: 0 }; private lastTouch = 0; private plan0 = '';
   private blinkAt = 2; private blinkT = 1; private dart = { x: 0, y: 0, at: 0 }; private clock = 0; private headY = 1.64; private dir = 0; private alarm = 0;
-  private wx = 0; private wz = 0; private wyaw = 0; private team = ''; private party = 0; private stamp = -9;
+  private wx = 0; private wz = 0; private wyaw = 0; private team = ''; private party = 0; private stamp = -9; private hug = 0;
+  private join: { x: number; z: number; yaw: number; vx: number; vz: number; side: number; near: number } | null = null;
+  /** How far the drawing stands from where the game put him: x and z in his own frame, and turn. */
+  readonly shift = new THREE.Vector3();
+  /** Off where shadows are painted under the place the game gives: there friends open their arms to him from where they stand. */
+  roam = true;
   constructor(private rig: Skeleton) {
     this.m = { p: this.pose, feet: this.feet, dt: 0, time: 0, seed: 0, vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 0.13, bz: 3, bd: 3, has: false, airborne: 0, ahead: () => [0, 0.13, 3], hold: 0, ready: 0, guard: 0, coil: 0, face: 0, gait: { vx: 0, vz: 0, width: 0.135, stagger: 0.02, lx: 0, lz: 0, toes: 0, lift: 1, cadence: 1, wide: 0 }, look: null, stamina: 1, dave: false, crab: false, live: false, S: null!, shoe: null!, R: 0.13, h: 1, trunk: TRUNK.athletic, hipH: 0.905, hipW: 0.092, leg: 0.8, mate: null, prop: null, tea: -1, crisp: 1 };
   }
@@ -49,6 +58,25 @@ export class Actor {
   }
   private nearer(x: number, z: number) { const [a, b] = this.feet.f; return Math.hypot(a.cur.x - x, a.cur.z - z) < Math.hypot(b.cur.x - x, b.cur.z - z) ? 0 : 1; }
   /** Friends near enough to share it with. */
+  /** Whoever this one is running to: the man whose party started first. */
+  private scorer(x: number, z: number): Actor | null { for (const o of cast) if (o !== this && o.team === this.team && o.mode.startsWith('play') && !o.join && !o.m.dave && Math.abs(o.stamp - this.stamp) < 0.3 && (this.join || o.clock > this.clock + 0.1) && o.clock < 6 && Math.hypot(o.wx - x, o.wz - z) < 2.3) return o; return null; }
+  /** Where one of his bones is, seen from here, in this body's own measure. */
+  private see(o: Actor, bone: number) { const out = new THREE.Vector3().setFromMatrixPosition(o.rig.bones[bone].matrixWorld), dx = out.x - this.wx, dz = out.z - this.wz, c = Math.cos(this.wyaw), s = Math.sin(this.wyaw), h = this.m.h; return out.set((dx * c - dz * s) / h, out.y / h, (dx * s + dz * c) / h); }
+  /** Runs the last few steps to the scorer and gets hold of him. The stage parks us a stride away; the rest is ours, and drawn only. */
+  private huddle(o: Actor, dt: number, time: number, at: { x: number; z: number; yaw: number }) {
+    const m = this.m, hc = Math.cos(o.wyaw), hs = Math.sin(o.wyaw); let j = this.join; if (!j) { const lat = (at.x - o.wx) * hc - (at.z - o.wz) * hs; j = this.join = { x: at.x, z: at.z, yaw: at.yaw, vx: this.roam ? 3.6 * Math.sin(at.yaw) : 0, vz: this.roam ? 3.6 * Math.cos(at.yaw) : 0, side: lat < 0 ? -1 : 1, near: 0 }; this.clock = 0; this.ease.kick(0.3); this.mode = 'playhuddle'; }
+    const low = LOW.has(o.mode.slice(4)), wait = o.mode === 'playbackflip' && o.clock < 1.15, gap = (wait ? 1.3 : low ? 0.6 : 0.56) * j.side, back = wait ? -0.4 : low ? -0.15 : 0.07, dx = o.wx + hc * gap + hs * back - j.x, dz = o.wz - hs * gap + hc * back - j.z, d = Math.hypot(dx, dz), v = Math.min(4, d * 6.5) / Math.max(d, 1e-3), k = 1 - Math.exp(-dt * 13);
+    if (this.roam) { j.vx += (dx * v - j.vx) * k; j.vz += (dz * v - j.vz) * k; } j.x += j.vx * dt; j.z += j.vz * dt; j.yaw += wrapPi(o.wyaw - j.side * 0.5 - j.yaw) * (1 - Math.exp(-dt * 8)); this.clock += dt;
+    this.wx = j.x; this.wz = j.z; this.wyaw = j.yaw; const c = Math.cos(j.yaw), s = Math.sin(j.yaw), ac = Math.cos(at.yaw), as = Math.sin(at.yaw); this.shift.set((j.x - at.x) * ac - (j.z - at.z) * as, (j.x - at.x) * as + (j.z - at.z) * ac, j.yaw - at.yaw);
+    m.vx = (j.vx * c - j.vz * s) / m.h; m.vz = (j.vx * s + j.vz * c) / m.h; m.speed = Math.hypot(m.vx, m.vz); m.gait.vx = m.vx; m.gait.vz = m.vz; j.near += ((wait || !this.roam ? 0 : ss(0.75, 0.2, d)) - j.near) * (1 - Math.exp(-dt * 11)); this.party = 0.5; m.mate = null;
+    this.rig.ground = 0; this.feet.begin(j.x, j.z, j.yaw, m.h, dt); restPose(this.pose); this.gaze.copy(this.see(o, B.head)); this.gaze.y += 0.06; m.look = this.gaze; const L = j.side > 0;
+    embrace(m, { near: this.see(o, L ? B.uarmL : B.uarmR), far: this.see(o, L ? B.uarmR : B.uarmL), chest: this.see(o, B.chest), head: this.see(o, B.head), side: j.side, w: j.near, t: this.clock }); this.finish(dt, time);
+  }
+  /** And he, with friends hanging off him, stops performing and holds on to them. */
+  private held(dt: number) {
+    const on = [...cast].filter(o => o !== this && o.join && o.team === this.team && Math.abs(o.stamp - this.stamp) < 0.3 && Math.hypot(o.wx - this.wx, o.wz - this.wz) < 0.95); this.hug += (on.reduce((a, o) => Math.max(a, o.join!.near), 0) - this.hug) * (1 - Math.exp(-dt * 6)); if (this.hug < 0.01 || LOW.has(this.mode.slice(4)) || this.m.crab) return;
+    const w0 = ss(0.4, 0.9, this.hug); glad(this.m, w0); for (const o of on) { const L = o.join!.side > 0; clutch(this.m, L ? 'L' : 'R', this.see(o, L ? B.uarmR : B.uarmL), this.see(o, L ? B.uarmL : B.uarmR), w0 * o.join!.near, 0.32); }
+  }
   private friends() {
     this.m.mate = null; if (!this.team || !this.party) return; const c = Math.cos(this.wyaw), s = Math.sin(this.wyaw); let best = 2.7;
     for (const o of cast) { if (o === this || o.team !== this.team || !o.party || Math.abs(o.stamp - this.stamp) > 0.3) continue; const dx = o.wx - this.wx, dz = o.wz - this.wz, d = Math.hypot(dx, dz); if (d < best && d > 0.4) { best = d; this.m.mate = { x: (dx * c - dz * s) / d, z: (dx * s + dz * c) / d, d, host: this.party > o.party || (this.party === o.party && this.seed > o.seed) }; } }
@@ -63,6 +91,7 @@ export class Actor {
   }
   /** One tick of the real thing. yaw is the model's own. */
   sim(p: PlayerState, b: BallState, dt: number, time: number, yaw: number, celebration: string): boolean {
+    this.join = null; this.hug = 0; this.shift.set(0, 0, 0); WATCH.x = b.x; WATCH.y = b.y; WATCH.z = b.z; WATCH.stamp++;
     const m = this.m, h = m.h, c = Math.cos(m.face), s = Math.sin(m.face), M = this.M, jump = Math.hypot(p.x - this.px, p.z - this.pz) > 0.7 + 14 * dt; if (dt <= 0 && this.mode.startsWith('sim') && !jump) return false;
     const loc = (x: number, z: number): [number, number] => [(x * s - z * c) / h, (x * c + z * s) / h];
     if (!this.mode.startsWith('sim')) { this.feet.reset(); this.ease.reset(); this.follow.reset(); this.rest(time); }
@@ -115,12 +144,18 @@ export class Actor {
     if (m.gait.touch) stretch(m, T.foot, T.pose, ss(0.15, 0.0, T.tau), 0.1); if (has && T.done && T.since < 0.17) stretch(m, T.last, T.done, ss(0.17, 0.0, T.since), 0.1);
     this.finish(dt, time); return true;
   }
+  /** Nothing of the match left in him. */
+  private still(dt: number, time: number) {
+    const m = this.m; Object.assign(m, { vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 1.5, bz: 5, bd: 12, has: false, hold: 0, airborne: 0, ready: 0, guard: 0, coil: 0, stamina: 1, dt, time, prop: null, tea: -1, crisp: 1 }); m.gait.vx = m.gait.vz = 0; m.gait.touch = undefined; m.ahead = () => [0, 1.5, 5];
+  }
   /** Menus and set pieces: a named performance on the spot. */
   show(name: string, dt: number, time: number, at: { x: number; z: number; yaw: number }) {
+    this.stamp = time; const friend = JOIN.has(name) && !this.m.crab && !this.m.dave ? this.scorer(at.x, at.z) : null;
+    if (friend) { this.still(dt, time); return this.huddle(friend, dt, time, at); } this.join = null; this.shift.set(0, 0, 0);
     const m = this.m, mode = 'play' + name; if (mode !== this.mode) { const first = !this.mode.startsWith('play'); if (first) { this.feet.reset(); this.ease.reset(); this.follow.reset(); m.live = this.mode.startsWith('sim'); } else this.ease.kick(0.5); this.mode = mode; this.clock = 0; this.rest(time); } this.clock += dt;
-    Object.assign(m, { vx: 0, vz: 0, turn: 0, speed: 0, lx: 0, lz: 0, bx: 0, by: 1.5, bz: 5, bd: 12, has: false, hold: 0, airborne: 0, ready: 0, guard: 0, coil: 0, stamina: 1, dt, time, prop: null, tea: -1, crisp: 1 }); m.gait.vx = m.gait.vz = 0; m.gait.touch = undefined; m.ahead = () => [0, 1.5, 5];
+    this.still(dt, time);
     this.stamp = time; this.wx = at.x; this.wz = at.z; this.wyaw = at.yaw; this.party = CELEBRATIONS.includes(name) ? (name === 'fistpump' ? 1 : 2) + this.clock * 0.001 : 0; this.friends();
-    this.gaze.set(0, 1.56, 4); m.look = this.gaze; this.rig.ground = 0; this.feet.begin(0, 0, 0, m.h, dt); restPose(this.pose); emote(m, name, this.clock); this.finish(dt, time);
+    this.gaze.set(0, 1.56, 4); m.look = this.gaze; this.rig.ground = 0; this.feet.begin(0, 0, 0, m.h, dt); restPose(this.pose); emote(m, name, this.clock); this.held(dt); this.finish(dt, time);
   }
   /** Eyes open at the start of anything. */
   private rest(time: number) { this.blinkAt = time + 1.6 + this.seed * 1.8; this.blinkT = 1; }

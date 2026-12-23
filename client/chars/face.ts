@@ -26,11 +26,11 @@ export function poseFace(rig: Skeleton, p: Pose, mood: Mood, blink: number, side
   for (const [t, m] of [['L', 1], ['R', -1]] as const) {
     const near = m === side ? 1 : -0.35, cock = R.cock * calm * (m === side ? 1 : -0.2), sm = grin + R.skew * calm * near * 0.32;
     set(FX[`smile${t}`], sm * (1 - 0.7 * grit)); set(FX[`browUp${t}`], 0.85 * Math.max(0, bu) + 0.45 * cock);
-    const gz = rig.gy, down = Math.max(0, gz); set(FX[`blink${t}`], clamp(0.05 + R.lid * calm * 0.8 + down * 1.05 + sad * 0.1, 0, 0.6) * (1 - blink) + blink);
+    const gz = rig.gy, down = Math.max(0, gz); set(FX[`blink${t}`], clamp(R.lid * calm * 0.45 + down * 0.9 + sad * 0.1, 0, 0.55) * (1 - blink) + blink);
     b[B['eye' + t]].quaternion.setFromAxisAngle(Y, rig.gx - m * 0.02).multiply(q.setFromAxisAngle(X, gz));
   }
   set(FX.browDown, 0.85 * mad + 0.6 * Math.max(0, -bu)); set(FX.browSad, 1.1 * Math.max(0, -ba) + 0.25 * sad); set(FX.nose, 0.5 * mad * ss(0.4, 0.9, mad) + 0.5 * grit);
-  set(FX.squint, (sq * 0.6 + grin * 0.4 * ss(0.3, 1, grin) + mad * 0.28 + grit * 0.3) * (1 - blink)); set(FX.wide, (0.1 + Math.max(0, bu - 0.45) * 0.8 + Math.max(0, -rig.gy) * 1.1) * (1 - blink) * (1 - mad));
+  set(FX.squint, (sq * 0.6 + grin * 0.4 * ss(0.3, 1, grin) + mad * 0.28 + grit * 0.3) * (1 - blink)); set(FX.wide, (0.3 + Math.max(0, bu - 0.45) * 0.8 + Math.max(0, -rig.gy) * 1.1) * (1 - blink) * (1 - mad));
   set(FX.open, open * 0.95); set(FX.frown, sad * 0.85); set(FX.purse, pout * 0.8); set(FX.press, mad * 0.25 * (1 - ss(0.02, 0.2, jaw))); set(FX.snarl, grit * 0.7); set(FX.stretch, grit * 0.6); set(FX.part, 0.75 * ss(0.05, 0.5, grin) * ss(0.12, 0.5, jaw)); // a laugh lifts the top lip off the teeth
   lid.set(Math.sin(rig.gx), -Math.sin(rig.gy), 0.5 - 0.5 * blink + 0.2 * w[FX.wide], 0.42);
 }

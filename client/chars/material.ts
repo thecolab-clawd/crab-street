@@ -5,6 +5,7 @@ import { MAT, NMAT, NX, type MatName, FX } from './rig.ts';
 import { atlasTexture, detailTexture } from './textures.ts';
 import { COIL, FUR, HAIR, HAIR_GLOBALS, HAIR_LIGHT, HAIR_PARS, VERT_DIR } from './hairshade.ts';
 import { CLIPPED, EYEBALL, EYE_K, LASH, MOUTH, TEETH, SKIN, SKIN_PARS, VERT_FX_NOR, VERT_FX_PARS, VERT_FX_POS } from './skin.ts';
+import { CLOTH_UV, FOLD_PARS, foldTexture } from './folds.ts';
 import { scalpOf, browOf, beardOf } from './heads.ts';
 import { sexOf, slots, type Person } from './people.ts';
 
@@ -20,16 +21,17 @@ export class Look {
     uDetail: { value: detailTexture() }, uAtlas: { value: atlasTexture() }, uFlash: { value: 0 }, uBare: { value: 0 }, uFar: { value: 0 }, uLip: { value: new THREE.Color() }, uSleeve: { value: 0.18 }, /* skin that is under cloth: see VERT_UNDER */
     uBrow: { value: new THREE.Vector4(1, 0, 1, 0) }, uBrowCol: { value: new THREE.Color() }, uBeard: { value: new THREE.Vector4() }, uEyeK: { value: new THREE.Vector4(...EYE_K) }, uLid: { value: new THREE.Vector4(0, 0, 0.5, 0.4) },
     uFxTex: { value: null as THREE.Texture | null }, uFx: { value: new Float32Array(NX) }, uFxK: { value: new THREE.Vector3(1, 1, 0) }, uEyeC: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    uFolds: { value: foldTexture() }, uPullA: { value: new THREE.Vector4() }, uPullL: { value: new THREE.Vector4() }, uPullB: { value: new THREE.Vector4(0, 0, 0, 1) }, uHeadY: { value: 1 }, uFoldK: { value: new THREE.Vector2(0.022, 0.02) }, /* how deep a shirt creases, and the legs */
   };
   /** The face this look is drawn on. */
-  wear(p: Person | null) { if (!p) { this.u.uFx.value.fill(0); return; } const t = slots(); this.u.uFxTex.value = t.tex; this.u.uFxK.value.set(p.k, t.rows, 0); this.u.uEyeC.value = p.eyes; }
+  wear(p: Person | null) { if (!p) { this.u.uFx.value.fill(0); return; } const t = slots(); this.u.uFxTex.value = t.tex; this.u.uFxK.value.set(p.k, t.rows, 0); this.u.uEyeC.value = p.eyes; this.u.uHeadY.value = p.eyes[0].y / 1.6946; }
   private set(m: MatName, hex: string, rough: number, kind: number, metal = 0, sheen = 0, mul = 1) { const i = MAT[m] * 4; col.set(hex).multiplyScalar(mul); this.a.set([col.r, col.g, col.b, 1], i); this.b.set([rough, metal, sheen, kind], i); }
   apply(l: Appearance, kit: Kit | null) {
     const K = KIND, keeper = l.species === 'dave', use = l.useKit && !!kit && !keeper /* a goalkeeper wears his own colour; the trim says whose he is */, top = use ? kit!.primary : l.topColor, top2 = use ? kit!.secondary : keeper && kit ? kit.primary : l.topColor2, accent = use ? kit!.accent : top2, sock = use ? kit!.primary : l.sockColor, bottom = use ? kit!.secondary : l.bottomColor, hatC = use ? kit!.accent : l.topColor2;
     for (let i = 0; i < NMAT; i++) { this.a.set([0.5, 0.5, 0.5, 1], i * 4); this.b.set([0.7, 0, 0, 0], i * 4); }
     this.set('skin', l.skin, 0.5, K.skin); this.set('lid', l.skin, 0.46, K.lid); this.set('nail', l.skin, 0.3, K.plain); this.set('mouth', '#4a1414', 0.4, K.mouth); this.set('teeth', '#e9e2d3', 0.2, K.plain); this.set('lash', '#120d0a', 0.5, K.lash); this.set('eye', '#efeae2', 0.07, K.eye);
     this.set('hair', l.hairColor, 0.5, K.hair, 0, 0.3); this.set('strand', l.hairColor, 0.7, K.fur, 0, 0.25); this.set('beard', l.hairColor, 0.7, K.fur, 0, 0.2, 1.1); this.set('coil', l.hairColor, 0.92, K.coil, 0, 1); this.set('brow', l.hairColor, 0.75, K.plain, 0, 0.1, 0.62);
-    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.9, 0.25], oversize: [K.knit, 0.93, 0.25], jersey: [K.mesh, 0.56, 0.32], longsleeve: [K.mesh, 0.56, 0.32], singlet: [K.mesh, 0.58, 0.28], hoodie: [K.fleece, 0.95, 0.5], crophoodie: [K.fleece, 0.95, 0.5], bomber: [K.nylon, 0.6, 0.3], puffer: [K.nylon, 0.46, 0.2], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.74, 0.5], hivis: [K.mesh, 0.7, 0.15] };
+    const fab: Record<string, [number, number, number]> = { tee: [K.knit, 0.9, 0.25], oversize: [K.knit, 0.93, 0.25], jersey: [K.mesh, 0.64, 0.4], longsleeve: [K.mesh, 0.64, 0.4], singlet: [K.mesh, 0.64, 0.36], hoodie: [K.fleece, 0.95, 0.5], crophoodie: [K.fleece, 0.95, 0.5], bomber: [K.nylon, 0.6, 0.3], puffer: [K.nylon, 0.46, 0.2], swanny: [K.wool, 0.95, 0.7], track: [K.nylon, 0.74, 0.5], hivis: [K.mesh, 0.7, 0.15] };
     const [tk, tr, ts] = fab[l.top] ?? fab.tee; this.set('top', top, tr, tk, 0, ts); this.set('sleeve', l.top === 'hivis' || l.top === 'puffer' ? '#4b525c' : top, l.top === 'puffer' || l.top === 'hivis' ? 0.9 : tr, l.top === 'hivis' || l.top === 'puffer' ? K.fleece : tk, 0, ts);
     this.set('top2', top2, tr, tk, 0, ts); this.set('topRib', l.top === 'bomber' || l.top === 'jersey' || l.top === 'longsleeve' || l.top === 'track' ? top2 : top, 0.88, K.rib, 0, 0.4, l.top === 'jersey' || l.top === 'longsleeve' || l.top === 'bomber' || l.top === 'track' ? 1 : 0.86); this.set('topTrim', accent, 0.7, K.nylon, 0, 0.2); this.set('inner', l.top === 'bomber' ? '#e8641c' : top, 0.85, K.nylon, 0, 0.2, l.top === 'bomber' ? 1 : 0.72); this.set('string', '#efe9da', 0.8, K.rib); this.set('metal', '#c9ccd0', 0.24, K.plain, 1); this.set('zip', '#8d9095', 0.32, K.plain, 0.9);
     const bf: Record<string, [number, number]> = { jeans: [K.denim, 0.88], cargo: [K.denim, 0.9], joggers: [K.fleece, 0.94], track: [K.nylon, 0.74], stubbies: [K.denim, 0.85], shorts: [K.nylon, 0.6], longshorts: [K.mesh, 0.74], leggings: [K.knit, 0.62] }, [bk, br] = bf[l.bottom] ?? bf.shorts;
@@ -47,7 +49,7 @@ export class Look {
     this.set('black', '#17181c', l.top === 'tails' ? 0.66 : 0.8, K.knit, 0, 0.35); this.set('white', '#f3f0e8', 0.72, K.knit, 0, 0.2); this.set('glove', '#f1ede2', 0.6, K.leather); this.set('china', '#fbfaf5', 0.12, K.plain); this.set('tea', '#8a4a1c', 0.1, K.plain); this.set('reflect', '#cfd3d6', 0.35, K.reflect, 0.3);
     if (l.species === 'crab') { this.set('top2', kit?.primary ?? '#19a7a0', 0.85, K.rib, 0, 0.4); this.set('black', '#2b1512', 0.5, K.plain); this.set('shell', l.skin, 0.34, K.shell, 0, 0.12); this.set('shell2', '#ffc58f', 0.42, K.shell, 0, 0.15); this.set('eye', '#f6f3ee', 0.06, K.eye); }
     const u = this.u, crab = l.species === 'crab', sex = sexOf(l); u.uBare.value = crab ? 1 : 0; u.uLip.value.set(l.skin); u.uLip.value.setRGB(u.uLip.value.r * 0.6, u.uLip.value.g * 0.32, u.uLip.value.b * 0.32); u.uSleeve.value = l.top === 'singlet' ? -1 : l.top === 'tee' || l.top === 'jersey' ? 0.18 : l.top === 'oversize' ? 0.25 : 0.5; if (crab) u.uEyeK.value.set(0.6, 0.27, 0, 1); else u.uEyeK.value.set(...EYE_K);
-    u.uHair.value.set(l.hairColor); u.uTip.value.set(l.hairTip); u.uIris.value.set(l.eyeColor ?? '#4a2c17');
+    u.uFoldK.value.set(({ jersey: 0.04, longsleeve: 0.038, singlet: 0.034, tee: 0.03, puffer: 0, swanny: 0.016, bomber: 0.022 } as Record<string, number>)[l.top] ?? 0.026, l.bottom === 'shorts' || l.bottom === 'longshorts' ? 0.036 : l.bottom === 'jeans' ? 0.018 : 0.024); u.uHair.value.set(l.hairColor); u.uTip.value.set(l.hairTip); u.uIris.value.set(l.eyeColor ?? '#4a2c17');
     u.uScalp.value.set(...scalpOf(l)); u.uBrow.value.set(...browOf(l, sex)); u.uBeard.value.set(...beardOf(l, sex)); u.uBrowCol.value.set(l.hairColor).lerp(col.set('#1c120c'), 0.45).multiplyScalar(0.8);
     u.uPat.value.set(PATTERN_ID[use ? kit!.pattern : l.topPattern] ?? 0, l.top === 'swanny' ? 1 : 0, TATTOO_ID[l.tattoo] ?? 0, l.bottom === 'track' ? 1 : 0); u.uPatCol.value.set(top2); u.uPatCol2.value.set(accent);
     const numbered = ['jersey', 'longsleeve', 'singlet'].includes(l.top) || use && (l.top === 'tee' || l.top === 'oversize'), y = l.number > 9 ? 1 : 0;
@@ -62,13 +64,17 @@ export class Look {
 const VERT_PARS = /* glsl */`
 attribute vec3 aBind; attribute vec4 aAO; attribute vec4 aMat;
 uniform vec4 uPalA[${NMAT}]; uniform vec4 uPalB[${NMAT}];
-varying vec3 vBind, vRest; varying vec4 vPaint; varying vec3 vBN; flat varying vec4 vPalA; flat varying vec4 vPalB; flat varying float vMat; varying vec3 vStrand;
-${VERT_FX_PARS(NX)}${VERT_DIR}uniform float uBare, uSleeve, uFar;
+varying vec3 vBind, vRest; varying vec4 vPaint; varying vec3 vBN; flat varying vec4 vPalA; flat varying vec4 vPalB; flat varying float vMat; varying vec3 vStrand, vGrow, vRound; varying vec4 vHead;
+${VERT_FX_PARS(NX)}${VERT_DIR}uniform float uBare, uSleeve, uFar, uHeadY;
 `;
 const VERT = /* glsl */`
-int mid = int(aMat.x + .5); vPalA = uPalA[mid]; vPalB = uPalB[mid]; vMat = aMat.x; vBind = aBind; vRest = position; vPaint = vec4(aMat.yzw / 248., clamp(aAO.w * 1.03, 0., 1.)); vBN = normal; vStrand = vec3(0., 1., 0.);
+int mid = int(aMat.x + .5); vPalA = uPalA[mid]; vPalB = uPalB[mid]; vMat = aMat.x; vBind = aBind; vRest = position; vPaint = vec4(aMat.yzw / 248., clamp(aAO.w * 1.03, 0., 1.)); vBN = normal; vStrand = vec3(0., 1., 0.); vGrow = vec3(0., -1., 0.); if (aFx.y > .5) vGrow = strandDir(aFx.y); vRound = vec3(0., 1., 0.); vHead = vec4(0.);
 `;
 /** Whatever is worn beneath a shirt or a trouser hem is drawn a little further away, so a swinging hem never lets it through. */
+/** Twists and braids are lit as one head of hair with ropes on it: a hundred little tubes that each catch the light are glitter. */
+const VERT_COIL = /* glsl */`
+  if (abs(aMat.x - ${MAT.coil}.) < .5) { vec3 hc = position - vec3(0., 1.69 * uHeadY, .02); float hl = max(length(hc), 1e-4); objectNormal = mix(objectNormal, hc / hl, .78 * smoothstep(.24, .16, hl)); }
+`;
 const VERT_UNDER = /* glsl */`
 #ifndef CRAB_FLAT
   float back = aMat.x > ${MAT.bottom - 0.5} && aMat.x < ${MAT.sock2 + 0.5} && aMat.w > .5 ? .055 * aMat.w / 248. : 0.;
@@ -81,7 +87,7 @@ const VERT_UNDER = /* glsl */`
 /** Which way hair runs; it has to turn with the head. */
 const VERT_STRAND = /* glsl */`
 #ifdef USE_SKINNING
-  if (aFx.y > .5) vStrand = normalMatrix * (mat3(skinMatrix) * strandDir(aFx.y));
+  if (aFx.y > .5) { vStrand = normalMatrix * (mat3(skinMatrix) * strandDir(aFx.y)); vec3 hc = (bindMatrix * vec4(position, 1.)).xyz - vec3(0., 1.69 * uHeadY, .02); vRound = normalMatrix * (mat3(skinMatrix) * hc); vHead = vec4(hc, smoothstep(.165, .135, length(hc)) * smoothstep(-.11, -.06, hc.y)); }
 #endif
 `;
 const FRAG_PARS = /* glsl */`
@@ -91,7 +97,7 @@ uniform sampler2DArray uDetail; uniform sampler2D uAtlas; uniform vec3 uLip, uHa
 float mouthGap() { return clamp((uFx[${FX.open}] + uFx[${FX.snarl}] + uFx[${FX.stretch}] + uFx[${FX.part}] + .5 * uFx[${FX.smileL}]) * 5. - .25, .03, 1.); }
 
 varying vec3 vBind, vRest; varying vec4 vPaint; varying vec3 vBN; flat varying vec4 vPalA; flat varying vec4 vPalB; flat varying float vMat;
-float gSSS = 0., gFuzz = 0., gHair = 0., gDark = 1.; vec3 gStrand = vec3(0.); ${HAIR_GLOBALS}
+float gSSS = 0., gFuzz = 0., gHair = 0., gDark = 1.; vec3 gStrand = vec3(0.); ${HAIR_GLOBALS}varying vec3 vGrow, vRound; varying vec4 vHead;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn2(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3. - 2. * q); return mix(mix(h21(i), h21(i + vec2(1, 0)), q.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), q.x), q.y); }
 float aastep(float e, float v) { float w = fwidth(v) * .7 + 1e-5; return smoothstep(e - w, e + w, v); }
@@ -102,15 +108,7 @@ vec2 surfUV(vec3 b, vec3 n) {
   if (X > .23 && b.y > .78) { vec3 q = vec3((X - b.y) * .7071, -(X + b.y) * .7071, b.z); float c = abs(dot(vec2(X > 0. ? sign(b.x) * n.x : n.x, n.y), vec2(.7071))); return a.z > c ? vec2(q.y, q.x) : vec2(q.z, q.x); }
   return a.x > max(a.z, a.y) ? b.zy : a.y > a.z ? b.xz : b.xy;
 }
-// Cloth is mapped on the pattern: round the limb and along it, folded over at the side seams so nothing jumps.
-vec2 clothUV(vec3 b, float m) {
-  float X = abs(b.x);
-  if (m > ${MAT.sleeve - 0.5} && m < ${MAT.sleeve + 0.5}) { vec3 q = vec3(X, b.yz) - vec3(.388, 1.242, .018), D = vec3(.5024, -.4807, .7192); float s = dot(q, D); if (s > 0. && X > .3) return vec2(atan(dot(q, vec3(-.690, -.723, 0.)), abs(dot(q, vec3(.520, -.496, -.695))) + .002) * .06, .266 + s);
-    vec2 p = vec2(X - .212, b.y - 1.4419); return vec2(atan(dot(p, vec2(-.7498, -.6616)), abs(b.z - .012) + .002) * .078, dot(p, vec2(.6616, -.7498))); }
-  if (m > ${MAT.bottom - 0.5} && m < ${MAT.sock2 + 0.5} && b.y < .93) return vec2(atan(X - mix(.2, .104, smoothstep(.15, .95, b.y)), abs(b.z - .012)) * .08, b.y);
-  return vec2(atan(b.x, abs(b.z - .022) + .002) * .165, b.y - .8 * abs(b.z - .022) * smoothstep(1.2, 1.45, b.y));
-}
-float det(vec2 uv, float layer) { return texture(uDetail, vec3(uv, layer)).r; }
+${CLOTH_UV}float det(vec2 uv, float layer) { return texture(uDetail, vec3(uv, layer)).r; }
 /** Bump from a tiling height layer; returns the height for tinting. A weave finer than about two pixels a thread is only shimmer, so it settles to its own average first. */
 float bumpBy(inout vec3 n, vec2 uv, float layer, float amt, float threads) {
   vec2 dx = dFdx(uv), dy = dFdy(uv); float seen = 1. - smoothstep(.16, .42, max(length(dx), length(dy)) * threads), flat0 = textureLod(uDetail, vec3(uv, layer), 7.).r; if (seen <= 0.) return flat0; float h0 = textureGrad(uDetail, vec3(uv, layer), dx, dy).r;
@@ -156,6 +154,7 @@ vec3 printed(vec3 c, vec3 b, vec3 n) {
   }
   return c;
 }
+${FOLD_PARS}uniform vec2 uFoldK;
 ${SKIN_PARS}${HAIR_PARS}
 float tattoo(vec3 b) {
   float X = abs(b.x); if (X < .2 || b.y > 1.42 || b.y < 1.05 || uPat.z < .5) return 0.;
@@ -182,10 +181,13 @@ else if (vMat > ${MAT.teeth - 0.5} && vMat < ${MAT.teeth + 0.5}) { ${TEETH} floa
 else if (kind > 15.5 && kind < 16.5) {${COIL}}
 else {
   float h = .5; bool cloth = kind > 3.5 && kind < 7.5 || kind > 8.5 && kind < 9.5 || kind > 16.5, shoe = vMat > ${MAT.shoe - 0.5} && vMat < ${MAT.lace + 0.5}; if (cloth && !shoe) suv = clothUV(vBind, vMat);
+  bool shirt = vMat > ${MAT.top - 0.5} && vMat < ${MAT.top2 + 0.5} || isSleeve, legs = vMat > ${MAT.bottom - 0.5} && vMat < ${MAT.bottom + 0.5}; float cr = 0.;
+  if (cloth && (shirt || legs)) { float keep = smoothstep(.004, .03, vPaint.x * .062); cr = folds(normal, shirt && !isSleeve ? vec2(suv.x, vBind.y) : suv, vMat, vBind, (legs ? uFoldK.y : uFoldK.x) * mix(.35, 1., keep)); }
   if (kind > 3.5 && kind < 4.5) h = bumpBy(normal, suv * 34., 0., .0003, 18.); else if (kind > 4.5 && kind < 5.5) h = bumpBy(normal, suv * vec2(46., 46.), 1., .00042, 8.); else if (kind > 5.5 && kind < 6.5) h = bumpBy(normal, suv * 22., 2., .0006, 24.);
   else if (kind > 6.5 && kind < 7.5) h = bumpBy(normal, suv * 13., 3., .0022, 14.); else if (kind > 7.5 && kind < 8.5) h = bumpBy(normal, suv * 17., 4., .0005, 18.); else if (kind > 8.5 && kind < 9.5) h = bumpBy(normal, suv * 9., 6., .00028, 10.); else if (kind > 10.5 && kind < 11.5) h = bumpBy(normal, suv * 13., 8., .0042, 6.); else if (kind > 17.5) h = bumpBy(normal, suv * 15., 12., .0011, 26.); else if (kind > 16.5) h = bumpBy(normal, suv * 62., 11., .00006, 9.);
   else if (kind > 11.5 && kind < 12.5) h = bumpBy(normal, suv * 9., 9., .00042, 9.);
   if (vMat > ${MAT.top - 0.5} && vMat < ${MAT.top + 0.5} || isSleeve) { alb = patterned(alb, vBind, isSleeve, suv); if (!isSleeve) alb = printed(alb, vBind, bnrm); }
+  if (abs(vMat - ${MAT.inner}.) < .5) gDark *= .42; // the inside of a shirt sees very little sky
   if (kind > 5.5 && kind < 6.5) alb *= .74 + .5 * h; else if (kind > 6.5 && kind < 7.5) alb *= .8 + .4 * h; else if (kind > 10.5 && kind < 11.5) alb *= .6 + .6 * h; else if (kind > 4.5 && kind < 5.5) alb *= .84 + .22 * h; else if (kind > 3.5 && kind < 4.5) alb *= .92 + .13 * h;
   if (kind > 11.5 && kind < 12.5) { alb = mix(alb, alb * vec3(.62, .3, .22), vPaint.x * .8); alb = mix(alb, vec3(1., .74, .5), vPaint.y * .75); alb = mix(alb, vec3(.95, .13, .12), .55 * exp(-pow(length(vec2(abs(vBind.x) - .19, (vBind.y - 1.215) * 1.35)) / .036, 2.)) * step(.05, vBind.z)); alb *= .94 + .1 * h; gSSS = .35; float cave = smoothstep(.35, .75, vPaint.z); alb *= 1. - cave; gDark = 1. - .96 * cave; }
   if (kind > 16.5 && kind < 17.5) alb *= .92 + .085 * h; else if (kind > 17.5) alb *= .86 + .24 * h;
@@ -199,6 +201,8 @@ else {
     if (jean > .5 && vMat > ${MAT.bottom - 0.5}) { float fade = smoothstep(.0, .07, vBind.z) * smoothstep(.36, .5, vBind.y) * smoothstep(.88, .72, vBind.y) * (.75 + .5 * vn2(vBind.xy * vec2(22., 60.))); alb = mix(alb, alb * 1.5 + .03, fade * .55); }
   }
   if (kind > 14.5 && kind < 15.5) gloss = .35;
+  // Light does not get into a crease, and thin cloth glows a little along its crest.
+  alb *= 1. + clamp(cr, -1., 1.) * (cr < 0. ? .46 : .12); ao *= 1. - .3 * clamp(-cr, 0., 1.);
   rgh = clamp(rgh + (h - .5) * .08, .04, 1.);
 }
 alb *= mix(vec3(1.), gSSS > .5 ? pow(vec3(ao), vec3(.6, .85, .92)) : vec3(ao), .55);
@@ -211,7 +215,7 @@ export function characterMaterial(look: Look, quality: Quality): THREE.MeshStand
   m.customProgramCacheKey = () => 'crab-char-' + (low ? 'l' : 'h');
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, look.u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + VERT).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + VERT_FX_NOR(NX)).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_FX_POS(NX, MAT.lash)).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_UNDER).replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + VERT_STRAND);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + VERT).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + VERT_FX_NOR(NX) + VERT_COIL).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_FX_POS(NX, MAT.lash)).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_UNDER).replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + VERT_STRAND);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );', /* glsl */`
         // Light bleeding past the terminator, red furthest: cheap subsurface.
@@ -225,7 +229,10 @@ ${HAIR_LIGHT}`))
         { vec3 aoc = gSSS > .5 ? pow( vec3( ao ), vec3( .82, 1.08, 1.14 ) ) : vec3( ao ); reflectedLight.indirectDiffuse *= aoc; float nv = saturate( dot( normal, geometryViewDir ) ); reflectedLight.indirectSpecular *= mix( ao * ao, 1., .15 ) * gSpec; reflectedLight.directSpecular *= gHair > .5 ? 1. : gSpec;
           // Fibre fuzz and skin down catch light at grazing angles.
           float rim = pow( 1. - nv, 3. ); reflectedLight.indirectDiffuse += rim * gFuzz * ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .6 ) * 1.6; if ( gSSS > .5 ) reflectedLight.indirectDiffuse *= 1.28 + rim * vec3( .55, .2, .12 ); }`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * gDark + gloss * diffuseColor.rgb * .5 + gEmit; outgoingLight = mix(outgoingLight, vec3(1.), uFlash);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', `outgoingLight = outgoingLight * gDark + gloss * diffuseColor.rgb * .5 + gEmit; if ( gSSS > .5 ) { // skin keeps its shape in strong light: the brightest third is folded down, hue and all, and the shine with it
+          float top = max( max( outgoingLight.r, outgoingLight.g ), outgoingLight.b ), knee = .5; if ( top > knee ) outgoingLight *= ( knee + ( 1. - exp( - ( top - knee ) * 1.15 ) ) * .52 ) / top; }
+        outgoingLight = mix(outgoingLight, vec3(1.), uFlash);
+#include <opaque_fragment>`);
   };
   return m;
 }
